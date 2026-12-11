@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ReceiptText,
   ClipboardList,
+  Clapperboard,
   Store,
   UtensilsCrossed,
   Package,
@@ -34,6 +35,7 @@ const MAIN: Item[] = [
   { href: "/transactions", label: "Transaksi", icon: ReceiptText },
   { href: "/ad-costs", label: "Biaya Iklan", icon: Megaphone },
   { href: "/surveys", label: "Survey", icon: ClipboardList },
+  { href: "/tiktok", label: "Konten TikTok", icon: Clapperboard },
   { href: "/reports/matrix", label: "Matriks Omset", icon: Table, adminOnly: true },
 ];
 

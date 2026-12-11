@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ReceiptText,
   ClipboardList,
+  Clapperboard,
   Megaphone,
   Table,
   Package,
@@ -61,11 +62,15 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
         { href: "/reports/matrix", label: "Matriks", icon: Table },
         { href: "/surveys", label: "Survey", icon: ClipboardList },
       ]
-    : [{ href: "/surveys", label: "Survey", icon: ClipboardList }];
+    : [
+        { href: "/surveys", label: "Survey", icon: ClipboardList },
+        { href: "/tiktok", label: "TikTok", icon: Clapperboard },
+      ];
 
   // Quick Action items inside popup
   const quickItems: QuickItem[] = isAdmin
     ? [
+        { href: "/tiktok", label: "TikTok", icon: Clapperboard },
         { href: "/ad-costs", label: "Iklan", icon: Megaphone },
         { href: "/masters/products", label: "Produk", icon: Package },
         { href: "/masters/outlets", label: "Outlet", icon: Store },
@@ -80,7 +85,9 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
       ];
 
   const isSubMenuRouteActive =
-    pathname.startsWith("/ad-costs") || pathname.startsWith("/masters");
+    pathname.startsWith("/ad-costs") ||
+    pathname.startsWith("/masters") ||
+    (Boolean(isAdmin) && pathname.startsWith("/tiktok"));
 
   function renderTab(tab: MainTab) {
     const isActive =

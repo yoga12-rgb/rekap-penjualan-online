@@ -1,5 +1,5 @@
 export type ThemeParam = "light" | "dark" | "system";
-export type FilterScope = "dashboard" | "transactions" | "adCosts" | "surveys";
+export type FilterScope = "dashboard" | "transactions" | "adCosts" | "surveys" | "tiktok";
 
 export const THEME_PARAM = "theme";
 export const SIDEBAR_PARAM = "sidebar";
@@ -9,6 +9,7 @@ const FILTER_PREFIX: Record<FilterScope, string> = {
   transactions: "tx",
   adCosts: "ad",
   surveys: "survey",
+  tiktok: "tt",
 };
 
 const FILTER_KEYS: Record<FilterScope, string[]> = {
@@ -25,6 +26,7 @@ const FILTER_KEYS: Record<FilterScope, string[]> = {
   transactions: ["from", "to", "outlet", "merchant", "variant", "q"],
   adCosts: ["from", "to", "outlet", "merchant"],
   surveys: ["tab", "from", "to", "outlet"],
+  tiktok: ["tab", "from", "to", "outlet"],
 };
 
 function scopeForPathname(pathname: string): FilterScope | null {
@@ -39,6 +41,9 @@ function scopeForPathname(pathname: string): FilterScope | null {
   }
   if (pathname === "/surveys" || pathname.startsWith("/surveys/")) {
     return "surveys";
+  }
+  if (pathname === "/tiktok" || pathname.startsWith("/tiktok/")) {
+    return "tiktok";
   }
   return null;
 }

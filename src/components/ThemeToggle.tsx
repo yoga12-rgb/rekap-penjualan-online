@@ -66,7 +66,7 @@ export function ThemeToggle() {
         params.set(THEME_PARAM, nextTheme);
         const search = params.toString();
         const nextUrl = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
-        window.history.replaceState(null, "", nextUrl);
+        window.history.replaceState(window.history.state, "", nextUrl);
       }
     } catch {
       // Abaikan error history API

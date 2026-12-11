@@ -96,7 +96,7 @@ export function Sidebar({
           else params.delete(SIDEBAR_PARAM);
           const search = params.toString();
           const nextUrl = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
-          window.history.replaceState(null, "", nextUrl);
+          window.history.replaceState(window.history.state, "", nextUrl);
         }
       } catch {
         // Abaikan jika storage/history tidak tersedia

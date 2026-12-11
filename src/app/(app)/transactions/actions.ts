@@ -172,24 +172,27 @@ export async function updateOrder(payload: unknown) {
 
   const removedIds = [...existingIds].filter((id) => !keptIds.has(id));
 
-  const mutationPromises: Array<PromiseLike<{ error: { message: string } | null }>> = [
+  const writePromises: Array<PromiseLike<{ error: { message: string } | null }>> = [
     ...toUpdate.map(({ id, row }) =>
       supabase.from("transactions").update(row).eq("id", id),
     ),
   ];
 
   if (toInsert.length) {
-    mutationPromises.push(supabase.from("transactions").insert(toInsert));
-  }
-  if (removedIds.length) {
-    mutationPromises.push(
-      supabase.from("transactions").delete().in("id", removedIds),
-    );
+    writePromises.push(supabase.from("transactions").insert(toInsert));
   }
 
-  const results = await Promise.all(mutationPromises);
-  const failed = results.find((res) => res.error);
-  if (failed?.error) return { error: failed.error.message };
+  const writeResults = await Promise.all(writePromises);
+  const failedWrite = writeResults.find((res) => res.error);
+  if (failedWrite?.error) return { error: failedWrite.error.message };
+
+  if (removedIds.length) {
+    const { error: deleteError } = await supabase
+      .from("transactions")
+      .delete()
+      .in("id", removedIds);
+    if (deleteError) return { error: deleteError.message };
+  }
 
   revalidatePath("/transactions");
   revalidatePath("/dashboard");

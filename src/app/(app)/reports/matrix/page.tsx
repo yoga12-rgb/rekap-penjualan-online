@@ -82,6 +82,7 @@ export default async function MatrixPage({
         }
       >
         <MatrixClient
+          key={`${initialPeriod}:${initialMetric}:${initialDateKey}`}
           initialData={initialData}
           initialPeriod={initialPeriod}
           initialMetric={initialMetric}

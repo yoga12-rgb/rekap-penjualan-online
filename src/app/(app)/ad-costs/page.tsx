@@ -73,15 +73,21 @@ export default async function AdCostsPage({
     return query;
   }
 
-  async function fetchAllAdCosts() {
+  async function fetchAllAdCosts(): Promise<{
+    rows: unknown[];
+    error: string | null;
+  }> {
     const collected: unknown[] = [];
     for (let offset = 0; offset < MAX_AD_COST_ROWS; offset += PAGE_SIZE) {
       const { data, error } = await buildRowsQuery(offset);
-      if (error || !data?.length) break;
+      if (error) {
+        return { rows: collected, error: error.message };
+      }
+      if (!data?.length) break;
       collected.push(...data);
       if (data.length < PAGE_SIZE) break;
     }
-    return collected;
+    return { rows: collected, error: null };
   }
 
   let outletsQuery = supabase.from("outlets").select("id,name").order("name");
@@ -91,7 +97,7 @@ export default async function AdCostsPage({
       : outletsQuery.is("id", null);
   }
 
-  const [rows, { data: outlets }, { data: merchants }] =
+  const [adCostsResult, { data: outlets }, { data: merchants }] =
     await Promise.all([
       fetchAllAdCosts(),
       outletsQuery,
@@ -100,12 +106,13 @@ export default async function AdCostsPage({
 
   return (
     <AdCostsClient
-      rows={rows as any}
+      rows={adCostsResult.rows as any}
       role={profile.role}
       myOutletId={profile.outlet_id}
       outlets={outlets ?? []}
       merchants={(merchants ?? []) as any}
       filter={{ from, to, outlet, merchant, rangeWasReversed }}
+      loadError={adCostsResult.error}
     />
   );
 }

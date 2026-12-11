@@ -11,39 +11,62 @@ export function PresenceHeartbeat() {
   const pathname = usePathname();
   const lastPingAtRef = useRef(0);
   const lastPathRef = useRef<string | null>(null);
+  const trailingTimerRef = useRef<number | null>(null);
+
+  const clearTrailingTimer = useCallback(() => {
+    if (trailingTimerRef.current !== null) {
+      window.clearTimeout(trailingTimerRef.current);
+      trailingTimerRef.current = null;
+    }
+  }, []);
+
+  const dispatchPing = useCallback(() => {
+    if (document.visibilityState === "hidden") return;
+    clearTrailingTimer();
+    lastPingAtRef.current = Date.now();
+    lastPathRef.current = pathname;
+
+    void fetch("/api/presence", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path: pathname,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+      keepalive: true,
+    }).catch(() => undefined);
+  }, [clearTrailingTimer, pathname]);
 
   const sendPing = useCallback(
     (forcePathChange = false) => {
       if (document.visibilityState === "hidden") return;
-      const now = Date.now();
-      const elapsed = now - lastPingAtRef.current;
+      const elapsed = Date.now() - lastPingAtRef.current;
 
       if (forcePathChange) {
-        if (elapsed < PATH_CHANGE_THROTTLE_MS) return;
+        if (elapsed < PATH_CHANGE_THROTTLE_MS) {
+          clearTrailingTimer();
+          trailingTimerRef.current = window.setTimeout(() => {
+            trailingTimerRef.current = null;
+            dispatchPing();
+          }, PATH_CHANGE_THROTTLE_MS - elapsed);
+          return;
+        }
       } else if (elapsed < CLIENT_MIN_INTERVAL_MS) {
         return;
       }
 
-      lastPingAtRef.current = now;
-      lastPathRef.current = pathname;
-
-      void fetch("/api/presence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          path: pathname,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
-        keepalive: true,
-      }).catch(() => undefined);
+      dispatchPing();
     },
-    [pathname],
+    [clearTrailingTimer, dispatchPing],
   );
 
   useEffect(() => {
     const pathChanged = lastPathRef.current !== null && lastPathRef.current !== pathname;
     sendPing(pathChanged);
-  }, [pathname, sendPing]);
+    return () => {
+      clearTrailingTimer();
+    };
+  }, [clearTrailingTimer, pathname, sendPing]);
 
   useEffect(() => {
     const onActive = () => sendPing(false);

@@ -47,8 +47,10 @@ export default function MatrixClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
 
-  const skipInitialFetchRef = useRef(
-    Boolean(initialFrom && initialTo && initialError === null),
+  const loadedRangeRef = useRef<string | null>(
+    initialFrom && initialTo && initialError === null
+      ? `${initialFrom}:${initialTo}`
+      : null,
   );
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -68,7 +70,7 @@ export default function MatrixClient({
       const nextQuery = params.toString();
       const currentQuery = window.location.search.replace(/^\?/, "");
       if (nextQuery !== currentQuery) {
-        window.history.replaceState(null, "", `${pathname}?${nextQuery}`);
+        window.history.replaceState(window.history.state, "", `${pathname}?${nextQuery}`);
       }
     } catch {
       // Abaikan jika history API tidak tersedia
@@ -96,8 +98,10 @@ export default function MatrixClient({
       if (!res.ok) throw new Error("Failed to fetch matrix data");
       const json = await res.json();
       setData(json || []);
+      loadedRangeRef.current = `${from}:${to}`;
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") return;
+      loadedRangeRef.current = null;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (abortControllerRef.current === controller) {
@@ -107,21 +111,16 @@ export default function MatrixClient({
   }, [from, to, groupBy]);
 
   useEffect(() => {
-    if (
-      skipInitialFetchRef.current &&
-      from === initialFrom &&
-      to === initialTo
-    ) {
-      skipInitialFetchRef.current = false;
+    const rangeKey = `${from}:${to}`;
+    if (loadedRangeRef.current === rangeKey) {
       return;
     }
-    skipInitialFetchRef.current = false;
     void loadData();
 
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [from, to, initialFrom, initialTo, loadData]);
+  }, [from, to, loadData]);
 
   const handlePrev = () => {
     if (periodType === "weekly") {

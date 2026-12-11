@@ -25,6 +25,7 @@ import {
   Loader2,
   Plus,
   Pencil,
+  RefreshCw,
   Trash2,
   X,
 } from "lucide-react";
@@ -117,6 +118,7 @@ export function AdCostsClient({
   outlets,
   merchants,
   filter,
+  loadError,
 }: {
   rows: Row[];
   role: "super_admin" | "kasir";
@@ -124,6 +126,7 @@ export function AdCostsClient({
   outlets: Option[];
   merchants: Merchant[];
   filter: AdCostsFilter;
+  loadError?: string | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -152,7 +155,7 @@ export function AdCostsClient({
 
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE_ROWS);
-  }, [rows]);
+  }, [filter.from, filter.to, filter.outlet, filter.merchant]);
 
   useEffect(() => {
     setDraftFilter({
@@ -410,6 +413,31 @@ export function AdCostsClient({
             Tanggal "Dari" lebih besar dari "Sampai"; sistem otomatis menukar
             untuk query.
           </span>
+        </div>
+      )}
+
+      {loadError && (
+        <div
+          className="card px-3 py-2 text-xs sm:text-sm"
+          style={{ borderColor: "#ef4444" }}
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-600" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">Data biaya iklan gagal dimuat.</div>
+              <div className="mt-0.5" style={{ color: "var(--muted)" }}>
+                {loadError}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-ghost h-8 shrink-0 px-2 text-xs"
+              onClick={() => router.refresh()}
+            >
+              <RefreshCw size={14} />
+              Reload
+            </button>
+          </div>
         </div>
       )}
 

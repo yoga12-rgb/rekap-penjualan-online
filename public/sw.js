@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-const CACHE_VERSION = "rajaklana-pwa-v2";
+const CACHE_VERSION = "rajaklana-pwa-v3";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const MAX_RUNTIME_ENTRIES = 50;
@@ -58,7 +58,9 @@ self.addEventListener("fetch", (event) => {
         if (cached) return cached;
         const response = await fetch(request);
         if (response && response.ok) {
-          await cache.put(request, response.clone());
+          event.waitUntil(
+            cache.put(request, response.clone()).catch(() => undefined),
+          );
         }
         return response;
       })(),
@@ -76,15 +78,25 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         const cache = await self.caches.open(RUNTIME_CACHE);
         const cached = await cache.match(request);
-        const fetched = fetch(request)
-          .then(async (response) => {
-            if (response && response.ok) {
-              await cache.put(request, response.clone());
-            }
-            return response;
-          })
-          .catch(() => undefined);
-        return cached ?? (await fetched);
+        if (cached) {
+          event.waitUntil(
+            fetch(request)
+              .then((response) => {
+                if (response && response.ok) {
+                  return cache.put(request, response.clone());
+                }
+              })
+              .catch(() => undefined),
+          );
+          return cached;
+        }
+        const response = await fetch(request);
+        if (response && response.ok) {
+          event.waitUntil(
+            cache.put(request, response.clone()).catch(() => undefined),
+          );
+        }
+        return response;
       })(),
     );
     return;
@@ -97,8 +109,12 @@ self.addEventListener("fetch", (event) => {
       try {
         const response = await fetch(request);
         if (response && response.ok) {
-          await cache.put(request, response.clone());
-          void trimCache(cache, MAX_RUNTIME_ENTRIES);
+          event.waitUntil(
+            cache
+              .put(request, response.clone())
+              .then(() => trimCache(cache, MAX_RUNTIME_ENTRIES))
+              .catch(() => undefined),
+          );
         }
         return response;
       } catch (error) {

@@ -11,6 +11,7 @@ import {
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatIDR } from "@/lib/utils";
+import { toast } from "@/components/Toast";
 import { MerchantBadge } from "@/components/MerchantBadge";
 import { Combobox } from "@/components/ui/Combobox";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -430,7 +431,16 @@ export function DashboardClient({
         `/api/transactions/export?${params.toString()}`,
         { cache: "no-store" },
       );
-      if (!response.ok) throw new Error("Gagal export detail transaksi");
+      if (!response.ok) {
+        let message = "Gagal export detail transaksi";
+        try {
+          const payload = await response.json();
+          if (payload?.error) message = payload.error;
+        } catch {
+          // abaikan jika body bukan JSON
+        }
+        throw new Error(message);
+      }
       const blob = await response.blob();
       const disposition = response.headers.get("Content-Disposition");
       const match = disposition?.match(/filename="?([^";]+)"?/);
@@ -444,6 +454,11 @@ export function DashboardClient({
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Gagal export detail transaksi",
+        "error",
+      );
     } finally {
       setIsExporting(false);
     }

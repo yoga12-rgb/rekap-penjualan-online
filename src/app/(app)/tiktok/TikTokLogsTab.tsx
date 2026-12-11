@@ -30,6 +30,7 @@ import {
   updateTikTokContentLog,
 } from "./actions";
 import {
+  getTikTokAccountHref,
   hasActiveTikTokFilter,
   type TikTokAccount,
   type TikTokContentLog,
@@ -720,7 +721,22 @@ export function TikTokLogsTab({
                           {isoToWIBDisplay(log.uploaded_at)}
                         </div>
                         <div className="font-bold text-sm truncate">
-                          @{log.tiktok_accounts?.username ?? "-"}
+                          {log.tiktok_accounts?.username ? (
+                            <a
+                              href={getTikTokAccountHref(
+                                log.tiktok_accounts.username,
+                                log.tiktok_accounts.account_url,
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 hover:underline"
+                            >
+                              @{log.tiktok_accounts.username}
+                              <ExternalLink size={12} className="shrink-0" />
+                            </a>
+                          ) : (
+                            "@-"
+                          )}
                         </div>
                         <div className="text-xs flex flex-wrap items-center gap-1.5">
                           <span className="badge">
@@ -801,7 +817,22 @@ export function TikTokLogsTab({
                         )}
                         <td>
                           <div className="font-semibold">
-                            @{log.tiktok_accounts?.username ?? "-"}
+                            {log.tiktok_accounts?.username ? (
+                              <a
+                                href={getTikTokAccountHref(
+                                  log.tiktok_accounts.username,
+                                  log.tiktok_accounts.account_url,
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 hover:underline"
+                              >
+                                @{log.tiktok_accounts.username}
+                                <ExternalLink size={12} />
+                              </a>
+                            ) : (
+                              "@-"
+                            )}
                           </div>
                           {log.tiktok_accounts?.display_name && (
                             <div

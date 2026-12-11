@@ -7,6 +7,7 @@ import { isoToWIBDateKey, wibLocalToIso } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import {
   normalizeTikTokUsername,
+  validateAndNormalizeTikTokAccountUrl,
   validateAndNormalizeTikTokUrl,
 } from "./tiktokData";
 
@@ -97,11 +98,18 @@ export async function createTikTokAccount(formData: FormData) {
     };
   }
 
+  const accountUrlRes = validateAndNormalizeTikTokAccountUrl(
+    String(formData.get("account_url") ?? ""),
+    username,
+  );
+  if ("error" in accountUrlRes) return { error: accountUrlRes.error };
+
   const supabase = await createClient();
   const { error } = await supabase.from("tiktok_accounts").insert({
     outlet_id: parsed.data.outlet_id,
     username,
     display_name: parsed.data.display_name || null,
+    account_url: accountUrlRes.url,
     created_by: profile.id,
   });
 
@@ -142,6 +150,12 @@ export async function updateTikTokAccount(id: string, formData: FormData) {
     };
   }
 
+  const accountUrlRes = validateAndNormalizeTikTokAccountUrl(
+    String(formData.get("account_url") ?? ""),
+    username,
+  );
+  if ("error" in accountUrlRes) return { error: accountUrlRes.error };
+
   const supabase = await createClient();
   const { data: existing, error: readError } = await supabase
     .from("tiktok_accounts")
@@ -175,6 +189,7 @@ export async function updateTikTokAccount(id: string, formData: FormData) {
       outlet_id: parsed.data.outlet_id,
       username,
       display_name: parsed.data.display_name || null,
+      account_url: accountUrlRes.url,
       is_active: isActive,
     })
     .eq("id", id);

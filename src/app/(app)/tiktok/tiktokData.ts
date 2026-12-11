@@ -21,6 +21,7 @@ export type TikTokAccount = {
   outlet_id: string;
   username: string;
   display_name: string | null;
+  account_url: string | null;
   is_active: boolean;
   created_at: string;
   outlets?: { name: string } | null;
@@ -48,7 +49,11 @@ export type TikTokContentLog = {
   upload_date: string;
   created_at: string;
   outlets?: { name: string } | null;
-  tiktok_accounts?: { username: string; display_name: string | null } | null;
+  tiktok_accounts?: {
+    username: string;
+    display_name: string | null;
+    account_url?: string | null;
+  } | null;
   tiktok_editors?: { name: string } | null;
 };
 
@@ -56,6 +61,7 @@ export type TikTokAccountRadarItem = {
   accountId: string;
   username: string;
   displayName: string | null;
+  accountUrl: string | null;
   uploadsInPeriod: number;
   lastUploadedAt: string | null;
   lastUploadDate: string | null;
@@ -245,6 +251,47 @@ export function validateAndNormalizeTikTokUrl(
   const normalized = `https://${hostname}${cleanPath}`;
 
   return { url, normalized };
+}
+
+export function getTikTokAccountHref(
+  username: string,
+  accountUrl?: string | null,
+): string {
+  return accountUrl?.trim() || `https://www.tiktok.com/@${username}`;
+}
+
+export function validateAndNormalizeTikTokAccountUrl(
+  raw: string,
+  fallbackUsername: string,
+): { url: string } | { error: string } {
+  if (!raw.trim()) {
+    return { url: `https://www.tiktok.com/@${fallbackUsername}` };
+  }
+  const res = validateAndNormalizeTikTokUrl(raw);
+  if ("error" in res) return { error: res.error };
+  return { url: res.normalized };
+}
+
+export function extractTikTokUsernameFromUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+    ? trimmed
+    : TIKTOK_BARE_HOST_RE.test(trimmed)
+      ? `https://${trimmed}`
+      : "";
+  if (!candidate) return "";
+  try {
+    const parsed = new URL(candidate);
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname !== "tiktok.com" && !hostname.endsWith(".tiktok.com")) {
+      return "";
+    }
+    const match = parsed.pathname.match(/^\/@([^/]+)/);
+    return match?.[1] ? normalizeTikTokUsername(match[1]) : "";
+  } catch {
+    return "";
+  }
 }
 
 export function getUploadHealthStatus(

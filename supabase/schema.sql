@@ -138,6 +138,7 @@ create table if not exists public.tiktok_accounts (
   outlet_id uuid not null references public.outlets(id) on delete restrict,
   username text not null,
   display_name text,
+  account_url text,
   is_active boolean not null default true,
   created_by uuid not null references public.profiles(id) on delete restrict,
   created_at timestamptz not null default now(),
@@ -1674,7 +1675,8 @@ begin
       a.id,
       a.outlet_id,
       a.username,
-      a.display_name
+      a.display_name,
+      a.account_url
     from public.tiktok_accounts a
     join scoped_outlets o on o.id = a.outlet_id
     where a.is_active = true
@@ -1767,6 +1769,7 @@ begin
       sa.outlet_id,
       sa.username,
       sa.display_name,
+      sa.account_url,
       coalesce(ap.uploads_in_period, 0) as uploads_in_period,
       al.last_uploaded_at,
       al.last_upload_date,
@@ -1794,6 +1797,7 @@ begin
           'accountId', ar.account_id,
           'username', ar.username,
           'displayName', ar.display_name,
+          'accountUrl', ar.account_url,
           'uploadsInPeriod', ar.uploads_in_period,
           'lastUploadedAt', ar.last_uploaded_at,
           'lastUploadDate', ar.last_upload_date,

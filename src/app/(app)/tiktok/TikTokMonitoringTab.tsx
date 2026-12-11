@@ -20,6 +20,7 @@ import { isoToWIBDisplay } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import {
   formatDaysAgoID,
+  getTikTokAccountHref,
   hasActiveTikTokFilter,
   type TikTokDatePreset,
   type TikTokFilter,
@@ -487,12 +488,16 @@ export function TikTokMonitoringTab({
                               <tr key={acc.accountId}>
                                 <td>
                                   <a
-                                    href={`https://www.tiktok.com/@${acc.username}`}
+                                    href={getTikTokAccountHref(
+                                      acc.username,
+                                      acc.accountUrl,
+                                    )}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-semibold hover:underline"
+                                    className="font-semibold inline-flex items-center gap-1 hover:underline"
                                   >
                                     @{acc.username}
+                                    <ExternalLink size={12} />
                                   </a>
                                   {acc.displayName && (
                                     <div

@@ -118,7 +118,9 @@ export default async function TikTokPage({
 
   let accountsQuery = supabase
     .from("tiktok_accounts")
-    .select("id,outlet_id,username,display_name,is_active,created_at,outlets(name)")
+    .select(
+      "id,outlet_id,username,display_name,account_url,is_active,created_at,outlets(name)",
+    )
     .order("is_active", { ascending: false })
     .order("username");
 
@@ -149,7 +151,7 @@ export default async function TikTokPage({
       let query = supabase
         .from("tiktok_content_logs")
         .select(
-          "id,outlet_id,tiktok_account_id,editor_id,video_url,title,note,uploaded_at,upload_date,created_at,outlets(name),tiktok_accounts(username,display_name),tiktok_editors(name)",
+          "id,outlet_id,tiktok_account_id,editor_id,video_url,title,note,uploaded_at,upload_date,created_at,outlets(name),tiktok_accounts(username,display_name,account_url),tiktok_editors(name)",
         )
         .gte("upload_date", from)
         .lte("upload_date", to)

@@ -28,7 +28,12 @@ import {
   updateTikTokAccount,
   updateTikTokEditor,
 } from "./actions";
-import type { TikTokAccount, TikTokEditor } from "./tiktokData";
+import {
+  extractTikTokUsernameFromUrl,
+  getTikTokAccountHref,
+  type TikTokAccount,
+  type TikTokEditor,
+} from "./tiktokData";
 
 type Option = { id: string; name: string };
 
@@ -269,7 +274,12 @@ export function TikTokManageTab({
             />
           ) : (
             <div className="space-y-2">
-              {visibleAccounts.map((acc) => (
+              {visibleAccounts.map((acc) => {
+                const accountHref = getTikTokAccountHref(
+                  acc.username,
+                  acc.account_url,
+                );
+                return (
                 <div
                   key={acc.id}
                   className="rounded-lg border p-3 flex items-start justify-between gap-2"
@@ -278,7 +288,7 @@ export function TikTokManageTab({
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <a
-                        href={`https://www.tiktok.com/@${acc.username}`}
+                        href={accountHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-bold text-sm inline-flex items-center gap-1 hover:underline"
@@ -302,6 +312,17 @@ export function TikTokManageTab({
                         {acc.display_name}
                       </div>
                     )}
+                    <div>
+                      <a
+                        href={accountHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-red-700 hover:underline dark:text-red-400 break-all"
+                      >
+                        {accountHref}
+                        <ExternalLink size={11} className="shrink-0" />
+                      </a>
+                    </div>
                     {role === "super_admin" && acc.outlets?.name && (
                       <div>
                         <span className="badge text-[11px]">
@@ -337,7 +358,8 @@ export function TikTokManageTab({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -586,8 +608,19 @@ function AccountForm({
   const [pending, start] = useTransition();
   const [outletId, setOutletId] = useState(defaultOutletId);
   const [username, setUsername] = useState(account?.username ?? "");
+  const [accountUrl, setAccountUrl] = useState(account?.account_url ?? "");
   const [displayName, setDisplayName] = useState(account?.display_name ?? "");
   const [isActive, setIsActive] = useState(account ? account.is_active : true);
+
+  function handleAccountUrlChange(value: string) {
+    setAccountUrl(value);
+    if (!username.trim()) {
+      const extracted = extractTikTokUsernameFromUrl(value);
+      if (extracted) {
+        setUsername(extracted);
+      }
+    }
+  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -660,6 +693,25 @@ function AccountForm({
         <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
           Gunakan huruf, angka, titik, atau underscore (awalan @ otomatis
           dirapikan).
+        </p>
+      </div>
+
+      <div>
+        <label className="label" htmlFor={`${formId}-account-url`}>
+          Link Akun TikTok
+        </label>
+        <input
+          id={`${formId}-account-url`}
+          name="account_url"
+          type="url"
+          className="input"
+          placeholder="https://www.tiktok.com/@username atau https://vt.tiktok.com/..."
+          value={accountUrl}
+          onChange={(e) => handleAccountUrlChange(e.target.value)}
+        />
+        <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+          Opsional: jika dikosongkan otomatis diisi ke{" "}
+          <code>https://www.tiktok.com/@username</code>.
         </p>
       </div>
 

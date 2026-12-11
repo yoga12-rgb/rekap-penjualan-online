@@ -3,7 +3,12 @@ import {
   previousPeriodForRange,
   yoyPeriodForRange,
   inclusiveDaysBetween,
+  isoToWIBHour,
+  isoToWIBDayOfWeek,
+  isoToWIBDateKey,
+  formatDateKeyID,
 } from "./date";
+import { formatIDR, formatNumberID } from "./utils";
 
 describe("helper tanggal (date helpers)", () => {
   describe("inclusiveDaysBetween", () => {
@@ -51,6 +56,29 @@ describe("helper tanggal (date helpers)", () => {
         from: "2023-02-28",
         to: "2023-02-28",
       });
+    });
+  });
+
+  describe("singleton WIB & formatter helpers", () => {
+    it("mengonversi ISO timestamp ke tanggal, jam, dan hari WIB dengan benar", () => {
+      // 2026-06-01 adalah Senin; 03:00Z = 10:00 WIB
+      const iso = "2026-06-01T03:00:00.000Z";
+      expect(isoToWIBDateKey(iso)).toBe("2026-06-01");
+      expect(isoToWIBHour(iso)).toBe(10);
+      expect(isoToWIBDayOfWeek(iso)).toBe(0);
+
+      // 2026-06-01T17:30:00Z = 2026-06-02 00:30 WIB (Selasa)
+      const nextDayIso = "2026-06-01T17:30:00.000Z";
+      expect(isoToWIBDateKey(nextDayIso)).toBe("2026-06-02");
+      expect(isoToWIBHour(nextDayIso)).toBe(0);
+      expect(isoToWIBDayOfWeek(nextDayIso)).toBe(1);
+    });
+
+    it("memformat tanggal dan angka rupiah secara konsisten", () => {
+      expect(formatDateKeyID("2026-06-01")).toContain("2026");
+      expect(formatNumberID(12500)).toBe("12.500");
+      expect(formatIDR(15000)).toMatch(/Rp\s?15\.000/);
+      expect(formatIDR(Number.NaN)).toMatch(/Rp\s?0/);
     });
   });
 });

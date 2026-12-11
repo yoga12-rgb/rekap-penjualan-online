@@ -17,6 +17,18 @@ export const dynamic = "force-dynamic";
 
 const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
 const PAGE_SIZE = 1000;
+const THIN_CELL_BORDER = {
+  top: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+  left: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+  bottom: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+  right: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+};
+
+function applyDataRowBorder(row: ExcelJS.Row) {
+  row.eachCell((cell) => {
+    cell.border = THIN_CELL_BORDER;
+  });
+}
 
 function sanitizeSearchTerm(value: string | null) {
   return (value ?? "").trim().slice(0, 100);
@@ -47,6 +59,7 @@ export async function GET(request: Request) {
   let to = isValidDateKey(rawTo) ? rawTo : todayWIBKey();
   if (from > to) [from, to] = [to, from];
 
+  const format = searchParams.get("format") === "flat" ? "flat" : "grouped";
   const filter = {
     from,
     to,
@@ -57,18 +70,24 @@ export async function GET(request: Request) {
     merchant: uuidParam(searchParams.get("merchant") ?? ""),
     variant: uuidParam(searchParams.get("variant") ?? ""),
     q: sanitizeSearchTerm(searchParams.get("q")),
-    is_fake: searchParams.get("is_fake") || "all",
+    is_fake:
+      searchParams.get("is_fake") || (format === "flat" ? "normal" : "all"),
   };
 
-  const [{ data: outlets }, { data: merchants }, { data: variants }] =
-    await Promise.all([
+  let outlets: Array<{ id: string; name: string }> | null = null;
+  let merchants: Array<{ id: string; name: string }> | null = null;
+  let variants: Array<{ id: string; name: string }> | null = null;
+
+  if (filter.q) {
+    const [outletsRes, merchantsRes, variantsRes] = await Promise.all([
       supabase.from("outlets").select("id,name").order("name"),
-      supabase.from("food_merchants").select("id,name,color").order("name"),
-      supabase
-        .from("product_variants")
-        .select("id,name,base_price")
-        .order("name"),
+      supabase.from("food_merchants").select("id,name").order("name"),
+      supabase.from("product_variants").select("id,name").order("name"),
     ]);
+    outlets = outletsRes.data;
+    merchants = merchantsRes.data;
+    variants = variantsRes.data;
+  }
 
   function buildQuery(offset: number) {
     let query = supabase
@@ -134,6 +153,87 @@ export async function GET(request: Request) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Rekap Penjualan Rajaklana";
   workbook.created = new Date();
+
+  if (format === "flat") {
+    const sheet = workbook.addWorksheet("Detail Transaksi", {
+      views: [{ state: "frozen", ySplit: 1 }],
+    });
+
+    const headers = [
+      "Tanggal",
+      "NomorPesanan",
+      "Outlet",
+      "Merchant",
+      "Produk",
+      "Qty",
+      "HargaSatuan",
+      "Omset",
+      "Potongan",
+      "NetProfit",
+    ];
+
+    const headerRow = sheet.addRow(headers);
+    headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    headerRow.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FFB91C1C" },
+    };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
+    headerRow.height = 22;
+
+    for (const tx of sortedRows) {
+      const gross = Number(tx.qty || 0) * Number(tx.initial_price || 0);
+      const row = sheet.addRow([
+        isoToWIBDisplay(tx.transaction_date),
+        tx.order_number ?? "",
+        tx.outlets?.name ?? "",
+        tx.food_merchants?.name ?? "",
+        tx.product_variants?.name ?? "",
+        tx.qty,
+        tx.initial_price,
+        gross,
+        tx.deduction_fee,
+        tx.net_profit,
+      ]);
+      row.alignment = { vertical: "top", wrapText: true };
+      row.getCell(6).numFmt = "#,##0";
+      row.getCell(7).numFmt = "#,##0";
+      row.getCell(8).numFmt = "#,##0";
+      row.getCell(9).numFmt = "#,##0";
+      row.getCell(10).numFmt = "#,##0";
+      applyDataRowBorder(row);
+    }
+
+    sheet.columns = [
+      { width: 22 },
+      { width: 28 },
+      { width: 20 },
+      { width: 16 },
+      { width: 42 },
+      { width: 10 },
+      { width: 16 },
+      { width: 16 },
+      { width: 16 },
+      { width: 18 },
+    ];
+    sheet.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: headers.length },
+    };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const body = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    const filename = `detail_transaksi_${filter.from}_to_${filter.to}.xlsx`;
+
+    return new NextResponse(body, {
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+      },
+    });
+  }
 
   const sheet = workbook.addWorksheet("Transaksi", {
     views: [{ state: "frozen", ySplit: 1 }],
@@ -211,6 +311,7 @@ export async function GET(request: Request) {
       row.getCell(9).numFmt = "#,##0";
       row.getCell(10).numFmt = "#,##0";
       row.getCell(11).numFmt = "#,##0";
+      applyDataRowBorder(row);
     });
 
     const endRow = sheet.rowCount;
@@ -244,17 +345,6 @@ export async function GET(request: Request) {
     from: { row: 1, column: 1 },
     to: { row: 1, column: headers.length },
   };
-  sheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
-    row.eachCell((cell) => {
-      cell.border = {
-        top: { style: "thin", color: { argb: "FFE2E8F0" } },
-        left: { style: "thin", color: { argb: "FFE2E8F0" } },
-        bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
-        right: { style: "thin", color: { argb: "FFE2E8F0" } },
-      };
-    });
-  });
 
   const buffer = await workbook.xlsx.writeBuffer();
   const body = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);

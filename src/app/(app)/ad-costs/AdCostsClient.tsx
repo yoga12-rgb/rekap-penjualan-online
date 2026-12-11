@@ -14,7 +14,10 @@ import {
   startOfPreviousMonthWIBKey,
   endOfPreviousMonthWIBKey,
   startOfYearWIBKey,
+  formatDateKeyID,
 } from "@/lib/date";
+
+const INITIAL_VISIBLE_ROWS = 50;
 import { MerchantBadge } from "@/components/MerchantBadge";
 import {
   AlertCircle,
@@ -129,6 +132,7 @@ export function AdCostsClient({
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, start] = useTransition();
   const [filterPending, startFilterTransition] = useTransition();
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ROWS);
   const [draftFilter, setDraftFilter] = useState<AdCostsFilter>({
     from: filter.from,
     to: filter.to,
@@ -139,8 +143,16 @@ export function AdCostsClient({
     () => rows.reduce((sum, row) => sum + Number(row.amount || 0), 0),
     [rows],
   );
+  const visibleRows = useMemo(
+    () => rows.slice(0, visibleCount),
+    [rows, visibleCount],
+  );
 
   // Filter hidup di query string agar URL bisa dibagikan dan tidak perlu cookie.
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_ROWS);
+  }, [rows]);
 
   useEffect(() => {
     setDraftFilter({
@@ -443,13 +455,9 @@ export function AdCostsClient({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {visibleRows.map((row) => (
               <tr key={row.id}>
-                <td>
-                  {new Date(row.cost_date + "T00:00:00").toLocaleDateString(
-                    "id-ID",
-                  )}
-                </td>
+                <td>{formatDateKeyID(row.cost_date)}</td>
                 <td>{row.outlets?.name ?? "-"}</td>
                 <td>
                   <MerchantBadge
@@ -489,6 +497,17 @@ export function AdCostsClient({
           </tbody>
         </table>
       </div>
+      {visibleCount < rows.length && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className="btn-outline text-xs sm:text-sm"
+            onClick={() => setVisibleCount((c) => c + INITIAL_VISIBLE_ROWS)}
+          >
+            Tampilkan lebih banyak ({rows.length - visibleCount} tersisa)
+          </button>
+        </div>
+      )}
 
       <Modal
         open={open}

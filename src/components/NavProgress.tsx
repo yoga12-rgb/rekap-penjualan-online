@@ -15,13 +15,22 @@ export function NavProgress() {
   useEffect(() => {
     setVisible(true);
     setProgress(15);
+    let t4: ReturnType<typeof setTimeout> | undefined;
     const t1 = setTimeout(() => setProgress(60), 100);
     const t2 = setTimeout(() => setProgress(90), 350);
     const t3 = setTimeout(() => {
       setProgress(100);
-      setTimeout(() => { setVisible(false); setProgress(0); }, 200);
+      t4 = setTimeout(() => {
+        setVisible(false);
+        setProgress(0);
+      }, 200);
     }, 600);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+      if (t4) clearTimeout(t4);
+    };
   }, [pathname, params]);
 
   return (

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useScrollLock } from "@/lib/useScrollLock";
 import {
@@ -23,8 +23,9 @@ import { cn } from "@/lib/utils";
 import {
   SIDEBAR_PARAM,
   hrefWithCurrentOrPersistentParams,
-  queryString,
 } from "@/lib/urlParams";
+
+const SIDEBAR_STORAGE_KEY = "rajaklana_sidebar";
 
 type Item = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean };
 
@@ -51,11 +52,23 @@ export function Sidebar({
   isAdmin: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
+  const [collapsed, setCollapsed] = useState(false);
   useScrollLock(open);
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const collapsed = searchParams.get(SIDEBAR_PARAM) === "collapsed";
+
+  useEffect(() => {
+    try {
+      const urlSidebar = new URLSearchParams(window.location.search).get(SIDEBAR_PARAM);
+      if (urlSidebar === "collapsed") {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, "collapsed");
+        setCollapsed(true);
+        return;
+      }
+      setCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed");
+    } catch {
+      // Abaikan jika storage tidak tersedia
+    }
+  }, []);
 
   // Expose fungsi openSidebar via custom DOM event (dipakai MobileNavbar)
   useEffect(() => {
@@ -73,15 +86,23 @@ export function Sidebar({
 
 
   function toggleCollapsed() {
-    const next = !collapsed;
-    const params = new URLSearchParams(searchParams.toString());
-    if (next) {
-      params.set(SIDEBAR_PARAM, "collapsed");
-    } else {
-      params.delete(SIDEBAR_PARAM);
-    }
-
-    router.replace(`${pathname}${queryString(params)}`, { scroll: false });
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "collapsed" : "expanded");
+        const params = new URLSearchParams(window.location.search);
+        if (params.has(SIDEBAR_PARAM)) {
+          if (next) params.set(SIDEBAR_PARAM, "collapsed");
+          else params.delete(SIDEBAR_PARAM);
+          const search = params.toString();
+          const nextUrl = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
+          window.history.replaceState(null, "", nextUrl);
+        }
+      } catch {
+        // Abaikan jika storage/history tidak tersedia
+      }
+      return next;
+    });
   }
 
   return (

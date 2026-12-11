@@ -5,12 +5,20 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const idrFormatter = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "IDR",
+  maximumFractionDigits: 0,
+});
+
+const numberIdFormatter = new Intl.NumberFormat("id-ID");
+
 export function formatIDR(n: number) {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(n) ? n : 0);
+  return idrFormatter.format(Number.isFinite(n) ? n : 0);
+}
+
+export function formatNumberID(n: number) {
+  return numberIdFormatter.format(Number.isFinite(n) ? n : 0);
 }
 
 export function toISODateInput(d: Date) {

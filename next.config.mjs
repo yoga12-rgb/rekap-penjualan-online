@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  experimental: { serverActions: { bodySizeLimit: "2mb" } }
+  experimental: {
+    serverActions: { bodySizeLimit: "2mb" },
+    optimizePackageImports: ["lucide-react", "date-fns", "recharts"],
+  },
 };
 export default nextConfig;

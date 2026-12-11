@@ -133,14 +133,21 @@ create table if not exists public.survey_responses (
   )
 );
 
+create extension if not exists pg_trgm;
+
 create index if not exists idx_tx_date on public.transactions(transaction_date desc);
 create index if not exists idx_tx_order on public.transactions(order_id);
 create index if not exists idx_tx_order_number on public.transactions(order_number);
 create index if not exists idx_tx_outlet on public.transactions(outlet_id);
 create index if not exists idx_tx_merchant on public.transactions(food_merchant_id);
 create index if not exists idx_tx_variant on public.transactions(product_variant_id);
+create index if not exists idx_tx_fake_date on public.transactions(is_fake, transaction_date desc);
+create index if not exists idx_tx_outlet_fake_date on public.transactions(outlet_id, is_fake, transaction_date desc);
+create index if not exists idx_tx_outlet_date on public.transactions(outlet_id, transaction_date desc);
+create index if not exists idx_tx_order_number_trgm on public.transactions using gin (order_number gin_trgm_ops);
 create index if not exists idx_ad_costs_date on public.daily_ad_costs(cost_date desc);
 create index if not exists idx_ad_costs_outlet on public.daily_ad_costs(outlet_id);
+create index if not exists idx_ad_costs_outlet_date on public.daily_ad_costs(outlet_id, cost_date desc);
 create index if not exists idx_ad_costs_merchant on public.daily_ad_costs(food_merchant_id);
 create index if not exists idx_user_presence_last_seen on public.user_presence(last_seen_at desc);
 create index if not exists idx_variant_prices_product on public.product_variant_prices(product_variant_id);
@@ -151,6 +158,7 @@ create index if not exists idx_survey_question_answers_question on public.survey
 create index if not exists idx_survey_question_answers_answer on public.survey_question_answers(answer_id);
 create index if not exists idx_survey_responses_date on public.survey_responses(response_date desc);
 create index if not exists idx_survey_responses_outlet on public.survey_responses(outlet_id);
+create index if not exists idx_survey_responses_outlet_date on public.survey_responses(outlet_id, response_date desc);
 create index if not exists idx_survey_responses_question on public.survey_responses(question_id);
 create index if not exists idx_survey_responses_answer on public.survey_responses(answer_id);
 
@@ -192,12 +200,15 @@ create trigger trg_survey_question_answers_updated_at before update on public.su
 
 create or replace function public.is_super_admin()
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists(select 1 from public.profiles where id = auth.uid() and role='super_admin');
+  select exists(
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role = 'super_admin'
+  );
 $$;
 
 create or replace function public.my_outlet_id()
 returns uuid language sql stable security definer set search_path = public as $$
-  select outlet_id from public.profiles where id = auth.uid();
+  select outlet_id from public.profiles where id = (select auth.uid());
 $$;
 
 -- 4. ENABLE RLS --------------------------------------------------------
@@ -220,149 +231,189 @@ alter table public.survey_responses enable row level security;
 -- profiles: tiap user bisa baca profile sendiri; super_admin baca semua
 drop policy if exists "profiles_select_self_or_admin" on public.profiles;
 create policy "profiles_select_self_or_admin" on public.profiles
-  for select using ( id = auth.uid() or public.is_super_admin() );
+  for select using ( id = (select auth.uid()) or (select public.is_super_admin()) );
 
 drop policy if exists "profiles_admin_write" on public.profiles;
-create policy "profiles_admin_write" on public.profiles
-  for all using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "profiles_admin_insert" on public.profiles;
+create policy "profiles_admin_insert" on public.profiles
+  for insert with check ( (select public.is_super_admin()) );
+drop policy if exists "profiles_admin_update" on public.profiles;
+create policy "profiles_admin_update" on public.profiles
+  for update using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "profiles_admin_delete" on public.profiles;
+create policy "profiles_admin_delete" on public.profiles
+  for delete using ( (select public.is_super_admin()) );
 
 -- master tables: semua login bisa SELECT, hanya super_admin yang menulis
-do $$ begin
-  perform 1;
-end $$;
-
 drop policy if exists "outlets_read" on public.outlets;
-create policy "outlets_read" on public.outlets for select using ( auth.uid() is not null );
+create policy "outlets_read" on public.outlets for select using ( (select auth.uid()) is not null );
 drop policy if exists "outlets_admin_write" on public.outlets;
-create policy "outlets_admin_write" on public.outlets for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "outlets_admin_insert" on public.outlets;
+create policy "outlets_admin_insert" on public.outlets for insert with check ( (select public.is_super_admin()) );
+drop policy if exists "outlets_admin_update" on public.outlets;
+create policy "outlets_admin_update" on public.outlets for update using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "outlets_admin_delete" on public.outlets;
+create policy "outlets_admin_delete" on public.outlets for delete using ( (select public.is_super_admin()) );
 
 drop policy if exists "merchants_read" on public.food_merchants;
-create policy "merchants_read" on public.food_merchants for select using ( auth.uid() is not null );
+create policy "merchants_read" on public.food_merchants for select using ( (select auth.uid()) is not null );
 drop policy if exists "merchants_admin_write" on public.food_merchants;
-create policy "merchants_admin_write" on public.food_merchants for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "merchants_admin_insert" on public.food_merchants;
+create policy "merchants_admin_insert" on public.food_merchants for insert with check ( (select public.is_super_admin()) );
+drop policy if exists "merchants_admin_update" on public.food_merchants;
+create policy "merchants_admin_update" on public.food_merchants for update using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "merchants_admin_delete" on public.food_merchants;
+create policy "merchants_admin_delete" on public.food_merchants for delete using ( (select public.is_super_admin()) );
 
 drop policy if exists "variants_read" on public.product_variants;
-create policy "variants_read" on public.product_variants for select using ( auth.uid() is not null );
+create policy "variants_read" on public.product_variants for select using ( (select auth.uid()) is not null );
 drop policy if exists "variants_admin_write" on public.product_variants;
-create policy "variants_admin_write" on public.product_variants for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "variants_admin_insert" on public.product_variants;
+create policy "variants_admin_insert" on public.product_variants for insert with check ( (select public.is_super_admin()) );
+drop policy if exists "variants_admin_update" on public.product_variants;
+create policy "variants_admin_update" on public.product_variants for update using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "variants_admin_delete" on public.product_variants;
+create policy "variants_admin_delete" on public.product_variants for delete using ( (select public.is_super_admin()) );
 
 drop policy if exists "variant_prices_read" on public.product_variant_prices;
-create policy "variant_prices_read" on public.product_variant_prices for select using ( auth.uid() is not null );
+create policy "variant_prices_read" on public.product_variant_prices for select using ( (select auth.uid()) is not null );
 drop policy if exists "variant_prices_admin_write" on public.product_variant_prices;
-create policy "variant_prices_admin_write" on public.product_variant_prices for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "variant_prices_admin_insert" on public.product_variant_prices;
+create policy "variant_prices_admin_insert" on public.product_variant_prices for insert with check ( (select public.is_super_admin()) );
+drop policy if exists "variant_prices_admin_update" on public.product_variant_prices;
+create policy "variant_prices_admin_update" on public.product_variant_prices for update using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "variant_prices_admin_delete" on public.product_variant_prices;
+create policy "variant_prices_admin_delete" on public.product_variant_prices for delete using ( (select public.is_super_admin()) );
 
 -- transactions:
 --   super_admin: full access
 --   kasir: hanya outlet miliknya
 drop policy if exists "tx_select" on public.transactions;
 create policy "tx_select" on public.transactions for select
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 drop policy if exists "tx_insert" on public.transactions;
 create policy "tx_insert" on public.transactions for insert
   with check (
-    public.is_super_admin()
-    or (outlet_id = public.my_outlet_id() and created_by = auth.uid())
+    (select public.is_super_admin())
+    or (outlet_id = (select public.my_outlet_id()) and created_by = (select auth.uid()))
   );
 
 drop policy if exists "tx_update" on public.transactions;
 create policy "tx_update" on public.transactions for update
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() )
-  with check ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) )
+  with check ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 drop policy if exists "tx_delete" on public.transactions;
 create policy "tx_delete" on public.transactions for delete
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 -- daily ad costs:
 --   super_admin: full access
 --   kasir: hanya outlet miliknya
 drop policy if exists "ad_costs_select" on public.daily_ad_costs;
 create policy "ad_costs_select" on public.daily_ad_costs for select
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 drop policy if exists "ad_costs_admin_write" on public.daily_ad_costs;
 drop policy if exists "ad_costs_insert" on public.daily_ad_costs;
 create policy "ad_costs_insert" on public.daily_ad_costs for insert
   with check (
-    public.is_super_admin()
-    or (outlet_id = public.my_outlet_id() and created_by = auth.uid())
+    (select public.is_super_admin())
+    or (outlet_id = (select public.my_outlet_id()) and created_by = (select auth.uid()))
   );
 
 drop policy if exists "ad_costs_update" on public.daily_ad_costs;
 create policy "ad_costs_update" on public.daily_ad_costs for update
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() )
-  with check ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) )
+  with check ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 drop policy if exists "ad_costs_delete" on public.daily_ad_costs;
 create policy "ad_costs_delete" on public.daily_ad_costs for delete
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 -- user presence:
 --   user: update heartbeat sendiri
 --   super_admin: lihat semua status online
 drop policy if exists "presence_select_self_or_admin" on public.user_presence;
 create policy "presence_select_self_or_admin" on public.user_presence for select
-  using ( user_id = auth.uid() or public.is_super_admin() );
+  using ( user_id = (select auth.uid()) or (select public.is_super_admin()) );
 
 drop policy if exists "presence_insert_self" on public.user_presence;
 create policy "presence_insert_self" on public.user_presence for insert
-  with check ( user_id = auth.uid() );
+  with check ( user_id = (select auth.uid()) );
 
 drop policy if exists "presence_update_self_or_admin" on public.user_presence;
 create policy "presence_update_self_or_admin" on public.user_presence for update
-  using ( user_id = auth.uid() or public.is_super_admin() )
-  with check ( user_id = auth.uid() or public.is_super_admin() );
+  using ( user_id = (select auth.uid()) or (select public.is_super_admin()) )
+  with check ( user_id = (select auth.uid()) or (select public.is_super_admin()) );
 
 drop policy if exists "presence_delete_admin" on public.user_presence;
 create policy "presence_delete_admin" on public.user_presence for delete
-  using ( public.is_super_admin() );
+  using ( (select public.is_super_admin()) );
 
 -- survey:
 --   master pertanyaan/jawaban: semua login bisa baca, hanya super_admin yang menulis
 --   respon: super_admin semua outlet, kasir hanya outlet miliknya
 drop policy if exists "survey_questions_read" on public.survey_questions;
 create policy "survey_questions_read" on public.survey_questions for select
-  using ( auth.uid() is not null );
+  using ( (select auth.uid()) is not null );
 
 drop policy if exists "survey_questions_admin_write" on public.survey_questions;
-create policy "survey_questions_admin_write" on public.survey_questions for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "survey_questions_admin_insert" on public.survey_questions;
+create policy "survey_questions_admin_insert" on public.survey_questions for insert
+  with check ( (select public.is_super_admin()) );
+drop policy if exists "survey_questions_admin_update" on public.survey_questions;
+create policy "survey_questions_admin_update" on public.survey_questions for update
+  using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "survey_questions_admin_delete" on public.survey_questions;
+create policy "survey_questions_admin_delete" on public.survey_questions for delete
+  using ( (select public.is_super_admin()) );
 
 drop policy if exists "survey_answers_read" on public.survey_answers;
 create policy "survey_answers_read" on public.survey_answers for select
-  using ( auth.uid() is not null );
+  using ( (select auth.uid()) is not null );
 
 drop policy if exists "survey_answers_admin_write" on public.survey_answers;
-create policy "survey_answers_admin_write" on public.survey_answers for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "survey_answers_admin_insert" on public.survey_answers;
+create policy "survey_answers_admin_insert" on public.survey_answers for insert
+  with check ( (select public.is_super_admin()) );
+drop policy if exists "survey_answers_admin_update" on public.survey_answers;
+create policy "survey_answers_admin_update" on public.survey_answers for update
+  using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "survey_answers_admin_delete" on public.survey_answers;
+create policy "survey_answers_admin_delete" on public.survey_answers for delete
+  using ( (select public.is_super_admin()) );
 
 drop policy if exists "survey_question_answers_read" on public.survey_question_answers;
 create policy "survey_question_answers_read" on public.survey_question_answers for select
-  using ( auth.uid() is not null );
+  using ( (select auth.uid()) is not null );
 
 drop policy if exists "survey_question_answers_admin_write" on public.survey_question_answers;
-create policy "survey_question_answers_admin_write" on public.survey_question_answers for all
-  using ( public.is_super_admin() ) with check ( public.is_super_admin() );
+drop policy if exists "survey_question_answers_admin_insert" on public.survey_question_answers;
+create policy "survey_question_answers_admin_insert" on public.survey_question_answers for insert
+  with check ( (select public.is_super_admin()) );
+drop policy if exists "survey_question_answers_admin_update" on public.survey_question_answers;
+create policy "survey_question_answers_admin_update" on public.survey_question_answers for update
+  using ( (select public.is_super_admin()) ) with check ( (select public.is_super_admin()) );
+drop policy if exists "survey_question_answers_admin_delete" on public.survey_question_answers;
+create policy "survey_question_answers_admin_delete" on public.survey_question_answers for delete
+  using ( (select public.is_super_admin()) );
 
 drop policy if exists "survey_responses_select" on public.survey_responses;
 create policy "survey_responses_select" on public.survey_responses for select
-  using ( public.is_super_admin() or outlet_id = public.my_outlet_id() );
+  using ( (select public.is_super_admin()) or outlet_id = (select public.my_outlet_id()) );
 
 drop policy if exists "survey_responses_insert" on public.survey_responses;
 create policy "survey_responses_insert" on public.survey_responses for insert
   with check (
-    public.is_super_admin()
-    or (outlet_id = public.my_outlet_id() and created_by = auth.uid())
+    (select public.is_super_admin())
+    or (outlet_id = (select public.my_outlet_id()) and created_by = (select auth.uid()))
   );
 
 drop policy if exists "survey_responses_admin_delete" on public.survey_responses;
 create policy "survey_responses_admin_delete" on public.survey_responses for delete
-  using ( public.is_super_admin() );
+  using ( (select public.is_super_admin()) );
 
 -- 6. DASHBOARD SUMMARY RPC --------------------------------------------
 
@@ -379,18 +430,25 @@ returns jsonb
 language sql
 stable
 set search_path = public
-as $
+as $$
 with
-
-fake_tx as (
+current_range_tx as (
   select
+    t.order_id,
+    t.outlet_id,
+    t.food_merchant_id,
+    t.product_variant_id,
+    t.transaction_date,
+    t.qty::numeric as qty,
+    t.initial_price::numeric as initial_price,
+    t.deduction_fee::numeric as deduction_fee,
     t.net_profit::numeric as net_profit,
     t.company_expense::numeric as company_expense,
-    t.total_hpp::numeric as total_hpp
+    t.total_hpp::numeric as total_hpp,
+    t.is_fake
   from public.transactions t
   where t.transaction_date >= (p_from::text || ' 00:00:00+07')::timestamptz
     and t.transaction_date <= (p_to::text || ' 23:59:59.999+07')::timestamptz
-    and t.is_fake = true
     and (p_outlet is null or t.outlet_id = p_outlet)
     and (p_merchant is null or t.food_merchant_id = p_merchant)
     and (p_variant is null or t.product_variant_id = p_variant)
@@ -401,43 +459,28 @@ fake_totals as (
     coalesce(sum(net_profit), 0) as net,
     coalesce(sum(total_hpp), 0) as hpp,
     coalesce(sum(company_expense), 0) + coalesce(sum(total_hpp), 0) - coalesce(sum(net_profit), 0) as loss
-  from fake_tx
+  from current_range_tx
+  where is_fake = true
 ),
 current_tx as (
   select
-    t.id,
-    t.order_id,
-    t.outlet_id,
-    t.food_merchant_id,
-    t.product_variant_id,
-    t.transaction_date,
-    t.qty::numeric as qty,
-    t.initial_price::numeric as initial_price,
-    t.deduction_fee::numeric as deduction_fee,
-    t.net_profit::numeric as net_profit,
-    t.total_hpp::numeric as total_hpp,
-    (t.qty::numeric * t.initial_price::numeric) as gross,
-    coalesce(t.order_id::text, t.id::text) as transaction_key,
-    ((t.transaction_date at time zone 'Asia/Jakarta')::date)::text as date_key,
-    extract(hour from (t.transaction_date at time zone 'Asia/Jakarta'))::int as hour_key,
-    coalesce(o.name, '-') as outlet_name,
-    coalesce(m.name, '-') as merchant_name,
-    m.color as merchant_color,
-    coalesce(v.name, '-') as product_name
-  from public.transactions t
-  left join public.outlets o on o.id = t.outlet_id
-  left join public.food_merchants m on m.id = t.food_merchant_id
-  left join public.product_variants v on v.id = t.product_variant_id
-  where t.transaction_date >= (p_from::text || ' 00:00:00+07')::timestamptz
-    and t.transaction_date <= (p_to::text || ' 23:59:59.999+07')::timestamptz
-    and t.is_fake = false
-    and (p_outlet is null or t.outlet_id = p_outlet)
-    and (p_merchant is null or t.food_merchant_id = p_merchant)
-    and (p_variant is null or t.product_variant_id = p_variant)
+    order_id,
+    outlet_id,
+    food_merchant_id,
+    product_variant_id,
+    qty,
+    deduction_fee,
+    net_profit,
+    total_hpp,
+    (qty * initial_price) as gross,
+    ((transaction_date at time zone 'Asia/Jakarta')::date)::text as date_key,
+    extract(hour from (transaction_date at time zone 'Asia/Jakarta'))::int as hour_key,
+    extract(isodow from (transaction_date at time zone 'Asia/Jakarta'))::int - 1 as dow_key
+  from current_range_tx
+  where is_fake = false
 ),
 previous_tx as (
   select
-    t.id,
     t.order_id,
     t.food_merchant_id,
     t.product_variant_id,
@@ -445,15 +488,10 @@ previous_tx as (
     t.net_profit::numeric as net_profit,
     t.total_hpp::numeric as total_hpp,
     (t.qty::numeric * t.initial_price::numeric) as gross,
-    t.deduction_fee::numeric as deduction_fee,
-    coalesce(t.order_id::text, t.id::text) as transaction_key,
-    coalesce(m.name, '-') as merchant_name,
-    m.color as merchant_color,
-    coalesce(v.name, '-') as product_name
+    t.deduction_fee::numeric as deduction_fee
   from public.transactions t
-  left join public.food_merchants m on m.id = t.food_merchant_id
-  left join public.product_variants v on v.id = t.product_variant_id
-  where t.transaction_date >= (p_previous_from::text || ' 00:00:00+07')::timestamptz
+  where not (p_previous_from = date '1970-01-01' and p_previous_to = date '1970-01-01')
+    and t.transaction_date >= (p_previous_from::text || ' 00:00:00+07')::timestamptz
     and t.transaction_date <= (p_previous_to::text || ' 23:59:59.999+07')::timestamptz
     and t.is_fake = false
     and (p_outlet is null or t.outlet_id = p_outlet)
@@ -463,29 +501,29 @@ previous_tx as (
 current_ad as (
   select
     a.cost_date::text as date_key,
+    (extract(isodow from a.cost_date)::int - 1) as dow_key,
     a.outlet_id,
     a.food_merchant_id,
-    a.amount::numeric as amount,
-    coalesce(o.name, '-') as outlet_name,
-    coalesce(m.name, '-') as merchant_name,
-    m.color as merchant_color
+    a.amount::numeric as amount
   from public.daily_ad_costs a
-  left join public.outlets o on o.id = a.outlet_id
-  left join public.food_merchants m on m.id = a.food_merchant_id
   where p_variant is null
     and a.cost_date >= p_from
     and a.cost_date <= p_to
     and (p_outlet is null or a.outlet_id = p_outlet)
     and (p_merchant is null or a.food_merchant_id = p_merchant)
 ),
-previous_ad as (
-  select a.amount::numeric as amount
+previous_ad_total as (
+  select coalesce(sum(a.amount::numeric), 0) as total
   from public.daily_ad_costs a
   where p_variant is null
+    and not (p_previous_from = date '1970-01-01' and p_previous_to = date '1970-01-01')
     and a.cost_date >= p_previous_from
     and a.cost_date <= p_previous_to
     and (p_outlet is null or a.outlet_id = p_outlet)
     and (p_merchant is null or a.food_merchant_id = p_merchant)
+),
+current_ad_total as (
+  select coalesce(sum(amount), 0) as total from current_ad
 ),
 current_tx_totals as (
   select
@@ -494,7 +532,7 @@ current_tx_totals as (
     coalesce(sum(net_profit), 0) as net,
     coalesce(sum(total_hpp), 0) as hpp,
     coalesce(sum(qty), 0) as qty,
-    count(distinct transaction_key)::numeric as transaction_count
+    count(distinct order_id)::numeric as transaction_count
   from current_tx
 ),
 previous_tx_totals as (
@@ -504,7 +542,7 @@ previous_tx_totals as (
     coalesce(sum(net_profit), 0) as net,
     coalesce(sum(total_hpp), 0) as hpp,
     coalesce(sum(qty), 0) as qty,
-    count(distinct transaction_key)::numeric as transaction_count
+    count(distinct order_id)::numeric as transaction_count
   from previous_tx
 ),
 current_totals as (
@@ -514,14 +552,15 @@ current_totals as (
     case when t.gross > 0 then (t.fee / t.gross) * 100 else 0 end as fee_percent,
     t.net,
     t.hpp,
-    coalesce((select sum(amount) from current_ad), 0) as ad_cost,
-    t.net - coalesce((select sum(amount) from current_ad), 0) - t.hpp as clean_profit,
+    ca.total as ad_cost,
+    t.net - ca.total - t.hpp as clean_profit,
     t.qty,
     t.transaction_count,
     case when t.transaction_count > 0 then t.gross / t.transaction_count else 0 end as avg_gross,
     case when t.transaction_count > 0 then t.qty / t.transaction_count else 0 end as avg_qty,
     case when t.transaction_count > 0 then (t.net - t.hpp) / t.transaction_count else 0 end as avg_net
   from current_tx_totals t
+  cross join current_ad_total ca
 ),
 previous_totals as (
   select
@@ -530,14 +569,15 @@ previous_totals as (
     case when t.gross > 0 then (t.fee / t.gross) * 100 else 0 end as fee_percent,
     t.net,
     t.hpp,
-    coalesce((select sum(amount) from previous_ad), 0) as ad_cost,
-    t.net - coalesce((select sum(amount) from previous_ad), 0) - t.hpp as clean_profit,
+    pa.total as ad_cost,
+    t.net - pa.total - t.hpp as clean_profit,
     t.qty,
     t.transaction_count,
     case when t.transaction_count > 0 then t.gross / t.transaction_count else 0 end as avg_gross,
     case when t.transaction_count > 0 then t.qty / t.transaction_count else 0 end as avg_qty,
     case when t.transaction_count > 0 then (t.net - t.hpp) / t.transaction_count else 0 end as avg_net
   from previous_tx_totals t
+  cross join previous_ad_total pa
 ),
 comparison_rows as (
   select item.*
@@ -574,10 +614,9 @@ daily as (
   from daily_tx t
   full outer join daily_ad a on a.date_key = t.date_key
 ),
-leaderboard as (
+leaderboard_agg as (
   select
     product_variant_id,
-    min(product_name) as name,
     sum(qty) as qty,
     sum(gross) as gross,
     sum(net_profit) as net
@@ -586,11 +625,18 @@ leaderboard as (
   order by sum(qty) desc
   limit 10
 ),
+leaderboard as (
+  select
+    coalesce(v.name, '-') as name,
+    l.qty,
+    l.gross,
+    l.net
+  from leaderboard_agg l
+  left join public.product_variants v on v.id = l.product_variant_id
+),
 merchant_tx as (
   select
     food_merchant_id,
-    min(merchant_name) as name,
-    min(merchant_color) as color,
     sum(net_profit) as net,
     sum(total_hpp) as hpp
   from current_tx
@@ -599,8 +645,6 @@ merchant_tx as (
 merchant_ad as (
   select
     food_merchant_id,
-    min(merchant_name) as name,
-    min(merchant_color) as color,
     sum(amount) as ad_cost
   from current_ad
   group by food_merchant_id
@@ -608,30 +652,29 @@ merchant_ad as (
 merchant_breakdown as (
   select
     coalesce(t.food_merchant_id, a.food_merchant_id) as id,
-    coalesce(t.name, a.name, '-') as name,
+    coalesce(m.name, '-') as name,
     coalesce(t.net, 0) as net,
     coalesce(a.ad_cost, 0) as ad_cost,
     coalesce(t.net, 0) - coalesce(a.ad_cost, 0) - coalesce(t.hpp, 0) as clean_profit,
-    coalesce(t.color, a.color) as color
+    m.color as color
   from merchant_tx t
   full outer join merchant_ad a on a.food_merchant_id = t.food_merchant_id
+  left join public.food_merchants m on m.id = coalesce(t.food_merchant_id, a.food_merchant_id)
 ),
 outlet_tx as (
   select
     outlet_id,
-    min(outlet_name) as name,
     sum(gross) as gross,
     sum(net_profit) as net,
     sum(qty) as qty,
     sum(total_hpp) as hpp,
-    count(distinct transaction_key)::numeric as transaction_count
+    count(distinct order_id)::numeric as transaction_count
   from current_tx
   group by outlet_id
 ),
 outlet_ad as (
   select
     outlet_id,
-    min(outlet_name) as name,
     sum(amount) as ad_cost
   from current_ad
   group by outlet_id
@@ -639,7 +682,7 @@ outlet_ad as (
 outlet_breakdown as (
   select
     coalesce(t.outlet_id, a.outlet_id) as id,
-    coalesce(t.name, a.name, '-') as name,
+    coalesce(o.name, '-') as name,
     coalesce(t.gross, 0) as gross,
     coalesce(t.net, 0) as net,
     coalesce(a.ad_cost, 0) as ad_cost,
@@ -648,6 +691,7 @@ outlet_breakdown as (
     coalesce(t.transaction_count, 0) as transaction_count
   from outlet_tx t
   full outer join outlet_ad a on a.outlet_id = t.outlet_id
+  left join public.outlets o on o.id = coalesce(t.outlet_id, a.outlet_id)
 ),
 hourly_tx as (
   select
@@ -655,7 +699,7 @@ hourly_tx as (
     sum(gross) as gross,
     sum(net_profit) as net,
     sum(qty) as qty,
-    count(distinct transaction_key)::numeric as transaction_count
+    count(distinct order_id)::numeric as transaction_count
   from current_tx
   group by hour_key
 ),
@@ -670,20 +714,62 @@ hourly as (
   from generate_series(0, 23) as h(hour)
   left join hourly_tx t on t.hour_key = h.hour
 ),
+dow_labels as (
+  select * from (values
+    (0, 'Senin'),
+    (1, 'Selasa'),
+    (2, 'Rabu'),
+    (3, 'Kamis'),
+    (4, 'Jumat'),
+    (5, 'Sabtu'),
+    (6, 'Minggu')
+  ) as d(day_index, label)
+),
+dow_tx as (
+  select
+    dow_key,
+    sum(gross) as gross,
+    sum(net_profit) as net,
+    sum(total_hpp) as hpp,
+    sum(qty) as qty,
+    count(distinct order_id)::numeric as transaction_count
+  from current_tx
+  group by dow_key
+),
+dow_ad as (
+  select
+    dow_key,
+    sum(amount) as ad_cost
+  from current_ad
+  group by dow_key
+),
+day_of_week as (
+  select
+    d.day_index,
+    d.label,
+    coalesce(t.gross, 0) as gross,
+    coalesce(t.net, 0) as net,
+    coalesce(a.ad_cost, 0) as ad_cost,
+    coalesce(t.net, 0) - coalesce(a.ad_cost, 0) - coalesce(t.hpp, 0) as clean_profit,
+    coalesce(t.qty, 0) as qty,
+    coalesce(t.transaction_count, 0) as transaction_count
+  from dow_labels d
+  left join dow_tx t on t.dow_key = d.day_index
+  left join dow_ad a on a.dow_key = d.day_index
+),
 product_current as (
-  select product_variant_id as key, min(product_name) as name, sum(qty) as value
+  select product_variant_id as key, sum(qty) as value
   from current_tx
   group by product_variant_id
 ),
 product_previous as (
-  select product_variant_id as key, min(product_name) as name, sum(qty) as value
+  select product_variant_id as key, sum(qty) as value
   from previous_tx
   group by product_variant_id
 ),
-product_declines as (
+product_declines_raw as (
   select
-    coalesce(c.key, p.key)::text as key,
-    coalesce(c.name, p.name, '-') as name,
+    coalesce(c.key, p.key) as variant_id,
     coalesce(c.value, 0) as current,
     coalesce(p.value, 0) as previous,
     coalesce(c.value, 0) - coalesce(p.value, 0) as delta
@@ -694,20 +780,29 @@ product_declines as (
   order by coalesce(c.value, 0) - coalesce(p.value, 0)
   limit 5
 ),
+product_declines as (
+  select
+    r.variant_id::text as key,
+    coalesce(v.name, '-') as name,
+    r.current,
+    r.previous,
+    r.delta
+  from product_declines_raw r
+  left join public.product_variants v on v.id = r.variant_id
+),
 merchant_current as (
-  select food_merchant_id as key, min(merchant_name) as name, sum(net_profit) - sum(total_hpp) as value
+  select food_merchant_id as key, sum(net_profit) - sum(total_hpp) as value
   from current_tx
   group by food_merchant_id
 ),
 merchant_previous as (
-  select food_merchant_id as key, min(merchant_name) as name, sum(net_profit) - sum(total_hpp) as value
+  select food_merchant_id as key, sum(net_profit) - sum(total_hpp) as value
   from previous_tx
   group by food_merchant_id
 ),
-merchant_declines as (
+merchant_declines_raw as (
   select
-    coalesce(c.key, p.key)::text as key,
-    coalesce(c.name, p.name, '-') as name,
+    coalesce(c.key, p.key) as merchant_id,
     coalesce(c.value, 0) as current,
     coalesce(p.value, 0) as previous,
     coalesce(c.value, 0) - coalesce(p.value, 0) as delta
@@ -718,10 +813,19 @@ merchant_declines as (
   order by coalesce(c.value, 0) - coalesce(p.value, 0)
   limit 5
 ),
-merchant_increases as (
+merchant_declines as (
   select
-    coalesce(c.key, p.key)::text as key,
-    coalesce(c.name, p.name, '-') as name,
+    r.merchant_id::text as key,
+    coalesce(m.name, '-') as name,
+    r.current,
+    r.previous,
+    r.delta
+  from merchant_declines_raw r
+  left join public.food_merchants m on m.id = r.merchant_id
+),
+merchant_increases_raw as (
+  select
+    coalesce(c.key, p.key) as merchant_id,
     coalesce(c.value, 0) as current,
     coalesce(p.value, 0) as previous,
     coalesce(c.value, 0) - coalesce(p.value, 0) as delta
@@ -730,6 +834,16 @@ merchant_increases as (
   where coalesce(c.value, 0) - coalesce(p.value, 0) > 0
   order by coalesce(c.value, 0) - coalesce(p.value, 0) desc
   limit 5
+),
+merchant_increases as (
+  select
+    r.merchant_id::text as key,
+    coalesce(m.name, '-') as name,
+    r.current,
+    r.previous,
+    r.delta
+  from merchant_increases_raw r
+  left join public.food_merchants m on m.id = r.merchant_id
 )
 select jsonb_build_object(
   'totals', (
@@ -830,6 +944,22 @@ select jsonb_build_object(
     )
     from hourly
   ), '[]'::jsonb),
+  'dayOfWeek', coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'dayIndex', day_index,
+        'label', label,
+        'gross', gross,
+        'net', net,
+        'adCost', ad_cost,
+        'cleanProfit', clean_profit,
+        'qty', qty,
+        'transactionCount', transaction_count
+      )
+      order by day_index
+    )
+    from day_of_week
+  ), '[]'::jsonb),
   'productDeclines', coalesce((
     select jsonb_agg(
       jsonb_build_object(
@@ -873,13 +1003,16 @@ select jsonb_build_object(
     from merchant_increases
   ), '[]'::jsonb),
   'insights', '[]'::jsonb,
-  'fakeOrder', (select jsonb_build_object('loss', loss) from fake_totals)
+  'fakeOrder', (
+    select jsonb_build_object(
+      'expense', company_expense,
+      'net', net,
+      'loss', loss
+    )
+    from fake_totals
+  )
 );
-$;
-
-grant execute on function public.get_dashboard_summary(date, date, date, date, uuid, uuid, uuid) to authenticated;
-
-grant execute on function public.get_dashboard_summary(date, date, date, date, uuid, uuid, uuid) to authenticated;
+$$;
 
 grant execute on function public.get_dashboard_summary(date, date, date, date, uuid, uuid, uuid) to authenticated;
 
@@ -898,42 +1031,45 @@ returns jsonb
 language sql
 stable
 set search_path = public
-as $
+as $$
 with filtered_tx as (
   select
-    t.id,
     t.order_id,
-    t.order_number,
     t.qty::numeric as qty,
     t.initial_price::numeric as initial_price,
     t.deduction_fee::numeric as deduction_fee,
     t.net_profit::numeric as net_profit,
-    t.total_hpp::numeric as total_hpp,
-    coalesce(t.order_id::text, t.id::text) as transaction_key
+    t.total_hpp::numeric as total_hpp
   from public.transactions t
-  left join public.outlets o on o.id = t.outlet_id
-  left join public.food_merchants m on m.id = t.food_merchant_id
-  left join public.product_variants v on v.id = t.product_variant_id
   where t.transaction_date >= (p_from::text || ' 00:00:00+07')::timestamptz
     and t.transaction_date <= (p_to::text || ' 23:59:59.999+07')::timestamptz
     and (p_outlet is null or t.outlet_id = p_outlet)
     and (p_merchant is null or t.food_merchant_id = p_merchant)
     and (p_variant is null or t.product_variant_id = p_variant)
     and (
-      nullif(trim(coalesce(p_q, '')), '') is null
-      or t.order_number ilike '%' || trim(p_q) || '%'
-      or o.name ilike '%' || trim(p_q) || '%'
-      or m.name ilike '%' || trim(p_q) || '%'
-      or v.name ilike '%' || trim(p_q) || '%'
-    )
-    and (
       p_is_fake = 'all'
       or (p_is_fake = 'fake' and t.is_fake = true)
       or (p_is_fake = 'normal' and t.is_fake = false)
     )
+    and (
+      nullif(trim(coalesce(p_q, '')), '') is null
+      or t.order_number ilike '%' || trim(p_q) || '%'
+      or exists (
+        select 1 from public.outlets o
+        where o.id = t.outlet_id and o.name ilike '%' || trim(p_q) || '%'
+      )
+      or exists (
+        select 1 from public.food_merchants m
+        where m.id = t.food_merchant_id and m.name ilike '%' || trim(p_q) || '%'
+      )
+      or exists (
+        select 1 from public.product_variants v
+        where v.id = t.product_variant_id and v.name ilike '%' || trim(p_q) || '%'
+      )
+    )
 )
 select jsonb_build_object(
-  'orderCount', count(distinct transaction_key),
+  'orderCount', count(distinct order_id),
   'qty', coalesce(sum(qty), 0),
   'gross', coalesce(sum(qty * initial_price), 0),
   'fee', coalesce(sum(deduction_fee), 0),
@@ -942,7 +1078,7 @@ select jsonb_build_object(
   'cleanProfit', coalesce(sum(net_profit), 0) - coalesce(sum(total_hpp), 0)
 )
 from filtered_tx;
-$;
+$$;
 
 create or replace function public.get_transaction_order_page(
   p_from date,
@@ -959,8 +1095,13 @@ returns jsonb
 language sql
 stable
 set search_path = public
-as $
-with filtered_tx as (
+as $$
+with params as (
+  select
+    greatest(coalesce(p_offset, 0), 0) as off,
+    least(greatest(coalesce(p_limit, 12), 0), 48) as lim
+),
+filtered_tx as (
   select
     t.id,
     t.order_id,
@@ -975,42 +1116,40 @@ with filtered_tx as (
     t.food_merchant_id,
     t.product_variant_id,
     t.is_fake,
-    t.company_expense,
-    coalesce(t.order_id::text, t.id::text) as transaction_key,
-    coalesce(o.name, '') as outlet_name,
-    coalesce(m.name, '') as merchant_name,
-    m.color as merchant_color,
-    coalesce(v.name, '') as product_name
+    t.company_expense
   from public.transactions t
-  left join public.outlets o on o.id = t.outlet_id
-  left join public.food_merchants m on m.id = t.food_merchant_id
-  left join public.product_variants v on v.id = t.product_variant_id
   where t.transaction_date >= (p_from::text || ' 00:00:00+07')::timestamptz
     and t.transaction_date <= (p_to::text || ' 23:59:59.999+07')::timestamptz
     and (p_outlet is null or t.outlet_id = p_outlet)
     and (p_merchant is null or t.food_merchant_id = p_merchant)
     and (p_variant is null or t.product_variant_id = p_variant)
     and (
-      nullif(trim(coalesce(p_q, '')), '') is null
-      or t.order_number ilike '%' || trim(p_q) || '%'
-      or o.name ilike '%' || trim(p_q) || '%'
-      or m.name ilike '%' || trim(p_q) || '%'
-      or v.name ilike '%' || trim(p_q) || '%'
-    )
-    and (
       p_is_fake = 'all'
       or (p_is_fake = 'fake' and t.is_fake = true)
       or (p_is_fake = 'normal' and t.is_fake = false)
     )
+    and (
+      nullif(trim(coalesce(p_q, '')), '') is null
+      or t.order_number ilike '%' || trim(p_q) || '%'
+      or exists (
+        select 1 from public.outlets o
+        where o.id = t.outlet_id and o.name ilike '%' || trim(p_q) || '%'
+      )
+      or exists (
+        select 1 from public.food_merchants m
+        where m.id = t.food_merchant_id and m.name ilike '%' || trim(p_q) || '%'
+      )
+      or exists (
+        select 1 from public.product_variants v
+        where v.id = t.product_variant_id and v.name ilike '%' || trim(p_q) || '%'
+      )
+    )
 ),
 order_totals as (
   select
-    transaction_key,
+    order_id,
     max(transaction_date) as sort_date,
     max(order_number) as order_number,
-    max(outlet_name) as outlet_name,
-    max(merchant_name) as merchant_name,
-    max(merchant_color) as merchant_color,
     bool_or(is_fake) as is_fake,
     sum(qty) as qty,
     sum(qty * initial_price) as gross,
@@ -1018,26 +1157,29 @@ order_totals as (
     sum(net_profit) as net,
     sum(company_expense) as company_expense
   from filtered_tx
-  group by transaction_key
+  group by order_id
 ),
-order_count as (
-  select count(*)::integer as total from order_totals
+paged_orders_plus_one as (
+  select *
+  from order_totals
+  order by sort_date desc, order_id desc
+  offset (select off from params)
+  limit (select lim + 1 from params)
 ),
 paged_orders as (
   select *
-  from order_totals
-  order by sort_date desc, transaction_key desc
-  offset greatest(coalesce(p_offset, 0), 0)
-  limit least(greatest(coalesce(p_limit, 12), 0), 48)
+  from paged_orders_plus_one
+  order by sort_date desc, order_id desc
+  limit (select lim from params)
 ),
 grouped as (
   select
-    po.transaction_key,
+    po.order_id::text as transaction_key,
     po.sort_date,
     po.order_number,
-    po.outlet_name,
-    po.merchant_name,
-    po.merchant_color,
+    max(coalesce(o.name, '')) as outlet_name,
+    max(coalesce(m.name, '')) as merchant_name,
+    max(m.color) as merchant_color,
     po.is_fake,
     po.company_expense,
     po.qty,
@@ -1060,24 +1202,24 @@ grouped as (
         'outlet_id', tx.outlet_id,
         'food_merchant_id', tx.food_merchant_id,
         'product_variant_id', tx.product_variant_id,
-        'outlets', jsonb_build_object('name', tx.outlet_name),
+        'outlets', jsonb_build_object('name', coalesce(o.name, '')),
         'food_merchants', jsonb_build_object(
-          'name', tx.merchant_name,
-          'color', tx.merchant_color
+          'name', coalesce(m.name, ''),
+          'color', m.color
         ),
-        'product_variants', jsonb_build_object('name', tx.product_name)
+        'product_variants', jsonb_build_object('name', coalesce(v.name, ''))
       )
       order by tx.transaction_date desc, tx.id desc
     ) as rows
   from paged_orders po
-  join filtered_tx tx on tx.transaction_key = po.transaction_key
+  join filtered_tx tx on tx.order_id = po.order_id
+  left join public.outlets o on o.id = tx.outlet_id
+  left join public.food_merchants m on m.id = tx.food_merchant_id
+  left join public.product_variants v on v.id = tx.product_variant_id
   group by
-    po.transaction_key,
+    po.order_id,
     po.sort_date,
     po.order_number,
-    po.outlet_name,
-    po.merchant_name,
-    po.merchant_color,
     po.is_fake,
     po.company_expense,
     po.qty,
@@ -1110,10 +1252,10 @@ select jsonb_build_object(
     ),
     '[]'::jsonb
   ),
-  'nextOffset', coalesce(p_offset, 0) + least(greatest(coalesce(p_limit, 12), 0), 48),
-  'hasMore', (coalesce(p_offset, 0) + least(greatest(coalesce(p_limit, 12), 0), 48)) < coalesce((select total from order_count), 0)
+  'nextOffset', (select off + lim from params),
+  'hasMore', (select count(*) > (select lim from params) from paged_orders_plus_one)
 );
-$;
+$$;
 
 grant execute on function public.get_transactions_summary(date, date, uuid, uuid, uuid, text, text) to authenticated;
 grant execute on function public.get_transaction_order_page(date, date, uuid, uuid, uuid, text, integer, integer, text) to authenticated;
@@ -1209,3 +1351,140 @@ from merchant_groups mg;
 $$;
 
 grant execute on function public.get_revenue_matrix(date, date, text, uuid, uuid) to authenticated;
+
+-- 9. SURVEY REPORT RPC --------------------------------------------------
+
+create or replace function public.get_survey_report(
+  p_from date,
+  p_to date,
+  p_outlet uuid default null
+)
+returns jsonb
+language sql
+stable
+set search_path = public
+as $$
+with filtered_responses as (
+  select
+    r.question_id,
+    r.answer_id,
+    nullif(r.other_text, '') as other_text,
+    r.outlet_id,
+    r.response_date,
+    r.created_at
+  from public.survey_responses r
+  where r.response_date >= p_from
+    and r.response_date <= p_to
+    and (p_outlet is null or r.outlet_id = p_outlet)
+),
+question_totals as (
+  select
+    question_id,
+    count(*)::integer as total
+  from filtered_responses
+  group by question_id
+),
+answer_counts as (
+  select
+    question_id,
+    answer_id,
+    count(*)::integer as cnt
+  from filtered_responses
+  group by question_id, answer_id
+),
+other_examples_ranked as (
+  select
+    question_id,
+    other_text,
+    row_number() over (
+      partition by question_id
+      order by response_date desc, created_at desc
+    ) as rn
+  from filtered_responses
+  where answer_id is null
+    and other_text is not null
+),
+other_examples as (
+  select
+    question_id,
+    jsonb_agg(other_text order by rn) as examples
+  from other_examples_ranked
+  where rn <= 5
+  group by question_id
+),
+answers_by_question as (
+  select
+    ac.question_id,
+    jsonb_agg(
+      jsonb_build_object(
+        'label',
+          case
+            when ac.answer_id is not null then coalesce(a.label, 'Jawaban dihapus')
+            else 'Lainnya'
+          end,
+        'count', ac.cnt,
+        'examples',
+          case
+            when ac.answer_id is null then coalesce(oe.examples, '[]'::jsonb)
+            else '[]'::jsonb
+          end
+      )
+      order by ac.cnt desc
+    ) as answers
+  from answer_counts ac
+  left join public.survey_answers a on a.id = ac.answer_id
+  left join other_examples oe on oe.question_id = ac.question_id
+  group by ac.question_id
+),
+groups_agg as (
+  select
+    coalesce(q.question_text, 'Pertanyaan tidak ditemukan') as question,
+    qt.total,
+    coalesce(abq.answers, '[]'::jsonb) as answers
+  from question_totals qt
+  left join public.survey_questions q on q.id = qt.question_id
+  left join answers_by_question abq on abq.question_id = qt.question_id
+),
+outlet_agg as (
+  select
+    outlet_id,
+    count(*)::integer as cnt
+  from filtered_responses
+  group by outlet_id
+),
+outlet_counts_agg as (
+  select
+    oa.outlet_id as "outletId",
+    coalesce(o.name, 'Outlet dihapus') as "outletName",
+    oa.cnt as count
+  from outlet_agg oa
+  left join public.outlets o on o.id = oa.outlet_id
+)
+select jsonb_build_object(
+  'totalResponses', coalesce((select count(*)::integer from filtered_responses), 0),
+  'groups', coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'question', g.question,
+        'total', g.total,
+        'answers', g.answers
+      )
+      order by g.total desc
+    )
+    from groups_agg g
+  ), '[]'::jsonb),
+  'outletCounts', coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'outletId', oc."outletId",
+        'outletName', oc."outletName",
+        'count', oc.count
+      )
+      order by oc.count desc
+    )
+    from outlet_counts_agg oc
+  ), '[]'::jsonb)
+);
+$$;
+
+grant execute on function public.get_survey_report(date, date, uuid) to authenticated;

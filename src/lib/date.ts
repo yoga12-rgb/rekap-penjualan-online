@@ -6,6 +6,64 @@
 export const WIB_OFFSET = "+07:00";
 export const WIB_TZ = "Asia/Jakarta";
 
+const wibDateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: WIB_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const wibLocalInputFormatter = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: WIB_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const wibHourFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: WIB_TZ,
+  hour: "2-digit",
+  hour12: false,
+});
+
+const wibWeekdayFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: WIB_TZ,
+  weekday: "short",
+});
+
+const wibDisplayFormatter = new Intl.DateTimeFormat("id-ID", {
+  timeZone: WIB_TZ,
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+const wibDateOnlyFormatter = new Intl.DateTimeFormat("id-ID", {
+  timeZone: WIB_TZ,
+});
+
+const WEEKDAY_MAP: Record<string, number> = {
+  Mon: 0,
+  Tue: 1,
+  Wed: 2,
+  Thu: 3,
+  Fri: 4,
+  Sat: 5,
+  Sun: 6,
+};
+
+const DAY_OF_WEEK_LABELS = [
+  "Senin",
+  "Selasa",
+  "Rabu",
+  "Kamis",
+  "Jumat",
+  "Sabtu",
+  "Minggu",
+];
+
 /** "YYYY-MM-DD" hari ini di WIB */
 export function todayWIBKey(): string {
   return formatWIBDateKey(new Date());
@@ -13,13 +71,7 @@ export function todayWIBKey(): string {
 
 /** "YYYY-MM-DD" sebuah Date dilihat di WIB */
 export function formatWIBDateKey(d: Date): string {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: WIB_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  return fmt.format(d); // en-CA → "YYYY-MM-DD"
+  return wibDateKeyFormatter.format(d); // en-CA → "YYYY-MM-DD"
 }
 
 /** "YYYY-MM-DD" n hari lalu di kalender WIB */
@@ -164,18 +216,8 @@ export function wibLocalToIso(local: string): string {
  * cocok untuk default value `<input type="datetime-local">`.
  */
 export function isoToWIBLocalInput(iso: string): string {
-  const d = new Date(iso);
-  const fmt = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: WIB_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
   // sv-SE → "YYYY-MM-DD HH:MM"
-  return fmt.format(d).replace(" ", "T");
+  return wibLocalInputFormatter.format(new Date(iso)).replace(" ", "T");
 }
 
 /** Bucket key tanggal WIB dari ISO timestamp */
@@ -185,54 +227,29 @@ export function isoToWIBDateKey(iso: string): string {
 
 /** Bucket jam WIB dari ISO timestamp, 0-23. */
 export function isoToWIBHour(iso: string): number {
-  const hour = new Intl.DateTimeFormat("en-US", {
-    timeZone: WIB_TZ,
-    hour: "2-digit",
-    hour12: false,
-  }).format(new Date(iso));
+  const hour = wibHourFormatter.format(new Date(iso));
   return Number(hour === "24" ? "0" : hour);
 }
 
 /** Hari dalam seminggu di WIB, 0=Senin, 6=Minggu */
 export function isoToWIBDayOfWeek(iso: string): number {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: WIB_TZ,
-    weekday: "short",
-  }).format(new Date(iso));
-  // Map English short weekday to 0=Senin index
-  const map: Record<string, number> = {
-    Mon: 0,
-    Tue: 1,
-    Wed: 2,
-    Thu: 3,
-    Fri: 4,
-    Sat: 5,
-    Sun: 6,
-  };
-  return map[fmt] ?? 0;
+  const fmt = wibWeekdayFormatter.format(new Date(iso));
+  return WEEKDAY_MAP[fmt] ?? 0;
 }
 
 /** Label hari dari indeks (0=Senin, 6=Minggu) */
 export function dayOfWeekLabel(index: number): string {
-  const labels = [
-    "Senin",
-    "Selasa",
-    "Rabu",
-    "Kamis",
-    "Jumat",
-    "Sabtu",
-    "Minggu",
-  ];
-  return labels[index] ?? "-";
+  return DAY_OF_WEEK_LABELS[index] ?? "-";
 }
 
 /** Format ISO timestamp ke string lokal WIB (untuk export & label tabel). */
 export function isoToWIBDisplay(iso: string): string {
-  return new Date(iso).toLocaleString("id-ID", {
-    timeZone: WIB_TZ,
-    dateStyle: "short",
-    timeStyle: "short",
-  });
+  return wibDisplayFormatter.format(new Date(iso));
+}
+
+/** Format date key "YYYY-MM-DD" ke tampilan lokal Indonesia. */
+export function formatDateKeyID(dateKey: string): string {
+  return wibDateOnlyFormatter.format(new Date(`${dateKey}T00:00:00${WIB_OFFSET}`));
 }
 
 /** Util untuk normalisasi searchParams `string | string[] | undefined` */

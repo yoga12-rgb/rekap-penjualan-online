@@ -146,7 +146,10 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
           )}
         >
           <div
-            className="rounded-3xl border p-4 shadow-2xl backdrop-blur-2xl"
+            className={cn(
+              "rounded-3xl border p-4 shadow-2xl",
+              isOpen && "backdrop-blur-2xl",
+            )}
             style={{
               borderColor: "var(--border)",
               backgroundColor:
@@ -194,6 +197,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
                       pathname,
                       searchParams,
                     )}
+                    prefetch={false}
                     onClick={() => setIsOpen(false)}
                     className={cn(
                       "group flex flex-col items-center justify-center p-2 rounded-2xl transition-all duration-150 active:scale-90",

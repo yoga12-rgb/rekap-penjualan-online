@@ -1,7 +1,8 @@
+import { cache } from "react";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
-export async function createClient() {
+export const createClient = cache(async function createClient() {
   const cookieStore = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -24,11 +25,11 @@ export async function createClient() {
           } catch {
             /* ignore */
           }
-        }
-      }
-    }
+        },
+      },
+    },
   );
-}
+});
 
 /** Service-role client: bypasses RLS. ONLY use in server actions for admin tasks. */
 export function createAdminClient() {

@@ -88,20 +88,22 @@ function outletName(outlets: ProfileRow["outlets"]) {
 export default async function UserPresencePage() {
   await requireAdmin();
   const supabase = await createClient();
-
-  const [{ data: profiles }, { data: presence }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, role, outlet_id, outlets(name)")
-      .order("full_name"),
-    supabase
-      .from("user_presence")
-      .select("user_id,last_seen_at,ip_address,country,region,city,timezone,user_agent,path")
-      .order("last_seen_at", { ascending: false }),
-  ]);
-
   const admin = createAdminClient();
-  const { data: usersList } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+
+  const [{ data: profiles }, { data: presence }, { data: usersList }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, role, outlet_id, outlets(name)")
+        .order("full_name"),
+      supabase
+        .from("user_presence")
+        .select(
+          "user_id,last_seen_at,ip_address,country,region,city,timezone,user_agent,path",
+        )
+        .order("last_seen_at", { ascending: false }),
+      admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
+    ]);
   const emailMap = new Map<string, string>(
     (usersList?.users ?? []).map((user: any) => [user.id, user.email ?? ""]),
   );

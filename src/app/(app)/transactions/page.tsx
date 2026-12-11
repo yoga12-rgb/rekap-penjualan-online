@@ -134,18 +134,6 @@ export default async function TransactionsPage({
     rangeWasReversed,
   };
 
-  const [{ data: outlets }, { data: merchants }, { data: variants }] =
-    await Promise.all([
-      supabase.from("outlets").select("id,name").order("name"),
-      supabase.from("food_merchants").select("id,name,color").order("name"),
-      supabase
-        .from("product_variants")
-        .select(
-          "id,name,base_price,product_variant_prices(food_merchant_id,price)",
-        )
-        .order("name"),
-    ]);
-
   const rpcParams = {
     p_from: filter.from,
     p_to: filter.to,
@@ -156,7 +144,21 @@ export default async function TransactionsPage({
     p_is_fake: filter.is_fake,
   };
 
-  const [summaryResult, orderPageResult] = await Promise.all([
+  const [
+    { data: outlets },
+    { data: merchants },
+    { data: variants },
+    summaryResult,
+    orderPageResult,
+  ] = await Promise.all([
+    supabase.from("outlets").select("id,name").order("name"),
+    supabase.from("food_merchants").select("id,name,color").order("name"),
+    supabase
+      .from("product_variants")
+      .select(
+        "id,name,base_price,product_variant_prices(food_merchant_id,price)",
+      )
+      .order("name"),
     (supabase as any).rpc("get_transactions_summary", rpcParams),
     (supabase as any).rpc("get_transaction_order_page", {
       ...rpcParams,

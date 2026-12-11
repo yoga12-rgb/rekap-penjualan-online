@@ -11,6 +11,19 @@ import {
   todayWIBKey,
 } from "@/lib/date";
 
+export const SURVEY_CHART_COLORS = [
+  "#63aa00",
+  "#3367c9",
+  "#e23d10",
+  "#ff9800",
+  "#109b20",
+  "#a600a8",
+  "#079bc5",
+  "#dc477b",
+  "#7d35c8",
+  "#f2c200",
+];
+
 export type SurveyReportTab = "input" | "report";
 
 export type SurveyReportDatePreset =

@@ -10,6 +10,9 @@ import {
 import { uuidParam } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 
+const PAGE_SIZE = 1000;
+const MAX_AD_COST_ROWS = 5000;
+
 type SP = {
   from?: string | string[];
   to?: string | string[];
@@ -48,38 +51,56 @@ export default async function AdCostsPage({
     firstParam(params.merchant) || firstParam(params.ad_merchant),
   );
 
-  let rowsQuery = supabase
-    .from("daily_ad_costs")
-    .select(
-      "id,cost_date,outlet_id,food_merchant_id,amount,note,created_at,outlets(name),food_merchants(name,color)",
-    )
-    .gte("cost_date", from)
-    .lte("cost_date", to)
-    .order("cost_date", { ascending: false })
-    .order("created_at", { ascending: false });
+  function buildRowsQuery(offset: number) {
+    let query = supabase
+      .from("daily_ad_costs")
+      .select(
+        "id,cost_date,outlet_id,food_merchant_id,amount,note,created_at,outlets(name),food_merchants(name,color)",
+      )
+      .gte("cost_date", from)
+      .lte("cost_date", to)
+      .order("cost_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (profile.role === "kasir") {
+      query = profile.outlet_id
+        ? query.eq("outlet_id", profile.outlet_id)
+        : query.is("outlet_id", null);
+    }
+    if (outlet) query = query.eq("outlet_id", outlet);
+    if (merchant) query = query.eq("food_merchant_id", merchant);
+    return query;
+  }
+
+  async function fetchAllAdCosts() {
+    const collected: unknown[] = [];
+    for (let offset = 0; offset < MAX_AD_COST_ROWS; offset += PAGE_SIZE) {
+      const { data, error } = await buildRowsQuery(offset);
+      if (error || !data?.length) break;
+      collected.push(...data);
+      if (data.length < PAGE_SIZE) break;
+    }
+    return collected;
+  }
 
   let outletsQuery = supabase.from("outlets").select("id,name").order("name");
   if (profile.role === "kasir") {
-    rowsQuery = profile.outlet_id
-      ? rowsQuery.eq("outlet_id", profile.outlet_id)
-      : rowsQuery.is("outlet_id", null);
     outletsQuery = profile.outlet_id
       ? outletsQuery.eq("id", profile.outlet_id)
       : outletsQuery.is("id", null);
   }
-  if (outlet) rowsQuery = rowsQuery.eq("outlet_id", outlet);
-  if (merchant) rowsQuery = rowsQuery.eq("food_merchant_id", merchant);
 
-  const [{ data: rows }, { data: outlets }, { data: merchants }] =
+  const [rows, { data: outlets }, { data: merchants }] =
     await Promise.all([
-      rowsQuery,
+      fetchAllAdCosts(),
       outletsQuery,
       supabase.from("food_merchants").select("id,name,color").order("name"),
     ]);
 
   return (
     <AdCostsClient
-      rows={(rows ?? []) as any}
+      rows={rows as any}
       role={profile.role}
       myOutletId={profile.outlet_id}
       outlets={outlets ?? []}

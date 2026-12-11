@@ -51,6 +51,7 @@ type QueryPage<T> = PromiseLike<{ data: T[] | null; error: QueryError }>;
 type LoadResult<T> = { rows: T[]; error: string | null };
 type DashboardRpcResult = {
   data: DashboardData | null;
+  hasDayOfWeek: boolean;
   error: string | null;
 };
 
@@ -168,14 +169,18 @@ export default async function DashboardPage({
         p_variant: nullableUuid(variant),
       },
     );
-    if (error) {
+    if (error || !data) {
       return {
         data: null,
+        hasDayOfWeek: false,
         error: formatLoadError("RPC dashboard", error),
       };
     }
+    const raw = data as DashboardData & { dayOfWeek?: unknown };
+    const hasDayOfWeek = Array.isArray(raw.dayOfWeek) && raw.dayOfWeek.length === 7;
     return {
-      data: attachDashboardInsights(data as DashboardData),
+      data: attachDashboardInsights(raw),
+      hasDayOfWeek,
       error: null,
     };
   }
@@ -231,33 +236,21 @@ export default async function DashboardPage({
     return asQueryPage<AdCostRow>(query);
   }
 
-  const [
-    outletsResult,
-    merchantsResult,
-    variantsResult,
-    rpcResult,
-    rowsResult,
-    adCostsResult,
-  ] = await Promise.all([
-    outletsQuery,
-    supabase.from("food_merchants").select("id,name,color").order("name"),
-    supabase
-      .from("product_variants")
-      .select("id,name,base_price")
-      .order("name"),
-    fetchDashboardRpc(),
-    fetchAll("Transaksi periode ini", (offset) =>
-      buildTransactionsQuery(fromStr, toStr, offset),
-    ),
-    variant
-      ? Promise.resolve(emptyLoadResult<AdCostRow>())
-      : fetchAll("Biaya iklan periode ini", (offset) =>
-          buildAdCostsQuery(fromStr, toStr, offset),
-        ),
-  ]);
+  const [outletsResult, merchantsResult, variantsResult, rpcResult] =
+    await Promise.all([
+      outletsQuery,
+      supabase.from("food_merchants").select("id,name,color").order("name"),
+      supabase
+        .from("product_variants")
+        .select("id,name,base_price")
+        .order("name"),
+      fetchDashboardRpc(),
+    ]);
 
   let dashboardData = rpcResult.data;
   let dashboardSource = "rpc";
+  let rowsResult = emptyLoadResult<SummaryRow>();
+  let adCostsResult = emptyLoadResult<AdCostRow>();
   let previousRowsResult = emptyLoadResult<SummaryRow>();
   let previousAdCostsResult = emptyLoadResult<AdCostRow>();
 
@@ -268,39 +261,51 @@ export default async function DashboardPage({
         `Dashboard RPC failed; falling back to row fetch: ${rpcResult.error}`,
       );
     }
-    const fallbackRowsResult = await fetchAll(
-      "Transaksi periode ini",
-      (offset) => buildTransactionsQuery(fromStr, toStr, offset),
-    );
-    previousRowsResult = await fetchAll(
-      "Transaksi periode sebelumnya",
-      (offset) =>
-        buildTransactionsQuery(previousRange.from, previousRange.to, offset),
-    );
-    const fallbackAdCostsResult = variant
-      ? emptyLoadResult<AdCostRow>()
-      : await fetchAll("Biaya iklan periode ini", (offset) =>
-          buildAdCostsQuery(fromStr, toStr, offset),
-        );
-    previousAdCostsResult = variant
-      ? emptyLoadResult<AdCostRow>()
-      : await fetchAll("Biaya iklan periode sebelumnya", (offset) =>
-          buildAdCostsQuery(previousRange.from, previousRange.to, offset),
-        );
+    [rowsResult, previousRowsResult, adCostsResult, previousAdCostsResult] =
+      await Promise.all([
+        fetchAll("Transaksi periode ini", (offset) =>
+          buildTransactionsQuery(fromStr, toStr, offset),
+        ),
+        fetchAll("Transaksi periode sebelumnya", (offset) =>
+          buildTransactionsQuery(previousRange.from, previousRange.to, offset),
+        ),
+        variant
+          ? Promise.resolve(emptyLoadResult<AdCostRow>())
+          : fetchAll("Biaya iklan periode ini", (offset) =>
+              buildAdCostsQuery(fromStr, toStr, offset),
+            ),
+        variant
+          ? Promise.resolve(emptyLoadResult<AdCostRow>())
+          : fetchAll("Biaya iklan periode sebelumnya", (offset) =>
+              buildAdCostsQuery(previousRange.from, previousRange.to, offset),
+            ),
+      ]);
 
     dashboardData = buildDashboardData({
-      rows: fallbackRowsResult.rows,
+      rows: rowsResult.rows,
       previousRows: previousRowsResult.rows,
-      adCosts: fallbackAdCostsResult.rows,
+      adCosts: adCostsResult.rows,
       previousAdCosts: previousAdCostsResult.rows,
     });
-  }
+  } else if (!rpcResult.hasDayOfWeek) {
+    // Fallback sementara bila migration 022 belum dijalankan di Supabase.
+    [rowsResult, adCostsResult] = await Promise.all([
+      fetchAll("Transaksi periode ini", (offset) =>
+        buildTransactionsQuery(fromStr, toStr, offset),
+      ),
+      variant
+        ? Promise.resolve(emptyLoadResult<AdCostRow>())
+        : fetchAll("Biaya iklan periode ini", (offset) =>
+            buildAdCostsQuery(fromStr, toStr, offset),
+          ),
+    ]);
 
-  if (dashboardData && rowsResult.rows.length) {
-    dashboardData = {
-      ...dashboardData,
-      dayOfWeek: buildDayOfWeek(rowsResult.rows, adCostsResult.rows),
-    };
+    if (rowsResult.rows.length) {
+      dashboardData = {
+        ...dashboardData,
+        dayOfWeek: buildDayOfWeek(rowsResult.rows, adCostsResult.rows),
+      };
+    }
   }
 
   console.info(`Dashboard data source: ${dashboardSource}`);

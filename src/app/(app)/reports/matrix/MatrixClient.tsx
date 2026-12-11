@@ -1,185 +1,177 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { formatIDR } from "@/lib/utils";
-import {
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
-  format,
-  eachDayOfInterval,
-  addMonths,
-  subMonths,
-  addWeeks,
-  subWeeks,
-} from "date-fns";
+import { addMonths, subMonths, addWeeks, subWeeks } from "date-fns";
 import { ChevronLeft, ChevronRight, Calendar, DollarSign, Wallet } from "lucide-react";
-import { formatWIBDateKey } from "@/lib/date";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { todayWIBKey } from "@/lib/date";
+import { useRouter, usePathname } from "next/navigation";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/Skeleton";
+import {
+  computeMatrixRange,
+  shiftMatrixDateKey,
+  type MerchantGroup,
+  type MetricType,
+  type PeriodType,
+} from "./matrixUtils";
 
-type TimeData = {
-  gross: number;
-  net: number;
-};
-
-type OutletData = {
-  outlet_id: string;
-  outlet_name: string;
-  total_gross: number;
-  total_net: number;
-  time_data: Record<string, TimeData>;
-};
-
-type MerchantGroup = {
-  merchant_id: string;
-  merchant_name: string;
-  merchant_color: string | null;
-  outlets: OutletData[];
-};
-
-type PeriodType = "weekly" | "monthly";
-type MetricType = "gross" | "net";
-
-export default function MatrixClient() {
+export default function MatrixClient({
+  initialData = [],
+  initialPeriod = "weekly",
+  initialMetric = "gross",
+  initialDateKey,
+  initialFrom,
+  initialTo,
+  initialError = null,
+}: {
+  initialData?: MerchantGroup[];
+  initialPeriod?: PeriodType;
+  initialMetric?: MetricType;
+  initialDateKey?: string;
+  initialFrom?: string;
+  initialTo?: string;
+  initialError?: string | null;
+}) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const pathname = usePathname();
 
-  const [periodType, setPeriodType] = useState<PeriodType>(
-    (searchParams.get("period") as PeriodType) || "weekly",
-  );
-  const [metricType, setMetricType] = useState<MetricType>(
-    (searchParams.get("metric") as MetricType) || "gross",
-  );
-
-  const initialDateStr = searchParams.get("date");
-  const [currentDate, setCurrentDate] = useState<Date>(
-    initialDateStr ? new Date(initialDateStr) : new Date(),
+  const [periodType, setPeriodType] = useState<PeriodType>(initialPeriod);
+  const [metricType, setMetricType] = useState<MetricType>(initialMetric);
+  const [currentDateKey, setCurrentDateKey] = useState<string>(
+    () => initialDateKey ?? todayWIBKey(),
   );
 
-  const [data, setData] = useState<MerchantGroup[]>([]);
+  const [data, setData] = useState<MerchantGroup[]>(initialData);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
 
-  // Sync state ke URL via router.push (URL-first, dapat di-share).
+  const skipInitialFetchRef = useRef(
+    Boolean(initialFrom && initialTo && initialError === null),
+  );
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const { from, to, columns, periodLabel } = useMemo(
+    () => computeMatrixRange(currentDateKey, periodType),
+    [currentDateKey, periodType],
+  );
+  const groupBy = "day";
+
+  // Sinkronisasi state ke URL secara client-only (tanpa memicu server re-render).
   useEffect(() => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("period", periodType);
-    params.set("metric", metricType);
-    params.set("date", currentDate.toISOString());
-    const nextQuery = params.toString();
-    if (nextQuery !== searchParams.toString()) {
-      router.push(`${pathname}?${nextQuery}`, { scroll: false });
+    try {
+      const params = new URLSearchParams(window.location.search);
+      params.set("period", periodType);
+      params.set("metric", metricType);
+      params.set("date", currentDateKey);
+      const nextQuery = params.toString();
+      const currentQuery = window.location.search.replace(/^\?/, "");
+      if (nextQuery !== currentQuery) {
+        window.history.replaceState(null, "", `${pathname}?${nextQuery}`);
+      }
+    } catch {
+      // Abaikan jika history API tidak tersedia
     }
-  }, [periodType, metricType, currentDate, pathname, router, searchParams]);
+  }, [periodType, metricType, currentDateKey, pathname]);
 
   function handleReset() {
     setPeriodType("weekly");
     setMetricType("gross");
-    setCurrentDate(new Date());
+    setCurrentDateKey(todayWIBKey());
   }
 
-  const { from, to, groupBy, columns } = useMemo(() => {
-    let start: Date;
-    let end: Date;
-    let cols: { key: string; label: string }[] = [];
-
-    if (periodType === "weekly") {
-      start = startOfWeek(currentDate, { weekStartsOn: 1 }); // Senin
-      end = endOfWeek(currentDate, { weekStartsOn: 1 });
-      const days = eachDayOfInterval({ start, end });
-      cols = days.map((d) => ({
-        key: format(d, "yyyy-MM-dd"),
-        label: format(d, "dd/MM"),
-      }));
-    } else {
-      start = startOfMonth(currentDate);
-      end = endOfMonth(currentDate);
-      const days = eachDayOfInterval({ start, end });
-      cols = days.map((d) => ({
-        key: format(d, "yyyy-MM-dd"),
-        label: format(d, "d"),
-      }));
-    }
-
-    return {
-      from: formatWIBDateKey(start),
-      to: formatWIBDateKey(end),
-      groupBy: "day",
-      columns: cols,
-    };
-  }, [currentDate, periodType]);
-
   const loadData = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(
         `/api/reports/matrix?from=${from}&to=${to}&group_by=${groupBy}`,
+        { signal: controller.signal },
       );
       if (!res.ok) throw new Error("Failed to fetch matrix data");
       const json = await res.json();
       setData(json || []);
     } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, [from, to, groupBy]);
 
   useEffect(() => {
+    if (
+      skipInitialFetchRef.current &&
+      from === initialFrom &&
+      to === initialTo
+    ) {
+      skipInitialFetchRef.current = false;
+      return;
+    }
+    skipInitialFetchRef.current = false;
     void loadData();
-  }, [loadData]);
+
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, [from, to, initialFrom, initialTo, loadData]);
 
   const handlePrev = () => {
-    if (periodType === "weekly") setCurrentDate((d) => subWeeks(d, 1));
-    else setCurrentDate((d) => subMonths(d, 1));
+    if (periodType === "weekly") {
+      setCurrentDateKey((key) => shiftMatrixDateKey(key, (d) => subWeeks(d, 1)));
+    } else {
+      setCurrentDateKey((key) => shiftMatrixDateKey(key, (d) => subMonths(d, 1)));
+    }
   };
 
   const handleNext = () => {
-    if (periodType === "weekly") setCurrentDate((d) => addWeeks(d, 1));
-    else setCurrentDate((d) => addMonths(d, 1));
+    if (periodType === "weekly") {
+      setCurrentDateKey((key) => shiftMatrixDateKey(key, (d) => addWeeks(d, 1)));
+    } else {
+      setCurrentDateKey((key) => shiftMatrixDateKey(key, (d) => addMonths(d, 1)));
+    }
   };
 
-  const periodLabel = useMemo(() => {
-    if (periodType === "weekly") {
-      return `${format(startOfWeek(currentDate, { weekStartsOn: 1 }), "dd MMM")} - ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), "dd MMM yyyy")}`;
-    }
-    return format(currentDate, "MMMM yyyy");
-  }, [currentDate, periodType]);
-
-  const colTotals = useMemo(() => {
+  const { colTotals, grandTotal, merchantTotals } = useMemo(() => {
     const totals: Record<string, number> = {};
-    columns.forEach((c) => (totals[c.key] = 0));
-
-    data.forEach((group) => {
-      group.outlets?.forEach((outlet) => {
-        columns.forEach((c) => {
-          const val = outlet.time_data?.[c.key]?.[metricType] || 0;
-          totals[c.key] += val;
-        });
-      });
+    columns.forEach((c) => {
+      totals[c.key] = 0;
     });
-    return totals;
-  }, [data, columns, metricType]);
 
-  const grandTotal = useMemo(() => {
-    return data.reduce((acc, group) => {
-      return (
-        acc +
-        (group.outlets?.reduce(
-          (sum, outlet) =>
-            sum +
-            (metricType === "gross" ? outlet.total_gross : outlet.total_net),
-          0,
-        ) || 0)
-      );
-    }, 0);
-  }, [data, metricType]);
+    const mTotals = new Map<
+      string,
+      { total: number; byColumn: Record<string, number> }
+    >();
+    let grand = 0;
+
+    for (const group of data) {
+      let groupTotal = 0;
+      const byCol: Record<string, number> = {};
+      for (const c of columns) byCol[c.key] = 0;
+
+      for (const outlet of group.outlets ?? []) {
+        groupTotal +=
+          metricType === "gross" ? outlet.total_gross : outlet.total_net;
+        for (const c of columns) {
+          const val = outlet.time_data?.[c.key]?.[metricType] || 0;
+          byCol[c.key] += val;
+          totals[c.key] += val;
+        }
+      }
+
+      grand += groupTotal;
+      mTotals.set(group.merchant_id, { total: groupTotal, byColumn: byCol });
+    }
+
+    return { colTotals: totals, grandTotal: grand, merchantTotals: mTotals };
+  }, [data, columns, metricType]);
 
   const handleCellClick = (
     merchantId: string | "ALL",
@@ -311,104 +303,93 @@ export default function MatrixClient() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((group) => (
-                  <React.Fragment key={group.merchant_id}>
-                    {/* Merchant Header Row */}
-                    <tr className="bg-slate-100 dark:bg-slate-800/80">
-                      <td
-                        className="sticky left-0 z-10 bg-slate-200 dark:bg-slate-800 p-2 font-bold text-slate-900 dark:text-white border-b border-r border-slate-300 dark:border-slate-700 min-w-[110px] max-w-[110px] sm:min-w-[200px] sm:max-w-none truncate"
-                        style={{ color: group.merchant_color || "inherit" }}
-                      >
-                        {group.merchant_name}
-                      </td>
-                      <td
-                        onClick={() => handleCellClick(group.merchant_id, "ALL", "ALL")}
-                        className="sticky left-[110px] sm:left-[200px] z-10 bg-slate-200 dark:bg-slate-800 p-2 font-bold text-right border-b border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white cursor-pointer hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
-                      >
-                        {formatIDR(
-                          group.outlets?.reduce(
-                            (sum, o) =>
-                              sum +
-                              (metricType === "gross"
-                                ? o.total_gross
-                                : o.total_net),
-                            0,
-                          ) || 0,
-                        )}
-                      </td>
-                      {columns.map((c) => {
-                        const colTotal =
-                          group.outlets?.reduce(
-                            (sum, o) =>
-                              sum + (o.time_data?.[c.key]?.[metricType] || 0),
-                            0,
-                          ) || 0;
+                {data.map((group) => {
+                  const mTotal = merchantTotals.get(group.merchant_id);
+                  return (
+                    <React.Fragment key={group.merchant_id}>
+                      {/* Merchant Header Row */}
+                      <tr className="bg-slate-100 dark:bg-slate-800/80">
+                        <td
+                          className="sticky left-0 z-10 bg-slate-200 dark:bg-slate-800 p-2 font-bold text-slate-900 dark:text-white border-b border-r border-slate-300 dark:border-slate-700 min-w-[110px] max-w-[110px] sm:min-w-[200px] sm:max-w-none truncate"
+                          style={{ color: group.merchant_color || "inherit" }}
+                        >
+                          {group.merchant_name}
+                        </td>
+                        <td
+                          onClick={() => handleCellClick(group.merchant_id, "ALL", "ALL")}
+                          className="sticky left-[110px] sm:left-[200px] z-10 bg-slate-200 dark:bg-slate-800 p-2 font-bold text-right border-b border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white cursor-pointer hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors"
+                        >
+                          {formatIDR(mTotal?.total ?? 0)}
+                        </td>
+                        {columns.map((c) => {
+                          const colTotal = mTotal?.byColumn[c.key] ?? 0;
+                          return (
+                            <td
+                              key={`header-${c.key}`}
+                              onClick={() => handleCellClick(group.merchant_id, "ALL", c.key)}
+                              className="p-2 font-semibold text-right border-b border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700/50 transition-colors"
+                            >
+                              {colTotal === 0 ? "-" : formatIDR(colTotal)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+
+                      {/* Outlets Rows */}
+                      {group.outlets?.map((outlet) => {
+                        const rowTotal =
+                          metricType === "gross"
+                            ? outlet.total_gross
+                            : outlet.total_net;
                         return (
-                          <td
-                            key={`header-${c.key}`}
-                            onClick={() => handleCellClick(group.merchant_id, "ALL", c.key)}
-                            className="p-2 font-semibold text-right border-b border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700/50 transition-colors"
+                          <tr
+                            key={outlet.outlet_id}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors"
                           >
-                            {colTotal === 0 ? "-" : formatIDR(colTotal)}
-                          </td>
+                            <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 p-2 sm:p-3 font-medium border-b border-r border-slate-200 dark:border-slate-700 min-w-[110px] max-w-[110px] sm:min-w-[200px] sm:max-w-none truncate">
+                              {outlet.outlet_name}
+                            </td>
+                            <td
+                              onClick={() =>
+                                handleCellClick(
+                                  group.merchant_id,
+                                  outlet.outlet_id,
+                                  "ALL",
+                                )
+                              }
+                              className="sticky left-[110px] sm:left-[200px] z-10 bg-slate-50 dark:bg-slate-800 p-2 sm:p-3 font-semibold text-right border-b border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                            >
+                              {formatIDR(rowTotal)}
+                            </td>
+                            {columns.map((c) => {
+                              const val =
+                                outlet.time_data?.[c.key]?.[metricType] || 0;
+                              return (
+                                <td
+                                  key={c.key}
+                                  onClick={() =>
+                                    handleCellClick(
+                                      group.merchant_id,
+                                      outlet.outlet_id,
+                                      c.key,
+                                    )
+                                  }
+                                  className={`p-2 sm:p-3 text-right border-b border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700/50 transition-colors ${
+                                    val === 0
+                                      ? "text-slate-300 dark:text-slate-700 bg-slate-50/50 dark:bg-slate-900/50"
+                                      : "text-slate-700 dark:text-slate-300"
+                                  }`}
+                                >
+                                  {val === 0 ? "-" : formatIDR(val)}
+                                </td>
+                              );
+                            })}
+                          </tr>
                         );
                       })}
-                    </tr>
-
-                    {/* Outlets Rows */}
-                    {group.outlets?.map((outlet) => {
-                      const rowTotal =
-                        metricType === "gross"
-                          ? outlet.total_gross
-                          : outlet.total_net;
-                      return (
-                        <tr
-                          key={outlet.outlet_id}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors"
-                        >
-                          <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 p-2 sm:p-3 font-medium border-b border-r border-slate-200 dark:border-slate-700 min-w-[110px] max-w-[110px] sm:min-w-[200px] sm:max-w-none truncate">
-                            {outlet.outlet_name}
-                          </td>
-                          <td
-                            onClick={() =>
-                              handleCellClick(
-                                group.merchant_id,
-                                outlet.outlet_id,
-                                "ALL",
-                              )
-                            }
-                            className="sticky left-[110px] sm:left-[200px] z-10 bg-slate-50 dark:bg-slate-800 p-2 sm:p-3 font-semibold text-right border-b border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                          >
-                            {formatIDR(rowTotal)}
-                          </td>
-                          {columns.map((c) => {
-                            const val =
-                              outlet.time_data?.[c.key]?.[metricType] || 0;
-                            return (
-                              <td
-                                key={c.key}
-                                onClick={() =>
-                                  handleCellClick(
-                                    group.merchant_id,
-                                    outlet.outlet_id,
-                                    c.key,
-                                  )
-                                }
-                                className={`p-2 sm:p-3 text-right border-b border-r border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700/50 transition-colors ${
-                                  val === 0
-                                    ? "text-slate-300 dark:text-slate-700 bg-slate-50/50 dark:bg-slate-900/50"
-                                    : "text-slate-700 dark:text-slate-300"
-                                }`}
-                              >
-                                {val === 0 ? "-" : formatIDR(val)}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </React.Fragment>
-                ))}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr>

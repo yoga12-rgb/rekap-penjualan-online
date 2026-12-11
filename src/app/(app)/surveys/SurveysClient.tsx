@@ -7,7 +7,9 @@ import {
   useState,
   useTransition,
 } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   BarChart3,
   CheckCircle2,
@@ -28,21 +30,31 @@ import {
   setScopedFilterParams,
 } from "@/lib/urlParams";
 import { createSurveyResponse } from "./actions";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
+  SURVEY_CHART_COLORS,
   getSurveyReportDefaultRange,
   getSurveyReportPresetRange,
   hasActiveSurveyReportFilter,
   isSurveyReportPresetActive,
 } from "./surveyReportData";
+
 import type {
   OutletCount,
   SurveyReportData,
   SurveyReportDatePreset,
   SurveyReportFilter,
-  SurveyReportGroup,
   SurveyReportTab,
 } from "./surveyReportData";
+
+const SurveyPieChart = dynamic(
+  () => import("./SurveyPieChart").then((m) => m.SurveyPieChart),
+  {
+    ssr: false,
+    loading: () => (
+      <Skeleton className="h-[236px] w-full rounded-md sm:h-72 lg:h-80" />
+    ),
+  },
+);
 
 type Role = "super_admin" | "kasir";
 type Tab = SurveyReportTab;
@@ -69,65 +81,9 @@ type AnswerLink = {
 type SurveyFilter = SurveyReportFilter;
 type DatePreset = SurveyReportDatePreset;
 type FilterKey = "from" | "to" | "outlet";
-type SurveyPieDatum = { name: string; value: number };
-type SurveyPieLabelProps = {
-  cx?: number | string;
-  cy?: number | string;
-  midAngle?: number;
-  innerRadius?: number | string;
-  outerRadius?: number | string;
-  percent?: number;
-};
-
-const SURVEY_CHART_COLORS = [
-  "#63aa00",
-  "#3367c9",
-  "#e23d10",
-  "#ff9800",
-  "#109b20",
-  "#a600a8",
-  "#079bc5",
-  "#dc477b",
-  "#7d35c8",
-  "#f2c200",
-];
 
 function formatPercent(value: number) {
   return `${value.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
-}
-
-function renderSurveyPieLabel({
-  cx,
-  cy,
-  midAngle,
-  innerRadius,
-  outerRadius,
-  percent,
-}: SurveyPieLabelProps) {
-  if (!percent || percent < 0.075) return null;
-
-  const centerX = Number(cx ?? 0);
-  const centerY = Number(cy ?? 0);
-  const inner = Number(innerRadius ?? 0);
-  const outer = Number(outerRadius ?? 0);
-  const radius = inner + (outer - inner) * 0.58;
-  const angle = -Number(midAngle ?? 0) * (Math.PI / 180);
-  const x = centerX + radius * Math.cos(angle);
-  const y = centerY + radius * Math.sin(angle);
-
-  return (
-    <text
-      x={x}
-      y={y}
-      fill="#fff"
-      textAnchor="middle"
-      dominantBaseline="central"
-      className="pointer-events-none text-[12px] font-extrabold tabular-nums sm:text-[14px]"
-      style={{ textShadow: "0 1px 2px rgba(0, 0, 0, 0.28)" }}
-    >
-      {formatPercent(percent * 100)}
-    </text>
-  );
 }
 
 export function SurveysClient({
@@ -280,6 +236,8 @@ export function SurveysClient({
   const hasActiveFilter = hasActiveSurveyReportFilter(filter);
   const isInitialReportLoading =
     filterPending && visibleTab === "report" && filter.tab !== "report";
+  const isInitialInputLoading =
+    filterPending && visibleTab === "input" && !questions.length;
 
   return (
     <div className="space-y-4 pb-24 md:pb-0">
@@ -317,6 +275,7 @@ export function SurveysClient({
           outlets={outlets}
           questions={questions}
           answersByQuestion={answersByQuestion}
+          isInitialLoading={isInitialInputLoading}
         />
       ) : (
         <SurveyReport
@@ -377,6 +336,7 @@ const SurveyInput = memo(function SurveyInput({
   outlets,
   questions,
   answersByQuestion,
+  isInitialLoading,
 }: {
   role: Role;
   myOutletId: string | null;
@@ -384,6 +344,7 @@ const SurveyInput = memo(function SurveyInput({
   outlets: Option[];
   questions: Question[];
   answersByQuestion: Map<string, Answer[]>;
+  isInitialLoading: boolean;
 }) {
   const [outletId, setOutletId] = useState(
     role === "kasir" ? (myOutletId ?? "") : (outlets[0]?.id ?? ""),
@@ -451,23 +412,32 @@ const SurveyInput = memo(function SurveyInput({
           </div>
         )}
 
-        {!questions.length && (
-          <EmptyState
-            icon={<MessageSquareText size={20} />}
-            title="Belum ada pertanyaan aktif"
-            message="Super admin perlu mengaktifkan pertanyaan survey terlebih dahulu."
-          />
-        )}
+        {isInitialLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-36 w-full rounded-md" />
+            <Skeleton className="h-36 w-full rounded-md" />
+          </div>
+        ) : (
+          <>
+            {!questions.length && (
+              <EmptyState
+                icon={<MessageSquareText size={20} />}
+                title="Belum ada pertanyaan aktif"
+                message="Super admin perlu mengaktifkan pertanyaan survey terlebih dahulu."
+              />
+            )}
 
-        {questions.map((question) => (
-          <SurveyQuestionCard
-            key={question.id}
-            question={question}
-            answers={answersByQuestion.get(question.id) ?? []}
-            outletId={outletId}
-            disabled={!outletId || missingOutlet}
-          />
-        ))}
+            {questions.map((question) => (
+              <SurveyQuestionCard
+                key={question.id}
+                question={question}
+                answers={answersByQuestion.get(question.id) ?? []}
+                outletId={outletId}
+                disabled={!outletId || missingOutlet}
+              />
+            ))}
+          </>
+        )}
       </div>
 
       <aside
@@ -916,123 +886,6 @@ const SurveyReport = memo(function SurveyReport({
             </div>
           </div>
         ))}
-    </div>
-  );
-});
-
-const SurveyPieChart = memo(function SurveyPieChart({
-  answers,
-  total,
-}: {
-  answers: SurveyReportGroup["answers"];
-  total: number;
-}) {
-  const data = useMemo(
-    () =>
-      answers.map((answer) => ({
-        name: answer.label,
-        value: answer.count,
-      })),
-    [answers],
-  );
-
-  return (
-    <div
-      className="relative z-20 h-[236px] overflow-visible rounded-md border p-1.5 sm:h-72 sm:p-2 lg:h-80"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie
-            data={data}
-            dataKey="value"
-            nameKey="name"
-            cx="50%"
-            cy="50%"
-            innerRadius="38%"
-            outerRadius="80%"
-            paddingAngle={0}
-            stroke="#fff"
-            strokeWidth={2}
-            label={renderSurveyPieLabel}
-            labelLine={false}
-          >
-            {data.map((item, index) => (
-              <Cell
-                key={item.name}
-                fill={SURVEY_CHART_COLORS[index % SURVEY_CHART_COLORS.length]}
-              />
-            ))}
-          </Pie>
-          <Tooltip
-            allowEscapeViewBox={{ x: true, y: true }}
-            content={<SurveyPieTooltip total={total} />}
-            wrapperStyle={{ zIndex: 1000, pointerEvents: "none" }}
-          />
-        </PieChart>
-      </ResponsiveContainer>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <div
-          className="text-xs font-semibold uppercase"
-          style={{ color: "var(--muted)" }}
-        >
-          Total
-        </div>
-        <div className="text-xl font-extrabold tabular-nums">
-          {total.toLocaleString("id-ID")}
-        </div>
-        <div
-          className="text-xs font-semibold"
-          style={{ color: "var(--muted)" }}
-        >
-          respon
-        </div>
-      </div>
-    </div>
-  );
-});
-
-const SurveyPieTooltip = memo(function SurveyPieTooltip({
-  active,
-  payload,
-  total,
-}: {
-  active?: boolean;
-  payload?: Array<{
-    payload?: SurveyPieDatum;
-    value?: number | string;
-    name?: string;
-    color?: string;
-  }>;
-  total: number;
-}) {
-  if (!active || !payload?.length) return null;
-
-  const item = payload[0];
-  const name = item.payload?.name ?? item.name ?? "-";
-  const count = Number(item.value ?? item.payload?.value ?? 0);
-  const percent = total ? (count / total) * 100 : 0;
-
-  return (
-    <div
-      className="-translate-y-16 rounded-md border px-3 py-2 text-sm shadow-xl"
-      style={{
-        backgroundColor: "var(--card)",
-        borderColor: "var(--border)",
-        color: "var(--fg)",
-        boxShadow: "0 12px 30px color-mix(in oklab, #000 35%, transparent)",
-      }}
-    >
-      <div className="flex items-center gap-2 font-bold">
-        <span
-          className="h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: item.color ?? "#dc2626" }}
-        />
-        <span>{name}</span>
-      </div>
-      <div className="mt-1 tabular-nums" style={{ color: "var(--muted)" }}>
-        {count.toLocaleString("id-ID")} respon - {formatPercent(percent)}
-      </div>
     </div>
   );
 });

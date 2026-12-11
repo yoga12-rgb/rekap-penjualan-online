@@ -4,8 +4,19 @@ import { createClient } from "@/lib/supabase/server";
 
 const MAX_TEXT = 255;
 const HEARTBEAT_MIN_INTERVAL_MS = 15_000;
+const HEARTBEAT_PRUNE_AFTER_MS = 5 * 60_000;
+const MAX_HEARTBEAT_CACHE_SIZE = 500;
 
 const lastHeartbeatByUser = new Map<string, number>();
+
+function pruneHeartbeatCache(now: number) {
+  if (lastHeartbeatByUser.size <= MAX_HEARTBEAT_CACHE_SIZE) return;
+  for (const [userId, timestamp] of lastHeartbeatByUser.entries()) {
+    if (now - timestamp > HEARTBEAT_PRUNE_AFTER_MS) {
+      lastHeartbeatByUser.delete(userId);
+    }
+  }
+}
 
 function clean(value: string | null | undefined, max = MAX_TEXT) {
   if (!value) return null;
@@ -54,6 +65,7 @@ export async function POST(request: NextRequest) {
   if (now - previous < HEARTBEAT_MIN_INTERVAL_MS) {
     return NextResponse.json({ ok: true, skipped: true });
   }
+  pruneHeartbeatCache(now);
   lastHeartbeatByUser.set(profile.id, now);
 
   const body = await readBody(request);

@@ -1,14 +1,19 @@
 /// <reference lib="webworker" />
 
-const CACHE_VERSION = "rajaklana-pwa-v1";
+const CACHE_VERSION = "rajaklana-pwa-v2";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+const MAX_RUNTIME_ENTRIES = 50;
 
-const STATIC_PATTERNS = [
-  /^\/_next\/static\//,
-  /^\/icons\//,
-  /^\/manifest\.json$/,
-];
+const STATIC_IMMUTABLE_PATTERN = /^\/_next\/static\//;
+const STATIC_ASSET_PATTERNS = [/^\/icons\//, /^\/manifest\.json$/];
+
+async function trimCache(cache, maxItems) {
+  const keys = await cache.keys();
+  if (keys.length <= maxItems) return;
+  const excess = keys.length - maxItems;
+  await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+}
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -20,7 +25,12 @@ self.addEventListener("activate", (event) => {
       const keys = await self.caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key.startsWith("rajaklana-pwa-") && key !== STATIC_CACHE && key !== RUNTIME_CACHE)
+          .filter(
+            (key) =>
+              key.startsWith("rajaklana-pwa-") &&
+              key !== STATIC_CACHE &&
+              key !== RUNTIME_CACHE,
+          )
           .map((key) => self.caches.delete(key)),
       );
       await self.clients.claim();
@@ -36,18 +46,40 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isStatic = STATIC_PATTERNS.some((pattern) => pattern.test(url.pathname));
+  // Never cache authenticated API payloads or Excel export downloads.
+  if (url.pathname.startsWith("/api/")) return;
 
-  if (isStatic) {
-    // Stale-while-revalidate for hashed build assets, icons, and manifest.
+  if (STATIC_IMMUTABLE_PATTERN.test(url.pathname)) {
+    // Cache-first for immutable content-hashed Next.js build assets.
     event.respondWith(
       (async () => {
-        const cache = await self.caches.open(isStatic && /^\/_next\//.test(url.pathname) ? STATIC_CACHE : RUNTIME_CACHE);
+        const cache = await self.caches.open(STATIC_CACHE);
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response && response.ok) {
+          await cache.put(request, response.clone());
+        }
+        return response;
+      })(),
+    );
+    return;
+  }
+
+  const isAsset = STATIC_ASSET_PATTERNS.some((pattern) =>
+    pattern.test(url.pathname),
+  );
+
+  if (isAsset) {
+    // Stale-while-revalidate for icons and manifest.
+    event.respondWith(
+      (async () => {
+        const cache = await self.caches.open(RUNTIME_CACHE);
         const cached = await cache.match(request);
         const fetched = fetch(request)
-          .then((response) => {
+          .then(async (response) => {
             if (response && response.ok) {
-              cache.put(request, response.clone());
+              await cache.put(request, response.clone());
             }
             return response;
           })
@@ -58,14 +90,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Everything else (HTML navigations, RSC payloads): network-first with offline fallback.
+  // HTML navigations & RSC payloads: network-first with bounded offline fallback.
   event.respondWith(
     (async () => {
       const cache = await self.caches.open(RUNTIME_CACHE);
       try {
         const response = await fetch(request);
         if (response && response.ok) {
-          cache.put(request, response.clone());
+          await cache.put(request, response.clone());
+          void trimCache(cache, MAX_RUNTIME_ENTRIES);
         }
         return response;
       } catch (error) {

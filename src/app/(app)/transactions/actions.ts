@@ -117,11 +117,16 @@ export async function updateOrder(payload: unknown) {
     parsed.data;
   const order_number = parsed.data.order_number?.trim() || null;
 
-  const { data: existingRows, error: readError } = await supabase
-    .from("transactions")
-    .select("id")
-    .eq("order_id", order_id);
+  const variantIds = [...new Set(items.map((it) => it.product_variant_id))];
+  const [
+    { data: existingRows, error: readError },
+    { data: variants, error: variantsError },
+  ] = await Promise.all([
+    supabase.from("transactions").select("id").eq("order_id", order_id),
+    supabase.from("product_variants").select("id, hpp").in("id", variantIds),
+  ]);
   if (readError) return { error: readError.message };
+  if (variantsError) return { error: variantsError.message };
   if (!existingRows?.length) return { error: "Transaksi tidak ditemukan" };
 
   let outlet_id = parsed.data.outlet_id;
@@ -137,10 +142,10 @@ export async function updateOrder(payload: unknown) {
   const tx_iso = wibLocalToIso(transaction_date);
   const existingIds = new Set(existingRows.map((row) => row.id));
   const keptIds = new Set(items.map((item) => item.id).filter(Boolean));
+  const hppMap = new Map(variants?.map((v) => [v.id, v.hpp]) || []);
 
-  const variantIds = items.map(it => it.product_variant_id);
-  const { data: variants } = await supabase.from('product_variants').select('id, hpp').in('id', variantIds);
-  const hppMap = new Map(variants?.map(v => [v.id, v.hpp]) || []);
+  const toUpdate: Array<{ id: string; row: Record<string, unknown> }> = [];
+  const toInsert: Array<Record<string, unknown>> = [];
 
   for (const [i, item] of items.entries()) {
     const row = {
@@ -159,27 +164,32 @@ export async function updateOrder(payload: unknown) {
     };
 
     if (item.id && existingIds.has(item.id)) {
-      const { error } = await supabase
-        .from("transactions")
-        .update(row)
-        .eq("id", item.id);
-      if (error) return { error: error.message };
+      toUpdate.push({ id: item.id, row });
     } else {
-      const { error } = await supabase
-        .from("transactions")
-        .insert({ ...row, created_by: profile.id });
-      if (error) return { error: error.message };
+      toInsert.push({ ...row, created_by: profile.id });
     }
   }
 
   const removedIds = [...existingIds].filter((id) => !keptIds.has(id));
-  if (removedIds.length) {
-    const { error } = await supabase
-      .from("transactions")
-      .delete()
-      .in("id", removedIds);
-    if (error) return { error: error.message };
+
+  const mutationPromises: Array<PromiseLike<{ error: { message: string } | null }>> = [
+    ...toUpdate.map(({ id, row }) =>
+      supabase.from("transactions").update(row).eq("id", id),
+    ),
+  ];
+
+  if (toInsert.length) {
+    mutationPromises.push(supabase.from("transactions").insert(toInsert));
   }
+  if (removedIds.length) {
+    mutationPromises.push(
+      supabase.from("transactions").delete().in("id", removedIds),
+    );
+  }
+
+  const results = await Promise.all(mutationPromises);
+  const failed = results.find((res) => res.error);
+  if (failed?.error) return { error: failed.error.message };
 
   revalidatePath("/transactions");
   revalidatePath("/dashboard");

@@ -3,28 +3,34 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 
 export function SplashScreen() {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    // Check if splash was already shown in this tab/window session
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((navigator as { standalone?: boolean }).standalone);
     const hasShown = sessionStorage.getItem("splash_shown_v1");
-    if (hasShown) {
-      setVisible(false);
+
+    if (!isStandalone || hasShown) {
       return;
     }
 
-    // Display splash for 900ms then smoothly fade out
+    setVisible(true);
+    sessionStorage.setItem("splash_shown_v1", "true");
+
+    let removeTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       setFading(true);
-      sessionStorage.setItem("splash_shown_v1", "true");
-      const removeTimer = setTimeout(() => {
+      removeTimer = setTimeout(() => {
         setVisible(false);
-      }, 500); // 500ms fade out animation
-      return () => clearTimeout(removeTimer);
-    }, 850);
+      }, 300);
+    }, 450);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (removeTimer) clearTimeout(removeTimer);
+    };
   }, []);
 
   if (!visible) return null;

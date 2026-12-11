@@ -80,6 +80,18 @@ const VIRTUAL_CARD_STYLE = {
   containIntrinsicSize: "240px",
 } satisfies CSSProperties;
 
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 640px)");
+    setIsDesktop(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return isDesktop;
+}
+
 export function TransactionsClient({
   role,
   myOutletId,
@@ -130,6 +142,24 @@ export function TransactionsClient({
   const [showFloatingFilter, setShowFloatingFilter] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+  const isDesktop = useIsDesktop();
+  const outletOptions = useMemo(
+    () => outlets.map((o) => ({ value: o.id, label: o.name })),
+    [outlets],
+  );
+  const merchantOptions = useMemo(
+    () => merchants.map((m) => ({ value: m.id, label: m.name })),
+    [merchants],
+  );
+  const filterVariantOptions = useMemo(
+    () =>
+      variants.map((v) => ({
+        value: v.id,
+        label: v.name,
+        hint: getVariantHint(v, draftFilter.merchant),
+      })),
+    [variants, draftFilter.merchant],
+  );
 
   // Filter hidup di query string agar URL bisa dibagikan dan tidak perlu cookie.
 
@@ -371,13 +401,11 @@ export function TransactionsClient({
       else {
         toast("Transaksi dihapus", "success");
         setDeletingOrder(null);
-        router.refresh();
       }
     });
   }
   function closeCreateModalAndFocusAddButton() {
     setOpenCreate(false);
-    router.refresh();
     requestAnimationFrame(() => {
       addTransactionButtonRef.current?.focus();
     });
@@ -463,7 +491,7 @@ export function TransactionsClient({
             <div>
               <label className="label">Outlet</label>
               <Combobox
-                options={outlets.map((o) => ({ value: o.id, label: o.name }))}
+                options={outletOptions}
                 value={draftFilter.outlet}
                 onChange={(v) => setDraftParam("outlet", v)}
                 placeholder="Semua"
@@ -474,7 +502,7 @@ export function TransactionsClient({
           <div>
             <label className="label">Merchant</label>
             <Combobox
-              options={merchants.map((m) => ({ value: m.id, label: m.name }))}
+              options={merchantOptions}
               value={draftFilter.merchant}
               onChange={(v) => setDraftParam("merchant", v)}
               placeholder="Semua"
@@ -484,11 +512,7 @@ export function TransactionsClient({
           <div>
             <label className="label">Varian</label>
             <Combobox
-              options={variants.map((v) => ({
-                value: v.id,
-                label: v.name,
-                hint: getVariantHint(v, draftFilter.merchant),
-              }))}
+              options={filterVariantOptions}
               value={draftFilter.variant}
               onChange={(v) => setDraftParam("variant", v)}
               placeholder="Semua"
@@ -686,117 +710,125 @@ export function TransactionsClient({
                 </div>
               </div>
               {/* Mobile: list ringkas */}
-              <div className="sm:hidden space-y-2">
-                {g.rows.map((r) => (
-                  <div
-                    key={r.id}
-                    className="rounded-md border p-2.5 flex items-start justify-between gap-2"
-                    style={{ borderColor: "var(--border)" }}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium truncate">
-                        {r.product_variants?.name}
-                      </div>
-                      <div
-                        className="text-xs mt-0.5"
-                        style={{ color: "var(--muted)" }}
-                      >
-                        {r.qty} × {formatIDR(r.initial_price)} ={" "}
-                        <b>{formatIDR(r.qty * r.initial_price)}</b>
-                      </div>
-                      <div
-                        className="text-xs"
-                        style={{ color: "var(--muted)" }}
-                      >
-                        Potongan/Komisi: {formatIDR(r.deduction_fee)} (
-                        {formatPercent(
-                          feePercent(r.deduction_fee, r.qty * r.initial_price),
-                        )}
-                        ) · Net:{" "}
-                        <b className="text-emerald-700 dark:text-emerald-400">
-                          {formatIDR(r.net_profit)}
-                        </b>
-                        {role !== "kasir" && !g.is_fake && r.total_hpp !== undefined && r.total_hpp > 0 && (
-                          <>
-                            {" · "}
-                            <span className="font-medium text-emerald-600 dark:text-emerald-500">
-                              Margin: {formatPercent(r.net_profit === 0 ? 0 : ((r.net_profit - r.total_hpp) / r.net_profit) * 100)}
-                            </span>
-                          </>
-                        )}
+              {(isDesktop === null || !isDesktop) && (
+                <div className={isDesktop === null ? "sm:hidden space-y-2" : "space-y-2"}>
+                  {g.rows.map((r) => (
+                    <div
+                      key={r.id}
+                      className="rounded-md border p-2.5 flex items-start justify-between gap-2"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium truncate">
+                          {r.product_variants?.name}
+                        </div>
+                        <div
+                          className="text-xs mt-0.5"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          {r.qty} × {formatIDR(r.initial_price)} ={" "}
+                          <b>{formatIDR(r.qty * r.initial_price)}</b>
+                        </div>
+                        <div
+                          className="text-xs"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          Potongan/Komisi: {formatIDR(r.deduction_fee)} (
+                          {formatPercent(
+                            feePercent(r.deduction_fee, r.qty * r.initial_price),
+                          )}
+                          ) · Net:{" "}
+                          <b className="text-emerald-700 dark:text-emerald-400">
+                            {formatIDR(r.net_profit)}
+                          </b>
+                          {role !== "kasir" && !g.is_fake && r.total_hpp !== undefined && r.total_hpp > 0 && (
+                            <>
+                              {" · "}
+                              <span className="font-medium text-emerald-600 dark:text-emerald-500">
+                                Margin: {formatPercent(r.net_profit === 0 ? 0 : ((r.net_profit - r.total_hpp) / r.net_profit) * 100)}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
 
               {/* Desktop: tabel */}
-              <div
-                className="hidden sm:block overflow-auto rounded-md border"
-                style={{ borderColor: "var(--border)" }}
-              >
-                <table className="table">
-                  <colgroup>
-                    <col />
-                    <col className="w-16" />
-                    <col className="w-36" />
-                    <col className="w-36" />
-                    <col className="w-48" />
-                    <col className="w-36" />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th>Produk</th>
-                      <th className="text-right">Qty</th>
-                      <th className="text-right">Harga</th>
-                      <th className="text-right">Subtotal</th>
-                      <th className="text-right">Potongan/Komisi</th>
-                      <th className="text-right">Net</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {g.rows.map((r) => (
-                      <tr key={r.id}>
-                        <td className="font-medium text-slate-950 dark:text-white">
-                          {r.product_variants?.name}
-                        </td>
-                        <td className="text-right text-slate-950 dark:text-white">
-                          {r.qty}
-                        </td>
-                        <td className="text-right text-slate-950 dark:text-white">
-                          {formatIDR(r.initial_price)}
-                        </td>
-                        <td className="text-right text-slate-950 dark:text-white">
-                          {formatIDR(r.qty * r.initial_price)}
-                        </td>
-                        <td className="text-right">
-                          <div className="text-slate-950 dark:text-white">
-                            {formatIDR(r.deduction_fee)}
-                          </div>
-                          <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                            {formatPercent(
-                              feePercent(
-                                r.deduction_fee,
-                                r.qty * r.initial_price,
-                              ),
-                            )}
-                          </div>
-                        </td>
-                        <td className="text-right">
-                          <div className="font-extrabold text-slate-950 dark:text-white">
-                            {formatIDR(r.net_profit)}
-                          </div>
-                          {role !== "kasir" && !g.is_fake && r.total_hpp !== undefined && r.total_hpp > 0 && (
-                            <div className="text-xs font-medium text-emerald-600 dark:text-emerald-500 mt-0.5">
-                              {formatPercent(r.net_profit === 0 ? 0 : ((r.net_profit - r.total_hpp) / r.net_profit) * 100)} Margin
-                            </div>
-                          )}
-                        </td>
+              {(isDesktop === null || isDesktop) && (
+                <div
+                  className={
+                    isDesktop === null
+                      ? "hidden sm:block overflow-auto rounded-md border"
+                      : "overflow-auto rounded-md border"
+                  }
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  <table className="table">
+                    <colgroup>
+                      <col />
+                      <col className="w-16" />
+                      <col className="w-36" />
+                      <col className="w-36" />
+                      <col className="w-48" />
+                      <col className="w-36" />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>Produk</th>
+                        <th className="text-right">Qty</th>
+                        <th className="text-right">Harga</th>
+                        <th className="text-right">Subtotal</th>
+                        <th className="text-right">Potongan/Komisi</th>
+                        <th className="text-right">Net</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {g.rows.map((r) => (
+                        <tr key={r.id}>
+                          <td className="font-medium text-slate-950 dark:text-white">
+                            {r.product_variants?.name}
+                          </td>
+                          <td className="text-right text-slate-950 dark:text-white">
+                            {r.qty}
+                          </td>
+                          <td className="text-right text-slate-950 dark:text-white">
+                            {formatIDR(r.initial_price)}
+                          </td>
+                          <td className="text-right text-slate-950 dark:text-white">
+                            {formatIDR(r.qty * r.initial_price)}
+                          </td>
+                          <td className="text-right">
+                            <div className="text-slate-950 dark:text-white">
+                              {formatIDR(r.deduction_fee)}
+                            </div>
+                            <div className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                              {formatPercent(
+                                feePercent(
+                                  r.deduction_fee,
+                                  r.qty * r.initial_price,
+                                ),
+                              )}
+                            </div>
+                          </td>
+                          <td className="text-right">
+                            <div className="font-extrabold text-slate-950 dark:text-white">
+                              {formatIDR(r.net_profit)}
+                            </div>
+                            {role !== "kasir" && !g.is_fake && r.total_hpp !== undefined && r.total_hpp > 0 && (
+                              <div className="text-xs font-medium text-emerald-600 dark:text-emerald-500 mt-0.5">
+                                {formatPercent(r.net_profit === 0 ? 0 : ((r.net_profit - r.total_hpp) / r.net_profit) * 100)} Margin
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           );
         })}
@@ -852,7 +884,6 @@ export function TransactionsClient({
             group={editingOrder}
             onDone={() => {
               setEditingOrder(null);
-              router.refresh();
             }}
           />
         )}
@@ -1078,6 +1109,15 @@ function CreateOrderForm({
   const [items, setItems] = useState<Item[]>([
     { key: 1, product_variant_id: "", qty: 1, initial_price: "" },
   ]);
+  const variantOptions = useMemo(
+    () =>
+      variants.map((v) => ({
+        value: v.id,
+        label: v.name,
+        hint: getVariantHint(v, merchantId),
+      })),
+    [variants, merchantId],
+  );
 
   function setItem(i: number, patch: Partial<Item>) {
     setItems((prev) =>
@@ -1299,11 +1339,7 @@ function CreateOrderForm({
                       Varian
                     </label>
                     <Combobox
-                      options={variants.map((v) => ({
-                        value: v.id,
-                        label: v.name,
-                        hint: getVariantHint(v, merchantId),
-                      }))}
+                      options={variantOptions}
                       value={it.product_variant_id}
                       onChange={(v) => onVariantChange(i, v)}
                       placeholder="-- pilih --"
@@ -1649,6 +1685,15 @@ function EditOrderForm({
       initial_price: formatNumberInput(row.initial_price),
     })),
   );
+  const variantOptions = useMemo(
+    () =>
+      variants.map((v) => ({
+        value: v.id,
+        label: v.name,
+        hint: getVariantHint(v, merchantId),
+      })),
+    [variants, merchantId],
+  );
 
   function setItem(i: number, patch: Partial<Item>) {
     setItems((prev) =>
@@ -1850,11 +1895,7 @@ function EditOrderForm({
                   Varian
                 </label>
                 <Combobox
-                  options={variants.map((v) => ({
-                    value: v.id,
-                    label: v.name,
-                    hint: getVariantHint(v, merchantId),
-                  }))}
+                  options={variantOptions}
                   value={it.product_variant_id}
                   onChange={(v) => onVariantChange(i, v)}
                   placeholder="-- pilih --"

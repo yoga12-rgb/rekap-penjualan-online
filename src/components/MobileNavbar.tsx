@@ -7,6 +7,7 @@ import {
   ReceiptText,
   ClipboardList,
   Clapperboard,
+  Gift,
   Megaphone,
   Table,
   Package,
@@ -71,6 +72,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
   const quickItems: QuickItem[] = isAdmin
     ? [
         { href: "/tiktok", label: "TikTok", icon: Clapperboard },
+        { href: "/bundling", label: "Bundling", icon: Gift },
         { href: "/ad-costs", label: "Iklan", icon: Megaphone },
         { href: "/masters/products", label: "Produk", icon: Package },
         { href: "/masters/outlets", label: "Outlet", icon: Store },
@@ -80,6 +82,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
         { href: "/masters/surveys", label: "Survey", icon: ClipboardList },
       ]
     : [
+        { href: "/bundling", label: "Bundling", icon: Gift },
         { href: "/ad-costs", label: "Biaya Iklan", icon: Megaphone },
         { href: "/surveys", label: "Survey Pelanggan", icon: ClipboardList },
       ];
@@ -87,6 +90,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
   const isSubMenuRouteActive =
     pathname.startsWith("/ad-costs") ||
     pathname.startsWith("/masters") ||
+    pathname.startsWith("/bundling") ||
     (Boolean(isAdmin) && pathname.startsWith("/tiktok"));
 
   function renderTab(tab: MainTab) {

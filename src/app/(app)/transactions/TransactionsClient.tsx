@@ -489,8 +489,9 @@ export function TransactionsClient({
           />
           {role === "super_admin" && (
             <div>
-              <label className="label">Outlet</label>
+              <label htmlFor="tx-filter-outlet" className="label">Outlet</label>
               <Combobox
+                id="tx-filter-outlet"
                 options={outletOptions}
                 value={draftFilter.outlet}
                 onChange={(v) => setDraftParam("outlet", v)}
@@ -500,8 +501,9 @@ export function TransactionsClient({
             </div>
           )}
           <div>
-            <label className="label">Merchant</label>
+            <label htmlFor="tx-filter-merchant" className="label">Merchant</label>
             <Combobox
+              id="tx-filter-merchant"
               options={merchantOptions}
               value={draftFilter.merchant}
               onChange={(v) => setDraftParam("merchant", v)}
@@ -510,8 +512,9 @@ export function TransactionsClient({
             />
           </div>
           <div>
-            <label className="label">Varian</label>
+            <label htmlFor="tx-filter-variant" className="label">Varian</label>
             <Combobox
+              id="tx-filter-variant"
               options={filterVariantOptions}
               value={draftFilter.variant}
               onChange={(v) => setDraftParam("variant", v)}
@@ -520,9 +523,10 @@ export function TransactionsClient({
             />
           </div>
           <div>
-            <label className="label">Status</label>
+            <label htmlFor="tx-filter-status" className="label">Status</label>
             <select
-              className="input text-sm"
+              id="tx-filter-status"
+              className="input"
               value={draftFilter.is_fake}
               onChange={(e) => setDraftParam("is_fake", e.target.value)}
             >
@@ -532,8 +536,9 @@ export function TransactionsClient({
             </select>
           </div>
           <div>
-            <label className="label">Cari</label>
+            <label htmlFor="tx-filter-search" className="label">Cari</label>
             <input
+              id="tx-filter-search"
               type="text"
               className="input"
               placeholder="no. pesanan / produk / outlet..."
@@ -970,7 +975,7 @@ export function TransactionsClient({
       {showFloatingFilter && (
         <button
           type="button"
-          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg transition hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-red-300 dark:focus:ring-red-900"
+          className="fixed bottom-24 right-4 md:bottom-6 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg transition hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-red-300 dark:focus:ring-red-900"
           style={{
             backgroundColor: "var(--card)",
             borderColor: "var(--border)",
@@ -1238,9 +1243,10 @@ function CreateOrderForm({
             }}
           >
             <div className="col-span-2 min-w-0 md:col-span-3">
-              <label className="label">Outlet</label>
+              <label htmlFor="create-order-outlet" className="label">Outlet</label>
               {role === "kasir" ? (
                 <input
+                  id="create-order-outlet"
                   className="input"
                   disabled
                   value={
@@ -1250,6 +1256,7 @@ function CreateOrderForm({
                 />
               ) : (
                 <select
+                  id="create-order-outlet"
                   className="input"
                   value={outletId}
                   onChange={(e) => setOutletId(e.target.value)}
@@ -1265,8 +1272,9 @@ function CreateOrderForm({
               )}
             </div>
             <div className="min-w-0">
-              <label className="label">Nomor Pesanan</label>
+              <label htmlFor="create-order-number" className="label">Nomor Pesanan</label>
               <input
+                id="create-order-number"
                 className="input"
                 value={orderNumber}
                 onChange={(e) => setOrderNumber(e.target.value)}
@@ -1275,8 +1283,9 @@ function CreateOrderForm({
               />
             </div>
             <div className="min-w-0">
-              <label className="label">Food Merchant</label>
+              <label htmlFor="create-order-merchant" className="label">Food Merchant</label>
               <select
+                id="create-order-merchant"
                 className="input"
                 value={merchantId}
                 onChange={(e) => onMerchantChange(e.target.value)}
@@ -1291,8 +1300,9 @@ function CreateOrderForm({
               </select>
             </div>
             <div className="col-span-2 min-w-0 sm:col-span-1">
-              <label className="label">Tanggal/Waktu</label>
+              <label htmlFor="create-order-date" className="label">Tanggal/Waktu</label>
               <input
+                id="create-order-date"
                 className="input"
                 type="datetime-local"
                 required
@@ -1311,7 +1321,7 @@ function CreateOrderForm({
             }}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
-              <label className="label">Item Transaksi</label>
+              <span className="label">Item Transaksi</span>
               <button
                 type="button"
                 className="btn-outline h-9 shrink-0 px-2.5 text-sm sm:h-10 sm:px-3"
@@ -1333,12 +1343,14 @@ function CreateOrderForm({
                 >
                   <div className="col-span-2 min-w-0 pr-11 sm:col-span-12 md:col-span-5 md:pr-0">
                     <label
+                      htmlFor={`variant-${it.key}`}
                       className="text-xs"
                       style={{ color: "var(--muted)" }}
                     >
                       Varian
                     </label>
                     <Combobox
+                      id={`variant-${it.key}`}
                       options={variantOptions}
                       value={it.product_variant_id}
                       onChange={(v) => onVariantChange(i, v)}
@@ -1531,10 +1543,10 @@ function CreateOrderForm({
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <div className="min-w-0">
-            <label className="mb-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <label htmlFor="mobile-net-income" className="mb-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               Pendapatan Bersih
             </label>
-            <CurrencyInput value={netIncome} onChange={setNetIncome} required />
+            <CurrencyInput id="mobile-net-income" value={netIncome} onChange={setNetIncome} required />
           </div>
           {!isFake && (
             <div
@@ -1799,9 +1811,10 @@ function EditOrderForm({
         }}
       >
         <div className="md:col-span-3 min-w-0">
-          <label className="label">Outlet</label>
+          <label htmlFor="edit-order-outlet" className="label">Outlet</label>
           {role === "kasir" ? (
             <input
+              id="edit-order-outlet"
               className="input"
               disabled
               value={
@@ -1811,6 +1824,7 @@ function EditOrderForm({
             />
           ) : (
             <select
+              id="edit-order-outlet"
               className="input"
               value={outletId}
               onChange={(e) => setOutletId(e.target.value)}
@@ -1826,8 +1840,9 @@ function EditOrderForm({
           )}
         </div>
         <div>
-          <label className="label">Nomor Pesanan</label>
+          <label htmlFor="edit-order-number" className="label">Nomor Pesanan</label>
           <input
+            id="edit-order-number"
             className="input"
             value={orderNumber}
             onChange={(e) => setOrderNumber(e.target.value)}
@@ -1836,8 +1851,9 @@ function EditOrderForm({
           />
         </div>
         <div className="min-w-0">
-          <label className="label">Food Merchant</label>
+          <label htmlFor="edit-order-merchant" className="label">Food Merchant</label>
           <select
+            id="edit-order-merchant"
             className="input"
             value={merchantId}
             onChange={(e) => onMerchantChange(e.target.value)}
@@ -1852,8 +1868,9 @@ function EditOrderForm({
           </select>
         </div>
         <div className="min-w-0">
-          <label className="label">Tanggal/Waktu</label>
+          <label htmlFor="edit-order-date" className="label">Tanggal/Waktu</label>
           <input
+            id="edit-order-date"
             className="input"
             type="datetime-local"
             required
@@ -1871,7 +1888,7 @@ function EditOrderForm({
         }}
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-          <label className="label">Item Transaksi</label>
+          <span className="label">Item Transaksi</span>
           <button
             type="button"
             className="btn-outline w-full sm:w-auto"
@@ -1891,10 +1908,11 @@ function EditOrderForm({
               }}
             >
               <div className="min-w-0 pr-11 sm:col-span-12 md:col-span-5 md:pr-0">
-                <label className="text-xs" style={{ color: "var(--muted)" }}>
+                <label htmlFor={`edit-variant-${it.key}`} className="text-xs" style={{ color: "var(--muted)" }}>
                   Varian
                 </label>
                 <Combobox
+                  id={`edit-variant-${it.key}`}
                   options={variantOptions}
                   value={it.product_variant_id}
                   onChange={(v) => onVariantChange(i, v)}
@@ -1902,10 +1920,11 @@ function EditOrderForm({
                 />
               </div>
               <div className="min-w-0 sm:col-span-4 md:col-span-2">
-                <label className="text-xs" style={{ color: "var(--muted)" }}>
+                <label htmlFor={`edit-qty-${it.key}`} className="text-xs" style={{ color: "var(--muted)" }}>
                   Qty
                 </label>
                 <input
+                  id={`edit-qty-${it.key}`}
                   className="input"
                   type="number"
                   min={1}
@@ -1916,10 +1935,11 @@ function EditOrderForm({
                 />
               </div>
               <div className="min-w-0 sm:col-span-8 md:col-span-4">
-                <label className="text-xs" style={{ color: "var(--muted)" }}>
+                <label htmlFor={`edit-price-${it.key}`} className="text-xs" style={{ color: "var(--muted)" }}>
                   Harga
                 </label>
                 <CurrencyInput
+                  id={`edit-price-${it.key}`}
                   value={it.initial_price}
                   onChange={(value) => setItem(i, { initial_price: value })}
                   required
@@ -1949,10 +1969,10 @@ function EditOrderForm({
         }}
       >
         <div className="min-w-0 rounded-md border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-          <label className="mb-2 block text-sm font-bold text-emerald-800 dark:text-emerald-200">
+          <label htmlFor="edit-net-income" className="mb-2 block text-sm font-bold text-emerald-800 dark:text-emerald-200">
             Pendapatan Bersih (1 transaksi)
           </label>
-          <CurrencyInput value={netIncome} onChange={setNetIncome} required />
+          <CurrencyInput id="edit-net-income" value={netIncome} onChange={setNetIncome} required />
           {!isFake && (
             <p className="text-xs mt-1 text-emerald-700 dark:text-emerald-300">
               Potongan/komisi dihitung otomatis dari total omset dikurangi
@@ -1969,10 +1989,10 @@ function EditOrderForm({
           {isFake && (
             <div className="min-w-0 rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 mb-2 text-left space-y-3">
               <div>
-                <label className="mb-2 block text-sm font-bold text-red-800 dark:text-red-200">
+                <label htmlFor="edit-company-expense" className="mb-2 block text-sm font-bold text-red-800 dark:text-red-200">
                   Pengeluaran Dana Perusahaan
                 </label>
-                <CurrencyInput value={companyExpense} onChange={setCompanyExpense} required />
+                <CurrencyInput id="edit-company-expense" value={companyExpense} onChange={setCompanyExpense} required />
               </div>
               <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
                 <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>

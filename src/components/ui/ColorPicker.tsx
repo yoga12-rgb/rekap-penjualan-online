@@ -21,9 +21,10 @@ const PRESETS = [
 ];
 
 export function ColorPicker({
+  id,
   value,
   onChange
-}: { value: string; onChange: (v: string) => void }) {
+}: { id?: string; value: string; onChange: (v: string) => void }) {
   const [hex, setHex] = useState(value || "#e11d2a");
 
   function commit(v: string) {
@@ -48,6 +49,7 @@ export function ColorPicker({
           aria-label="Pilih warna"
         />
         <input
+          id={id}
           type="text"
           value={hex}
           onChange={(e) => commit(e.target.value)}

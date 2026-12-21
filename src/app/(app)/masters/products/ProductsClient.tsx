@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { toast } from "@/components/Toast";
 import { formatIDR } from "@/lib/utils";
+import { formatDateKeyID, isoToWIBDateKey } from "@/lib/date";
 import { createProduct, updateProduct, deleteProduct, updateProductPrices } from "./actions";
 
 type Row = { id: string; name: string; hpp: number; base_price: number; created_at: string };
@@ -57,7 +58,7 @@ function CurrencyInput({
       </span>
       <input
         id={id}
-        className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm tabular-nums outline-none"
+        className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base sm:text-sm tabular-nums outline-none"
         inputMode="numeric"
         value={value}
         onChange={(e) => onChange(formatNumberInput(e.target.value))}
@@ -71,10 +72,12 @@ function ProductForm({
   editing,
   pending,
   onSubmit,
+  onCancel,
 }: {
   editing: Row | null;
   pending: boolean;
   onSubmit: (form: HTMLFormElement) => void;
+  onCancel: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? "");
   const [hpp, setHpp] = useState(() =>
@@ -133,8 +136,16 @@ function ProductForm({
           Dipakai jika harga khusus merchant belum diisi.
         </p>
       </div>
-      <div className="flex justify-end">
-        <button className="btn-primary" disabled={pending}>
+      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
+          Batal
+        </button>
+        <button type="submit" className="btn-primary" disabled={pending}>
           {pending ? "Menyimpan..." : "Simpan"}
         </button>
       </div>
@@ -196,6 +207,16 @@ export function ProductsClient({
     setDrafts((current) => ({ ...current, [key]: onlyDigits(value) }));
   }
 
+  function isRowDirty(productId: string) {
+    return merchants.some((merchant) => {
+      const key = priceKey(productId, merchant.id);
+      const saved = priceMap.get(key);
+      const savedStr = saved == null ? "" : String(saved);
+      const currentStr = key in drafts ? drafts[key] : savedStr;
+      return currentStr !== savedStr;
+    });
+  }
+
   async function onSubmit(form: HTMLFormElement) {
     const fd = new FormData(form);
     start(async () => {
@@ -247,7 +268,97 @@ export function ProductsClient({
         Mengubah master harga tidak mengubah transaksi lama karena transaksi menyimpan harga snapshot.
       </div>
 
-      <div className="card overflow-auto max-h-[calc(100vh-240px)]">
+      {/* Mobile cards */}
+      <div className="space-y-3 sm:hidden">
+        {rows.map((row) => {
+          const dirty = isRowDirty(row.id);
+          return (
+            <div key={row.id} className="card p-3 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold leading-tight">{row.name}</div>
+                  <div className="text-[11px]" style={{ color: "var(--muted)" }}>
+                    Dibuat {formatDateKeyID(isoToWIBDateKey(row.created_at))}
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    className="btn-ghost h-8 px-2 text-xs"
+                    onClick={() => openEdit(row)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost text-red-600 h-8 px-2 text-xs"
+                    onClick={() => setDeleting(row)}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded border p-2" style={{ borderColor: "var(--border)" }}>
+                  <div style={{ color: "var(--muted)" }}>HPP (Modal)</div>
+                  <div className="font-semibold text-amber-700 dark:text-amber-400">
+                    {formatIDR(row.hpp)}
+                  </div>
+                </div>
+                <div className="rounded border p-2" style={{ borderColor: "var(--border)" }}>
+                  <div style={{ color: "var(--muted)" }}>Harga Default</div>
+                  <div className="font-semibold">{formatIDR(row.base_price)}</div>
+                </div>
+              </div>
+              {merchants.length > 0 && (
+                <div className="grid grid-cols-1 gap-2">
+                  {merchants.map((merchant) => {
+                    const value = getDraft(row.id, merchant.id);
+                    const inputId = `mobile-price-${row.id}-${merchant.id}`;
+                    return (
+                      <div key={merchant.id}>
+                        <label htmlFor={inputId} className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                          Harga {merchant.name}
+                        </label>
+                        <input
+                          id={inputId}
+                          className="input text-base tabular-nums mt-0.5"
+                          inputMode="numeric"
+                          value={value}
+                          placeholder={`Default ${formatIDR(row.base_price)}`}
+                          onChange={(e) => setDraft(row.id, merchant.id, e.target.value)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className={dirty ? "btn-primary h-9 px-3 text-xs w-full" : "btn-outline h-9 px-3 text-xs w-full"}
+                  onClick={() => onSavePrices(row)}
+                  disabled={pending && savingProductId === row.id}
+                >
+                  {pending && savingProductId === row.id
+                    ? "Menyimpan..."
+                    : dirty
+                      ? "Simpan Perubahan Harga"
+                      : "Simpan Harga"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {!rows.length && (
+          <div className="card p-3">
+            <EmptyState title="Belum ada data" description="Belum ada produk atau varian." />
+          </div>
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden sm:block card overflow-auto max-h-[calc(100vh-240px)]">
         <table className="table min-w-[900px]">
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-sm">
             <tr>
@@ -261,52 +372,56 @@ export function ProductsClient({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td className="py-1.5">
-                  <div className="font-medium leading-tight">{row.name}</div>
-                  <div className="text-[11px]" style={{ color: "var(--muted)" }}>
-                    Dibuat {new Date(row.created_at).toLocaleDateString("id-ID")}
-                  </div>
-                </td>
-                <td className="text-right font-medium text-orange-500 py-1.5 align-middle">{formatIDR(row.hpp)}</td>
-                <td className="text-right font-medium py-1.5 align-middle">{formatIDR(row.base_price)}</td>
-                {merchants.map((merchant) => {
-                  const value = getDraft(row.id, merchant.id);
-                  return (
-                    <td key={merchant.id} className="text-right align-top py-1.5">
-                      <input
-                        aria-label={`Harga ${row.name} di ${merchant.name}`}
-                        className="input text-right tabular-nums h-7 py-0.5 px-2 text-sm"
-                        inputMode="numeric"
-                        value={value}
-                        placeholder={String(Number(row.base_price))}
-                        onChange={(e) => setDraft(row.id, merchant.id, e.target.value)}
-                      />
-                      {!value && (
-                        <div className="mt-0.5 text-[10px] leading-none" style={{ color: "var(--muted)" }}>
-                          fallback {formatIDR(row.base_price)}
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
-                <td className="text-right whitespace-nowrap py-1.5 align-middle">
-                  <button
-                    className="btn-primary mr-1 h-7 px-2 py-0.5 text-xs"
-                    onClick={() => onSavePrices(row)}
-                    disabled={pending && savingProductId === row.id}
-                  >
-                    {pending && savingProductId === row.id ? "Menyimpan..." : "Simpan Harga"}
-                  </button>
-                  <button className="btn-ghost h-7 px-2 py-0.5 text-xs" onClick={() => openEdit(row)}>Edit</button>
-                  <button className="btn-ghost text-red-600 h-7 px-2 py-0.5 text-xs" onClick={() => setDeleting(row)}>Hapus</button>
-                </td>
-              </tr>
-            ))}
+            {rows.map((row) => {
+              const dirty = isRowDirty(row.id);
+              return (
+                <tr key={row.id} className={dirty ? "bg-amber-50/40 dark:bg-amber-950/15" : undefined}>
+                  <td className="py-1.5">
+                    <div className="font-medium leading-tight">{row.name}</div>
+                    <div className="text-[11px]" style={{ color: "var(--muted)" }}>
+                      Dibuat {formatDateKeyID(isoToWIBDateKey(row.created_at))}
+                    </div>
+                  </td>
+                  <td className="text-right font-medium text-amber-700 dark:text-amber-400 py-1.5 align-middle">{formatIDR(row.hpp)}</td>
+                  <td className="text-right font-medium py-1.5 align-middle">{formatIDR(row.base_price)}</td>
+                  {merchants.map((merchant) => {
+                    const value = getDraft(row.id, merchant.id);
+                    return (
+                      <td key={merchant.id} className="text-right align-top py-1.5">
+                        <input
+                          aria-label={`Harga ${row.name} di ${merchant.name}`}
+                          className="input text-right tabular-nums h-8 py-0.5 px-2 text-base sm:text-sm"
+                          inputMode="numeric"
+                          value={value}
+                          placeholder={String(Number(row.base_price))}
+                          onChange={(e) => setDraft(row.id, merchant.id, e.target.value)}
+                        />
+                        {!value && (
+                          <div className="mt-0.5 text-[10px] leading-none" style={{ color: "var(--muted)" }}>
+                            fallback {formatIDR(row.base_price)}
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="text-right whitespace-nowrap py-1.5 align-middle">
+                    <button
+                      type="button"
+                      className={`${dirty ? "btn-primary" : "btn-outline"} mr-1 h-7 px-2 py-0.5 text-xs`}
+                      onClick={() => onSavePrices(row)}
+                      disabled={pending && savingProductId === row.id}
+                    >
+                      {pending && savingProductId === row.id ? "Menyimpan..." : "Simpan Harga"}
+                    </button>
+                    <button type="button" className="btn-ghost h-7 px-2 py-0.5 text-xs" onClick={() => openEdit(row)}>Edit</button>
+                    <button type="button" className="btn-ghost text-red-600 h-7 px-2 py-0.5 text-xs" onClick={() => setDeleting(row)}>Hapus</button>
+                  </td>
+                </tr>
+              );
+            })}
             {!rows.length && (
               <tr>
-                <td colSpan={3 + merchants.length}>
+                <td colSpan={4 + merchants.length}>
                   <EmptyState title="Belum ada data" description="Belum ada produk atau varian." />
                 </td>
               </tr>
@@ -315,8 +430,14 @@ export function ProductsClient({
         </table>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit Produk" : "Tambah Produk"}>
-        <ProductForm key={editing?.id ?? "create"} editing={editing} pending={pending} onSubmit={onSubmit} />
+      <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title={editing ? "Edit Produk" : "Tambah Produk"}>
+        <ProductForm
+          key={editing?.id ?? "create"}
+          editing={editing}
+          pending={pending}
+          onSubmit={onSubmit}
+          onCancel={() => setOpen(false)}
+        />
       </Modal>
 
       <ConfirmDialog

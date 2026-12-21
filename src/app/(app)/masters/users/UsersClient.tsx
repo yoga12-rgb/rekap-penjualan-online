@@ -20,9 +20,21 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  const [formRole, setFormRole] = useState<"super_admin" | "kasir">("kasir");
+  const [formOutletId, setFormOutletId] = useState("");
   const [pending, start] = useTransition();
-  function openCreate() { setEditing(null); setOpen(true); }
-  function openEdit(r: Row) { setEditing(r); setOpen(true); }
+  function openCreate() {
+    setEditing(null);
+    setFormRole("kasir");
+    setFormOutletId("");
+    setOpen(true);
+  }
+  function openEdit(r: Row) {
+    setEditing(r);
+    setFormRole(r.role);
+    setFormOutletId(r.role === "kasir" ? r.outlet_id ?? "" : "");
+    setOpen(true);
+  }
 
   async function onSubmit(form: HTMLFormElement) {
     const fd = new FormData(form);
@@ -60,7 +72,11 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
               <tr key={r.id}>
                 <td className="font-medium align-middle">{r.full_name}</td>
                 <td className="align-middle" style={{ color: "var(--muted)" }}>{r.email}</td>
-                <td className="align-middle"><span className="badge">{r.role}</span></td>
+                <td className="align-middle">
+                  <span className="badge">
+                    {r.role === "super_admin" ? "Super Admin" : "Kasir"}
+                  </span>
+                </td>
                 <td className="align-middle">{r.role === "kasir" ? outletName(r.outlet_id) : "-"}</td>
                 <td className="text-right whitespace-nowrap py-2 align-middle">
                   <div className="flex items-center justify-end gap-1">
@@ -97,7 +113,7 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
         </table>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit Akun" : "Tambah Akun"}>
+      <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title={editing ? "Edit Akun" : "Tambah Akun"}>
         <form onSubmit={(e) => { e.preventDefault(); onSubmit(e.currentTarget); }} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {!editing && (
             <>
@@ -123,20 +139,40 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
           </div>
           <div>
             <label htmlFor="user-role" className="label">Role</label>
-            <select id="user-role" className="input" name="role" defaultValue={editing?.role ?? "kasir"}>
+            <select
+              id="user-role"
+              className="input"
+              name="role"
+              value={formRole}
+              onChange={(e) => {
+                const nextRole = e.target.value as "super_admin" | "kasir";
+                setFormRole(nextRole);
+                if (nextRole === "super_admin") setFormOutletId("");
+              }}
+            >
               <option value="kasir">Kasir</option>
               <option value="super_admin">Super Admin</option>
             </select>
           </div>
           <div>
             <label htmlFor="user-outlet" className="label">Outlet (untuk kasir)</label>
-            <select id="user-outlet" className="input" name="outlet_id" defaultValue={editing?.outlet_id ?? ""}>
-              <option value="">-- pilih --</option>
+            <select
+              id="user-outlet"
+              className="input disabled:opacity-60 disabled:cursor-not-allowed"
+              name="outlet_id"
+              value={formOutletId}
+              disabled={formRole === "super_admin"}
+              onChange={(e) => setFormOutletId(e.target.value)}
+            >
+              <option value="">{formRole === "super_admin" ? "Tidak perlu untuk admin" : "-- pilih --"}</option>
               {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           </div>
-          <div className="sm:col-span-2 flex justify-end pt-1">
-            <button className="btn-primary" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</button>
+          <div className="sm:col-span-2 flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-outline" onClick={() => setOpen(false)} disabled={pending}>
+              Batal
+            </button>
+            <button type="submit" className="btn-primary" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</button>
           </div>
         </form>
       </Modal>

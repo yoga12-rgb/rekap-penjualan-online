@@ -22,7 +22,7 @@ export function OfflineIndicator() {
 
   return (
     <div
-      className="fixed bottom-20 left-1/2 z-[90] -translate-x-1/2 md:bottom-4 md:left-auto md:right-4 md:translate-x-0 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-lg"
+      className="fixed bottom-24 left-1/2 z-[90] -translate-x-1/2 md:bottom-4 md:left-auto md:right-4 md:translate-x-0 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-lg"
       style={{
         backgroundColor: "var(--card)",
         borderColor: "var(--border)",

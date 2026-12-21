@@ -27,7 +27,7 @@ export default async function AppLayout({
       <Sidebar isAdmin={isAdmin} />
       <main className="flex-1 min-w-0 w-full">
         <header
-          className="sticky top-0 z-20 flex items-center justify-between border-b backdrop-blur px-4 sm:px-6 py-3 pl-14 md:pl-6"
+          className="sticky top-0 z-20 flex items-center justify-between border-b backdrop-blur px-4 sm:px-6 py-3"
           style={{
             borderColor: "var(--border)",
             backgroundColor:
@@ -35,11 +35,13 @@ export default async function AppLayout({
             boxShadow: "var(--shadow-control)",
           }}
         >
-          <div className="text-sm min-w-0">
-            <span className="font-medium truncate inline-block max-w-[140px] sm:max-w-none align-bottom">
+          <div className="text-sm min-w-0 flex items-center gap-2">
+            <span className="font-medium truncate max-w-[160px] sm:max-w-none">
               {profile.full_name ?? "User"}
             </span>
-            <span className="badge ml-2">{profile.role}</span>
+            <span className="badge shrink-0">
+              {profile.role === "super_admin" ? "Super Admin" : "Kasir"}
+            </span>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <Suspense fallback={<div className="w-[110px] h-9" aria-hidden />}>

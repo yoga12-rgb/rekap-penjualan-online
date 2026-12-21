@@ -761,7 +761,7 @@ function PackageForm({
           <input
             id={`${formId}-discount`}
             name="discount_amount"
-            className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm tabular-nums outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base sm:text-sm tabular-nums outline-none"
             inputMode="numeric"
             placeholder="10.000"
             value={discountInput}

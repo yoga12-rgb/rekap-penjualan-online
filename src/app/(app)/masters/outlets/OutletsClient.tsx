@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { toast } from "@/components/Toast";
+import { formatDateKeyID, isoToWIBDateKey } from "@/lib/date";
 import { createOutlet, updateOutlet, deleteOutlet } from "./actions";
 
 type Row = { id: string; name: string; created_at: string };
@@ -50,7 +51,7 @@ export function OutletsClient({ rows }: { rows: Row[] }) {
               <tr key={r.id}>
                 <td className="font-medium align-middle">{r.name}</td>
                 <td className="align-middle" style={{ color: "var(--muted)" }}>
-                  {new Date(r.created_at).toLocaleDateString("id-ID")}
+                  {formatDateKeyID(isoToWIBDateKey(r.created_at))}
                 </td>
                 <td className="text-right whitespace-nowrap py-2 align-middle">
                   <div className="flex items-center justify-end gap-1">
@@ -86,14 +87,17 @@ export function OutletsClient({ rows }: { rows: Row[] }) {
           </tbody>
         </table>
       </div>
-      <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit Outlet" : "Tambah Outlet"}>
+      <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title={editing ? "Edit Outlet" : "Tambah Outlet"}>
         <form onSubmit={(e) => { e.preventDefault(); onSubmit(e.currentTarget); }} className="space-y-3">
           <div>
             <label htmlFor="outlet-name" className="label">Nama Outlet</label>
             <input id="outlet-name" className="input" name="name" defaultValue={editing?.name ?? ""} required />
           </div>
-          <div className="flex justify-end">
-            <button className="btn-primary" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</button>
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-outline" onClick={() => setOpen(false)} disabled={pending}>
+              Batal
+            </button>
+            <button type="submit" className="btn-primary" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</button>
           </div>
         </form>
       </Modal>

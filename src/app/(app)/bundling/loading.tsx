@@ -2,7 +2,7 @@ import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
 
 export default function BundlingLoading() {
   return (
-    <div className="space-y-4 pb-24 md:pb-0">
+    <div className="space-y-4">
       <div className="space-y-3">
         <div>
           <h1 className="text-xl font-bold">Promo Bundling</h1>

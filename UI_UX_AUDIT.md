@@ -330,3 +330,34 @@ Status berikut adalah hasil pengerjaan oleh AI agent pada **18 Agustus 2026**.
 ## 5. Kontributor Dokumen
 
 Dokumen ini dibuat melalui audit kode statis oleh AI agent. Sebelum eksekusi, sebaiknya dilakukan verifikasi manual di browser untuk temuan visual/spasial (kontras, posisi toast, kenyamanan scroll matrix) karena audit berbasis kode tidak sepenuhnya menggantikan pengujian visual nyata.
+
+---
+
+## 7. Status Pengerjaan Audit Lanjutan (Desember 2026)
+
+Perbaikan UI/UX menyeluruh dilaksanakan dalam 3 tahap pada **21 Desember 2026**:
+
+### Tahap 1 — Mobile Overlap, Interaksi Komponen, MobileNavbar & Matrix
+- [x] Header `AppLayout` menghapus padding kiri sisa hamburger (`pl-14 md:pl-6`) dan menampilkan label role `"Super Admin"` / `"Kasir"`.
+- [x] `Sidebar` membersihkan dead mobile drawer state, listener `"sidebar:open"`, dan scroll lock yang tidak terpakai.
+- [x] `OfflineIndicator` dipindah ke `bottom-24 md:bottom-4` agar tidak tertutup `MobileNavbar`.
+- [x] `ToastHost` dipindah ke `sm:top-16 sm:right-4` (tidak menimpa header) serta membersihkan timer saat dismiss/unmount.
+- [x] `Modal` menambahkan `type="button"` pada tombol tutup; `Combobox` menambahkan prop `id`, isolasi `Escape` capture-phase agar tidak menutup modal induk, tombol clear terpisah sebagai sibling, serta `text-base sm:text-sm` pada input pencarian.
+- [x] `MobileNavbar` menambahkan `useScrollLock`, menghapus duplikasi menu kasir, merapikan grid 3 kolom popup admin `"Menu Lainnya"`, memperbaiki kontras tombol tutup light mode, menambahkan safe-area bottom offset, dan menyeragamkan warna tombol `+` ke `bg-brand`.
+- [x] `MatrixClient` memperbaiki label footer (`TOTAL OMSET` / `TOTAL NET PROFIT`), mengganti kelas warna hardcoded ke `.card` & `<MerchantBadge solid />`, menambahkan `type="button"`/`aria-label`/`aria-pressed`, sel interaktif keyboard-accessible, serta toggle mobile `Ringkas` / `Tabel` (default kartu).
+- [x] Tombol floating Filter di `TransactionsClient` dipindah ke `bottom-24 right-4 md:bottom-6 z-40`.
+
+### Tahap 2 — iOS Zoom, Heading, Label Form, Dashboard CTA & Tabel Master
+- [x] `SplashScreen` mengubah `<h1>` menjadi `<p>` agar hanya ada satu `<h1>` per halaman.
+- [x] Input nominal/harga/pencarian mobile (`BundlingManageTab`, `AdCostsClient`, `TransactionsClient`, `ProductsClient`) disesuaikan ke `text-base sm:text-sm` untuk mencegah auto-zoom iOS.
+- [x] `DashboardClient` menambahkan `<h1>Dashboard</h1>`, mengubah tombol export ke `btn-outline` dengan ikon `FileSpreadsheet`, dan memasangkan `htmlFor`/`id` pada filter.
+- [x] `SurveysClient`, `AdCostsClient`, `TransactionsClient`, `MerchantsClient`, `ProductsClient`, `OutletsClient`, `UsersClient` dilengkapi asosiasi `htmlFor`/`id`, tombol `Batal`, guard `!pending` pada modal, label role `"Super Admin"` / `"Kasir"`, format tanggal WIB, serta kontras HPP lebih baik.
+- [x] `AdCostsClient` dan `ProductsClient` menambahkan tampilan kartu mobile (`sm:hidden`) di samping tabel desktop (`hidden sm:block`); `ProductsClient` menandai baris harga kotor (`isRowDirty`) dan memperbaiki `colSpan` empty state.
+- [x] `UsersClient` mengontrol state role/outlet sehingga field `Outlet (untuk kasir)` nonaktif dan dikosongkan saat `role === "super_admin"`.
+- [x] `masters/user-presence` dilengkapi `loading.tsx`, tombol `RefreshPresenceButton`, label role rapi, kartu mobile (`sm:hidden`), serta `EmptyState`.
+
+### Tahap 3 — Spacing, Konsistensi Brand, Login & PWA Theme Color
+- [x] Menghapus duplikasi `pb-24 md:pb-0` pada `SurveysClient`, `surveys/loading.tsx`, `TikTokClient`, `tiktok/loading.tsx`, `BundlingClient`, dan `bundling/loading.tsx` (sudah ditangani `AppLayout`).
+- [x] `ThemeToggle` menambahkan `type="button"`, `aria-label`, dan warna aktif `bg-brand`.
+- [x] `login/page.tsx` memindahkan `ThemeToggle` ke baris flex kanan atas agar tidak tumpang tindih dengan judul; `LoginForm.tsx` menambahkan `autoComplete` dan memetakan error autentikasi umum ke bahasa Indonesia.
+- [x] `app/layout.tsx` menyesuaikan `viewport.themeColor` untuk light (`#ffffff`) dan dark (`#0b1220`).

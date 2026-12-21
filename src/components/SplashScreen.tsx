@@ -57,9 +57,9 @@ export function SplashScreen() {
         </div>
 
         {/* Brand Subtitle Typography */}
-        <h1 className="text-sm sm:text-base font-bold tracking-widest text-slate-800 dark:text-slate-100 uppercase">
+        <p className="text-sm sm:text-base font-bold tracking-widest text-slate-800 dark:text-slate-100 uppercase">
           ONLINE SELLS &amp; SURVEY
-        </h1>
+        </p>
 
         {/* Subtle Loading Progress Bar */}
         <div className="w-24 h-1 mt-8 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">

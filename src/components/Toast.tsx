@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 type ToastType = "info" | "error" | "success";
@@ -25,30 +25,43 @@ const TOAST_MAX = 4;
 
 export function ToastHost() {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const timersRef = useRef<Map<number, number>>(new Map());
 
   useEffect(() => {
+    const timers = timersRef.current;
     pushFn = (m, t = "info") => {
       const id = Date.now() + Math.random();
       setItems((s) => {
         const next = [...s, { id, m, t }];
         return next.length > TOAST_MAX ? next.slice(next.length - TOAST_MAX) : next;
       });
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        timers.delete(id);
         setItems((s) => s.filter((i) => i.id !== id));
       }, 4000);
+      timers.set(id, timerId);
     };
     return () => {
       pushFn = null;
+      for (const timerId of timers.values()) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
     };
   }, []);
 
   function dismiss(id: number) {
+    const timerId = timersRef.current.get(id);
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId);
+      timersRef.current.delete(id);
+    }
     setItems((s) => s.filter((i) => i.id !== id));
   }
 
   return (
     <div
-      className="pointer-events-none fixed left-3 right-3 top-16 z-[100] flex flex-col gap-2 sm:left-auto sm:top-4 sm:right-4 sm:max-w-sm"
+      className="pointer-events-none fixed left-3 right-3 top-16 z-[100] flex flex-col gap-2 sm:left-auto sm:top-16 sm:right-4 sm:max-w-sm"
       role="status"
       aria-live="polite"
     >

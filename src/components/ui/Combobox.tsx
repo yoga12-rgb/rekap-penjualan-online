@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 export type ComboOption = { value: string; label: string; hint?: string };
 
 export function Combobox({
+  id,
   options,
   value,
   onChange,
@@ -15,6 +16,7 @@ export function Combobox({
   clearable = false,
   className,
 }: {
+  id?: string;
   options: ComboOption[];
   value: string;
   onChange: (v: string) => void;
@@ -27,6 +29,7 @@ export function Combobox({
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -98,6 +101,21 @@ export function Combobox({
 
     if (open) document.addEventListener("pointerdown", onDoc);
     return () => document.removeEventListener("pointerdown", onDoc);
+  }, [open]);
+
+  // Capture Escape so closing dropdown never closes an enclosing Modal.
+  useEffect(() => {
+    if (!open) return;
+    function onCaptureKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onCaptureKey, true);
+    return () => window.removeEventListener("keydown", onCaptureKey, true);
   }, [open]);
 
   // focus input when opened
@@ -215,7 +233,7 @@ export function Combobox({
           }}
           onKeyDown={onKey}
           placeholder="Cari..."
-          className="w-full bg-transparent text-sm outline-none"
+          className="w-full bg-transparent text-base sm:text-sm outline-none"
         />
       </div>
       <div
@@ -274,6 +292,8 @@ export function Combobox({
   return (
     <div ref={wrapRef} className={cn("relative", className)}>
       <button
+        ref={triggerRef}
+        id={id ?? comboboxId}
         type="button"
         disabled={disabled}
         role="combobox"
@@ -286,26 +306,34 @@ export function Combobox({
         onClick={() => !disabled && setOpen((v) => !v)}
         className={cn(
           "input flex items-center justify-between gap-2 text-left",
+          clearable && selected && !disabled && "pr-14",
           disabled && "opacity-60 cursor-not-allowed",
         )}
       >
         <span className={cn("truncate", !selected && "text-slate-400")}>
           {selected ? selected.label : placeholder}
         </span>
-        <span className="flex items-center gap-1 text-slate-400">
-          {clearable && selected && !disabled && (
-            <X
-              size={14}
-              className="hover:text-red-600"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange("");
-              }}
-            />
-          )}
-          <ChevronsUpDown size={14} />
-        </span>
+        <ChevronsUpDown
+          size={14}
+          className="shrink-0 text-slate-400"
+          aria-hidden
+        />
       </button>
+
+      {clearable && selected && !disabled && (
+        <button
+          type="button"
+          aria-label="Hapus pilihan"
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange("");
+            triggerRef.current?.focus();
+          }}
+          className="absolute right-7 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-[var(--hover)] hover:text-red-600"
+        >
+          <X size={13} aria-hidden />
+        </button>
+      )}
 
       {typeof window !== "undefined" && createPortal(dropdown, document.body)}
     </div>

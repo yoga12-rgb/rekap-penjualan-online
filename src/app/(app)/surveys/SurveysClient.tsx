@@ -240,7 +240,7 @@ export function SurveysClient({
     filterPending && visibleTab === "input" && !questions.length;
 
   return (
-    <div className="space-y-4 pb-24 md:pb-0">
+    <div className="space-y-4">
       <div className="space-y-3">
         <div>
           <h1 className="text-xl font-bold">Survey Customer</h1>
@@ -318,7 +318,7 @@ const TabButton = memo(function TabButton({
       className={cn(
         "inline-flex flex-1 items-center justify-center gap-2 rounded px-3 py-1.5 text-sm font-semibold transition sm:flex-none",
         active
-          ? "bg-red-600 text-white"
+          ? "bg-brand text-white"
           : "text-slate-600 hover:bg-[var(--hover)] dark:text-slate-300",
       )}
       onClick={onClick}
@@ -373,9 +373,10 @@ const SurveyInput = memo(function SurveyInput({
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="label">Outlet</label>
+              <label htmlFor="survey-input-outlet" className="label">Outlet</label>
               {role === "super_admin" ? (
                 <select
+                  id="survey-input-outlet"
                   className="input"
                   value={outletId}
                   onChange={handleOutletChange}
@@ -388,6 +389,7 @@ const SurveyInput = memo(function SurveyInput({
                 </select>
               ) : (
                 <input
+                  id="survey-input-outlet"
                   className="input"
                   disabled
                   value={outletName || "(belum diassign)"}
@@ -574,8 +576,9 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
 
       {isOther && (
         <div className="mt-3">
-          <label className="label">Jawaban lainnya</label>
+          <label htmlFor={`survey-other-${question.id}`} className="label">Jawaban lainnya</label>
           <input
+            id={`survey-other-${question.id}`}
             className="input"
             value={otherText}
             onChange={handleOtherText}
@@ -670,8 +673,9 @@ const SurveyReport = memo(function SurveyReport({
           />
           {role === "super_admin" && (
             <div>
-              <label className="label">Outlet</label>
+              <label htmlFor="survey-report-outlet" className="label">Outlet</label>
               <select
+                id="survey-report-outlet"
                 className="input"
                 value={draftFilter.outlet}
                 onChange={(e) => setDraftParam("outlet", e.target.value)}

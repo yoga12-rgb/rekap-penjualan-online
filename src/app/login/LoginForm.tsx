@@ -3,6 +3,20 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Eye, EyeOff, Lock, Mail, MessageCircle } from "lucide-react";
 
+function mapAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "Email atau password salah. Periksa kembali lalu coba lagi.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Email belum dikonfirmasi. Hubungi admin untuk mengaktifkan akun.";
+  }
+  if (lower.includes("too many requests") || lower.includes("rate limit")) {
+    return "Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.";
+  }
+  return message;
+}
+
 export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,7 +33,7 @@ export function LoginForm() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         setLoading(false);
-        setErr(error.message);
+        setErr(mapAuthError(error.message));
         return;
       }
       // Full navigation supaya server component layout di-render ulang dengan profile baru,
@@ -43,6 +57,7 @@ export function LoginForm() {
             id="login-email"
             className="input pl-9"
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -61,6 +76,7 @@ export function LoginForm() {
             id="login-password"
             className="input px-9"
             type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

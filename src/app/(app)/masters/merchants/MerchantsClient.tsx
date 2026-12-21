@@ -8,6 +8,7 @@ import { toast } from "@/components/Toast";
 import { MerchantBadge } from "@/components/MerchantBadge";
 import { ColorPicker } from "@/components/ui/ColorPicker";
 import { resolvedHex } from "@/lib/merchantColors";
+import { formatDateKeyID, isoToWIBDateKey } from "@/lib/date";
 import { createMerchant, updateMerchant, deleteMerchant } from "./actions";
 
 type Row = { id: string; name: string; color: string | null; created_at: string };
@@ -66,7 +67,7 @@ export function MerchantsClient({ rows }: { rows: Row[] }) {
                 </td>
                 <td className="align-middle"><MerchantBadge name={r.name} color={r.color} solid /></td>
                 <td className="align-middle" style={{ color: "var(--muted)" }}>
-                  {new Date(r.created_at).toLocaleDateString("id-ID")}
+                  {formatDateKeyID(isoToWIBDateKey(r.created_at))}
                 </td>
                 <td className="text-right whitespace-nowrap py-2 align-middle">
                   <div className="flex items-center justify-end gap-1">
@@ -103,8 +104,14 @@ export function MerchantsClient({ rows }: { rows: Row[] }) {
         </table>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit Merchant" : "Tambah Merchant"}>
-        <MerchantForm key={editing?.id ?? "new"} editing={editing} pending={pending} onSubmit={onSubmit} />
+      <Modal open={open} onClose={() => { if (!pending) setOpen(false); }} title={editing ? "Edit Merchant" : "Tambah Merchant"}>
+        <MerchantForm
+          key={editing?.id ?? "new"}
+          editing={editing}
+          pending={pending}
+          onSubmit={onSubmit}
+          onCancel={() => setOpen(false)}
+        />
       </Modal>
 
       <ConfirmDialog
@@ -124,11 +131,12 @@ export function MerchantsClient({ rows }: { rows: Row[] }) {
 }
 
 function MerchantForm({
-  editing, pending, onSubmit
+  editing, pending, onSubmit, onCancel
 }: {
   editing: Row | null;
   pending: boolean;
   onSubmit: (form: HTMLFormElement) => void;
+  onCancel: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? "");
   const [color, setColor] = useState<string>(editing?.color ?? resolvedHex(editing?.name ?? name));
@@ -140,22 +148,25 @@ function MerchantForm({
         <input id="merchant-name" className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
       <div>
-        <label className="label">Warna Badge</label>
-        <ColorPicker value={color} onChange={setColor} />
+        <label htmlFor="merchant-color" className="label">Warna Badge</label>
+        <ColorPicker id="merchant-color" value={color} onChange={setColor} />
         <input type="hidden" name="color" value={color} />
         <p className="text-xs mt-1" style={{ color: "var(--muted)" }}>
           Klik palet atau ubah hex. Kosongkan untuk pakai default.
         </p>
       </div>
       <div>
-        <label className="label">Preview</label>
+        <div className="label">Preview</div>
         <div className="flex flex-wrap items-center gap-2 mt-1">
           <MerchantBadge name={name || "Merchant"} color={color} solid />
           <MerchantBadge name={name || "Merchant"} color={color} />
         </div>
       </div>
-      <div className="flex justify-end">
-        <button className="btn-primary" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</button>
+      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+        <button type="button" className="btn-outline" onClick={onCancel} disabled={pending}>
+          Batal
+        </button>
+        <button type="submit" className="btn-primary" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</button>
       </div>
     </form>
   );

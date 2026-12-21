@@ -101,7 +101,7 @@ function CurrencyInput({
       </span>
       <input
         id={id}
-        className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm tabular-nums outline-none"
+        className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base sm:text-sm tabular-nums outline-none"
         inputMode="numeric"
         value={value}
         onChange={(e) => onChange(formatNumberInput(e.target.value))}
@@ -335,8 +335,9 @@ export function AdCostsClient({
           />
           {role === "super_admin" && (
             <div>
-              <label className="label">Outlet</label>
+              <label htmlFor="ad-filter-outlet" className="label">Outlet</label>
               <select
+                id="ad-filter-outlet"
                 className="input"
                 value={draftFilter.outlet}
                 onChange={(e) => setDraftParam("outlet", e.target.value)}
@@ -351,8 +352,9 @@ export function AdCostsClient({
             </div>
           )}
           <div>
-            <label className="label">Merchant</label>
+            <label htmlFor="ad-filter-merchant" className="label">Merchant</label>
             <select
+              id="ad-filter-merchant"
               className="input"
               value={draftFilter.merchant}
               onChange={(e) => setDraftParam("merchant", e.target.value)}
@@ -470,7 +472,67 @@ export function AdCostsClient({
         </div>
       </div>
 
-      <div className="card overflow-auto">
+      {/* Mobile cards */}
+      <div className="space-y-2.5 sm:hidden">
+        {visibleRows.map((row) => (
+          <div
+            key={row.id}
+            className="card p-3 space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1">
+                <div className="text-xs" style={{ color: "var(--muted)" }}>
+                  {formatDateKeyID(row.cost_date)}
+                </div>
+                <div className="font-semibold text-sm truncate">
+                  {row.outlets?.name ?? "-"}
+                </div>
+                <MerchantBadge
+                  name={row.food_merchants?.name}
+                  color={row.food_merchants?.color}
+                />
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  className="btn-ghost h-8 w-8 p-0"
+                  onClick={() => openEdit(row)}
+                  title="Edit biaya iklan"
+                  aria-label={`Edit biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost text-red-600 h-8 w-8 p-0"
+                  onClick={() => setDeleting(row)}
+                  title="Hapus biaya iklan"
+                  aria-label={`Hapus biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span style={{ color: "var(--muted)" }}>Biaya</span>
+              <span className="font-bold tabular-nums">{formatIDR(row.amount)}</span>
+            </div>
+            {row.note && (
+              <div className="text-xs break-words" style={{ color: "var(--muted)" }}>
+                {row.note}
+              </div>
+            )}
+          </div>
+        ))}
+        {!rows.length && (
+          <div className="card p-3">
+            <EmptyState title="Belum ada biaya iklan" description="Tidak ada biaya iklan pada filter saat ini." />
+          </div>
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden sm:block card overflow-auto">
         <table className="table">
           <thead>
             <tr>
@@ -479,7 +541,7 @@ export function AdCostsClient({
               <th>Merchant</th>
               <th className="text-right">Biaya Iklan</th>
               <th>Catatan</th>
-              <th></th>
+              <th className="text-right">Aksi</th>
             </tr>
           </thead>
           <tbody>
@@ -493,22 +555,26 @@ export function AdCostsClient({
                     color={row.food_merchants?.color}
                   />
                 </td>
-                <td className="text-right font-medium">
+                <td className="text-right font-medium tabular-nums">
                   {formatIDR(row.amount)}
                 </td>
                 <td className="max-w-xs truncate">{row.note || "-"}</td>
                 <td className="text-right whitespace-nowrap">
                   <button
-                    className="btn-ghost"
+                    type="button"
+                    className="btn-ghost h-8 w-8 p-0"
                     onClick={() => openEdit(row)}
                     title="Edit"
+                    aria-label={`Edit biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}
                   >
                     <Pencil size={14} />
                   </button>
                   <button
-                    className="btn-ghost text-red-600"
+                    type="button"
+                    className="btn-ghost text-red-600 h-8 w-8 p-0"
                     onClick={() => setDeleting(row)}
                     title="Hapus"
+                    aria-label={`Hapus biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -539,7 +605,9 @@ export function AdCostsClient({
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          if (!pending) setOpen(false);
+        }}
         title={editing ? "Edit Biaya Iklan" : "Tambah Biaya Iklan"}
       >
         <AdCostForm
@@ -550,6 +618,7 @@ export function AdCostsClient({
           merchants={merchants}
           pending={pending}
           onSubmit={onSubmit}
+          onCancel={() => setOpen(false)}
         />
       </Modal>
 
@@ -613,6 +682,7 @@ function AdCostForm({
   merchants,
   pending,
   onSubmit,
+  onCancel,
 }: {
   editing: Row | null;
   role: "super_admin" | "kasir";
@@ -621,6 +691,7 @@ function AdCostForm({
   merchants: Merchant[];
   pending: boolean;
   onSubmit: (form: HTMLFormElement) => void;
+  onCancel: () => void;
 }) {
   const [amount, setAmount] = useState(() =>
     formatNumberInput(editing?.amount ?? ""),
@@ -709,8 +780,16 @@ function AdCostForm({
           maxLength={300}
         />
       </div>
-      <div className="flex justify-end">
-        <button className="btn-primary" disabled={pending}>
+      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
+          Batal
+        </button>
+        <button type="submit" className="btn-primary" disabled={pending}>
           {pending ? "Menyimpan..." : "Simpan"}
         </button>
       </div>

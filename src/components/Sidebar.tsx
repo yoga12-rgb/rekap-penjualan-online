@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useScrollLock } from "@/lib/useScrollLock";
 import {
   LayoutDashboard,
   ReceiptText,
@@ -13,7 +12,6 @@ import {
   UtensilsCrossed,
   Package,
   Users,
-  X,
   PanelLeftClose,
   PanelLeftOpen,
   Megaphone,
@@ -55,10 +53,7 @@ export function Sidebar({
 }: {
   isAdmin: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  useScrollLock(open);
-  const pathname = usePathname();
 
   useEffect(() => {
     try {
@@ -73,21 +68,6 @@ export function Sidebar({
       // Abaikan jika storage tidak tersedia
     }
   }, []);
-
-  // Expose fungsi openSidebar via custom DOM event (dipakai MobileNavbar)
-  useEffect(() => {
-    function onOpenSidebar() {
-      setOpen(true);
-    }
-    window.addEventListener("sidebar:open", onOpenSidebar);
-    return () => window.removeEventListener("sidebar:open", onOpenSidebar);
-  }, []);
-
-  // Tutup drawer saat navigasi.
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -110,62 +90,44 @@ export function Sidebar({
   }
 
   return (
-    <>
-      {open && (
-        <div
-          className="md:hidden fixed inset-0 z-40 bg-black/50"
-          onClick={() => setOpen(false)}
-          aria-hidden
-        />
+    <aside
+      className={cn(
+        "hidden md:flex sticky top-0 z-30 shrink-0 border-r flex-col h-screen transition-[width] duration-200",
+        collapsed ? "w-20" : "w-60",
       )}
-
-      <aside
+      style={{
+        borderColor: "var(--border)",
+        backgroundColor: "var(--card)",
+        boxShadow: "var(--shadow-control)",
+      }}
+    >
+      <div
         className={cn(
-          "z-50 w-64 shrink-0 border-r flex flex-col h-screen",
-          "fixed inset-y-0 left-0 transition-[transform,width] duration-200",
-          "md:sticky md:inset-y-auto md:top-0 md:translate-x-0",
-          collapsed ? "md:w-20" : "md:w-60",
-          open ? "translate-x-0" : "-translate-x-full",
+          "p-4 border-b flex items-center justify-between gap-2",
+          collapsed && "px-3 justify-center",
         )}
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "var(--card)",
-          boxShadow: "var(--shadow-control)",
-        }}
+        style={{ borderColor: "var(--border)" }}
       >
-        <div
-          className={cn(
-            "p-4 border-b flex items-center justify-between gap-2",
-            collapsed && "md:px-3 md:justify-center",
-          )}
-          style={{ borderColor: "var(--border)" }}
-        >
-          <div className={cn(collapsed && "md:hidden")}>
-            <div className="font-bold text-lg leading-tight">Rajaklana</div>
-            <div className="text-xs" style={{ color: "var(--muted)" }}>
-              Sales Recap
-            </div>
+        <div className={cn(collapsed && "hidden")}>
+          <div className="font-bold text-lg leading-tight">Rajaklana</div>
+          <div className="text-xs" style={{ color: "var(--muted)" }}>
+            Sales Recap
           </div>
-          <button
-            onClick={toggleCollapsed}
-            className="hidden md:inline-flex btn-ghost h-9 w-9 p-0"
-            aria-label={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
-            title={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={18} />
-            ) : (
-              <PanelLeftClose size={18} />
-            )}
-          </button>
-          <button
-            onClick={() => setOpen(false)}
-            className="md:hidden btn-ghost"
-            aria-label="Tutup menu"
-          >
-            <X size={18} />
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          className="inline-flex btn-ghost h-9 w-9 p-0"
+          aria-label={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+          title={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+        >
+          {collapsed ? (
+            <PanelLeftOpen size={18} />
+          ) : (
+            <PanelLeftClose size={18} />
+          )}
+        </button>
+      </div>
         <nav className="p-2 text-sm flex-1 overflow-y-auto">
           {MAIN.filter((it) => !it.adminOnly || isAdmin).map((it) => (
             <NavItem key={it.href} collapsed={collapsed} {...it} />
@@ -204,7 +166,6 @@ export function Sidebar({
           Copyright {new Date().getFullYear()} Rajaklana
         </div>
       </aside>
-    </>
   );
 }
 

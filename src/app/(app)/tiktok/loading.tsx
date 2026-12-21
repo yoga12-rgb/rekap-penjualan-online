@@ -2,7 +2,7 @@ import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
 
 export default function TikTokLoading() {
   return (
-    <div className="space-y-4 pb-24 md:pb-0">
+    <div className="space-y-4">
       <div className="space-y-3">
         <div>
           <h1 className="text-xl font-bold">Monitoring Konten TikTok</h1>

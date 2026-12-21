@@ -28,7 +28,7 @@ import {
   startOfYearWIBKey,
   endOfYearWIBKey,
 } from "@/lib/date";
-import { AlertCircle, Loader2, RefreshCw, X } from "lucide-react";
+import { AlertCircle, FileSpreadsheet, Loader2, RefreshCw, X } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import {
   clearScopedFilterParams,
@@ -551,6 +551,7 @@ export function DashboardClient({
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <h1 className="text-xl font-bold">Dashboard</h1>
       <div className="card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -586,7 +587,8 @@ export function DashboardClient({
               Terapkan Filter
             </button>
             <button
-              className="btn-primary h-9 flex-1 px-3 text-xs sm:flex-none sm:text-sm"
+              type="button"
+              className="btn-outline h-9 flex-1 px-3 text-xs sm:flex-none sm:text-sm"
               onClick={exportCsv}
               disabled={
                 !hasSummaryRows ||
@@ -594,6 +596,7 @@ export function DashboardClient({
                 (activeTab === "insights" && (filter.compMode || "auto") === "none")
               }
             >
+              <FileSpreadsheet size={15} />
               {isExporting ? "Exporting..." : `Export ${TAB_LABELS[activeTab]}`}
             </button>
           </div>
@@ -606,8 +609,9 @@ export function DashboardClient({
             onToChange={(val) => setDraftParam("to", val)}
           />
           {role === "super_admin" && (
-            <Field label="Outlet">
+            <Field label="Outlet" htmlFor="dash-filter-outlet">
               <Combobox
+                id="dash-filter-outlet"
                 options={outletOptions}
                 value={draftFilter.outlet}
                 onChange={(v) => setDraftParam("outlet", v)}
@@ -616,8 +620,9 @@ export function DashboardClient({
               />
             </Field>
           )}
-          <Field label="Merchant">
+          <Field label="Merchant" htmlFor="dash-filter-merchant">
             <Combobox
+              id="dash-filter-merchant"
               options={merchantOptions}
               value={draftFilter.merchant}
               onChange={(v) => setDraftParam("merchant", v)}
@@ -625,8 +630,9 @@ export function DashboardClient({
               clearable
             />
           </Field>
-          <Field label="Varian Produk">
+          <Field label="Varian Produk" htmlFor="dash-filter-variant">
             <Combobox
+              id="dash-filter-variant"
               options={variantOptions}
               value={draftFilter.variant}
               onChange={(v) => setDraftParam("variant", v)}
@@ -690,8 +696,9 @@ export function DashboardClient({
         <div className="border-t border-slate-100 dark:border-slate-800/60 my-2.5" />
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Pembanding Periode">
+          <Field label="Pembanding Periode" htmlFor="dash-filter-comp-mode">
             <select
+              id="dash-filter-comp-mode"
               className="input w-full"
               value={draftFilter.compMode}
               onChange={(e) => setDraftParam("compMode", e.target.value)}
@@ -956,14 +963,17 @@ function TabButton({
 
 function Field({
   label,
+  htmlFor,
   children,
 }: {
   label: string;
+  htmlFor?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="min-w-0">
       <label
+        htmlFor={htmlFor}
         className="mb-1 block text-xs font-medium"
         style={{ color: "var(--muted)" }}
       >

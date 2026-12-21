@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useEffect, useId, useRef, type CSSProperties } from "react";
 import { X } from "lucide-react";
 import { useScrollLock } from "@/lib/useScrollLock";
@@ -133,6 +133,7 @@ export function Modal({
             {title}
           </h3>
           <button
+            type="button"
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border text-lg leading-none transition hover:bg-[var(--hover)]"
             style={{
               borderColor: "var(--border)",

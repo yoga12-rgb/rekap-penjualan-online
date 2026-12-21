@@ -1,5 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { RefreshPresenceButton } from "./RefreshPresenceButton";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +87,10 @@ function outletName(outlets: ProfileRow["outlets"]) {
   return outlets?.name ?? null;
 }
 
+function roleLabel(role: ProfileRow["role"]) {
+  return role === "super_admin" ? "Super Admin" : "Kasir";
+}
+
 export default async function UserPresencePage() {
   await requireAdmin();
   const supabase = await createClient();
@@ -125,11 +131,14 @@ export default async function UserPresencePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold">User Online</h1>
-        <p className="text-sm" style={{ color: "var(--muted)" }}>
-          Status dihitung dari heartbeat aplikasi. Lokasi adalah perkiraan berdasarkan IP/proxy, bukan GPS.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold">User Online</h1>
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            Status dihitung dari heartbeat aplikasi. Lokasi adalah perkiraan berdasarkan IP/proxy, bukan GPS.
+          </p>
+        </div>
+        <RefreshPresenceButton />
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
@@ -139,56 +148,108 @@ export default async function UserPresencePage() {
         <Summary title="Threshold Online" value="2 menit" tone="slate" />
       </div>
 
-      <div className="card overflow-auto">
-        <table className="table min-w-[980px]">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Status</th>
-              <th>Last Seen</th>
-              <th>IP</th>
-              <th>Lokasi</th>
-              <th>Device</th>
-              <th>Halaman</th>
-            </tr>
-          </thead>
-          <tbody>
+      {!rows.length ? (
+        <EmptyState
+          title="Belum ada user"
+          description="Belum ada akun user terdaftar."
+        />
+      ) : (
+        <>
+          <div className="space-y-2.5 sm:hidden">
             {rows.map(({ profile, activity, status }) => (
-              <tr key={profile.id}>
-                <td>
-                  <div className="font-semibold">{profile.full_name ?? emailMap.get(profile.id) ?? "User"}</div>
-                  <div className="text-xs" style={{ color: "var(--muted)" }}>
-                    {emailMap.get(profile.id) ?? "-"} · {profile.role}
-                    {profile.role === "kasir" ? ` · ${outletName(profile.outlets) ?? "Tanpa outlet"}` : ""}
+              <div key={profile.id} className="card p-3.5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">
+                      {profile.full_name ?? emailMap.get(profile.id) ?? "User"}
+                    </div>
+                    <div className="text-xs break-all" style={{ color: "var(--muted)" }}>
+                      {emailMap.get(profile.id) ?? "-"} · {roleLabel(profile.role)}
+                      {profile.role === "kasir"
+                        ? ` · ${outletName(profile.outlets) ?? "Tanpa outlet"}`
+                        : ""}
+                    </div>
                   </div>
-                </td>
-                <td>
-                  <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${status.tone}`}>
+                  <span
+                    className={`inline-flex shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${status.tone}`}
+                  >
                     {status.label}
                   </span>
-                </td>
-                <td>{formatLastSeen(activity?.last_seen_at ?? null)}</td>
-                <td className="font-mono text-xs">{maskIp(activity?.ip_address)}</td>
-                <td>
-                  <div>{locationText(activity)}</div>
-                  {activity?.timezone && (
-                    <div className="text-xs" style={{ color: "var(--muted)" }}>{activity.timezone}</div>
-                  )}
-                </td>
-                <td>{deviceText(activity?.user_agent)}</td>
-                <td className="font-mono text-xs">{activity?.path ?? "-"}</td>
-              </tr>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t" style={{ borderColor: "var(--border)" }}>
+                  <div>
+                    <dt style={{ color: "var(--muted)" }}>Last Seen</dt>
+                    <dd className="font-medium">{formatLastSeen(activity?.last_seen_at ?? null)}</dd>
+                  </div>
+                  <div>
+                    <dt style={{ color: "var(--muted)" }}>Device</dt>
+                    <dd className="font-medium">{deviceText(activity?.user_agent)}</dd>
+                  </div>
+                  <div>
+                    <dt style={{ color: "var(--muted)" }}>IP</dt>
+                    <dd className="font-mono">{maskIp(activity?.ip_address)}</dd>
+                  </div>
+                  <div>
+                    <dt style={{ color: "var(--muted)" }}>Halaman</dt>
+                    <dd className="font-mono break-all">{activity?.path ?? "-"}</dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt style={{ color: "var(--muted)" }}>Lokasi</dt>
+                    <dd className="font-medium">
+                      {locationText(activity)}
+                      {activity?.timezone ? ` (${activity.timezone})` : ""}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             ))}
-            {!rows.length && (
-              <tr>
-                <td colSpan={7} className="py-6 text-center" style={{ color: "var(--muted)" }}>
-                  Belum ada user.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          <div className="card hidden overflow-auto sm:block">
+            <table className="table min-w-[980px]">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Status</th>
+                  <th>Last Seen</th>
+                  <th>IP</th>
+                  <th>Lokasi</th>
+                  <th>Device</th>
+                  <th>Halaman</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ profile, activity, status }) => (
+                  <tr key={profile.id}>
+                    <td>
+                      <div className="font-semibold">{profile.full_name ?? emailMap.get(profile.id) ?? "User"}</div>
+                      <div className="text-xs" style={{ color: "var(--muted)" }}>
+                        {emailMap.get(profile.id) ?? "-"} · {roleLabel(profile.role)}
+                        {profile.role === "kasir" ? ` · ${outletName(profile.outlets) ?? "Tanpa outlet"}` : ""}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${status.tone}`}>
+                        {status.label}
+                      </span>
+                    </td>
+                    <td>{formatLastSeen(activity?.last_seen_at ?? null)}</td>
+                    <td className="font-mono text-xs">{maskIp(activity?.ip_address)}</td>
+                    <td>
+                      <div>{locationText(activity)}</div>
+                      {activity?.timezone && (
+                        <div className="text-xs" style={{ color: "var(--muted)" }}>{activity.timezone}</div>
+                      )}
+                    </td>
+                    <td>{deviceText(activity?.user_agent)}</td>
+                    <td className="font-mono text-xs">{activity?.path ?? "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -96,13 +96,15 @@ export function ThemeToggle() {
         return (
           <button
             key={o.v}
+            type="button"
             onClick={() => setTheme(o.v)}
             className={`flex items-center gap-1 rounded px-2 py-1 text-xs transition ${
               active
-                ? "bg-red-600 text-white"
+                ? "bg-brand text-white"
                 : "hover:bg-[var(--hover)] text-slate-600 dark:text-slate-300"
             }`}
             title={o.label}
+            aria-label={o.label}
             aria-pressed={active}
           >
             <Icon size={14} />

@@ -111,6 +111,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
           pathname,
           searchParams,
         )}
+        prefetch={false}
         aria-current={isActive ? "page" : undefined}
         className={cn(
           "relative flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-full py-1.5 px-1 rounded-full transition-all duration-200 active:scale-90",

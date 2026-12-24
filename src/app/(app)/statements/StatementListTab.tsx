@@ -562,6 +562,7 @@ export function StatementListTab({
                           </button>
                           <Link
                             href={`/statements/${s.id}/print`}
+                            prefetch={false}
                             className="btn-outline h-8 px-2.5 text-xs"
                             aria-label={`Cetak ${s.statement_number}`}
                           >
@@ -703,6 +704,7 @@ export function StatementListTab({
                               </button>
                               <Link
                                 href={`/statements/${s.id}/print`}
+                                prefetch={false}
                                 className="btn-outline h-8 px-2.5 text-xs"
                                 title="Cetak / PDF"
                                 aria-label={`Cetak ${s.statement_number}`}
@@ -954,6 +956,7 @@ function StatementDetailModal({
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               href={`/statements/${statement.id}/print`}
+              prefetch={false}
               className="btn-primary h-8 px-3 text-xs"
             >
               <Printer size={14} />

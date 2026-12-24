@@ -37,6 +37,7 @@ export function PrintStatementClient({
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/statements?tab=list"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
           >
             <ArrowLeft size={16} />

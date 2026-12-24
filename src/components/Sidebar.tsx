@@ -183,6 +183,7 @@ function NavItem({
   return (
     <Link
       href={hrefWithCurrentOrPersistentParams(href, pathname, searchParams)}
+      prefetch={false}
       title={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(

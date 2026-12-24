@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedUserId } from "@/lib/auth";
+import { HEARTBEAT_SERVER_MIN_INTERVAL_MS } from "@/lib/presence";
 import { createClient } from "@/lib/supabase/server";
 
 const MAX_TEXT = 255;
-const HEARTBEAT_MIN_INTERVAL_MS = 15_000;
 const HEARTBEAT_PRUNE_AFTER_MS = 5 * 60_000;
 const MAX_HEARTBEAT_CACHE_SIZE = 500;
 
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
 
   const now = Date.now();
   const previous = lastHeartbeatByUser.get(userId) ?? 0;
-  if (now - previous < HEARTBEAT_MIN_INTERVAL_MS) {
+  if (now - previous < HEARTBEAT_SERVER_MIN_INTERVAL_MS) {
     return NextResponse.json({ ok: true, skipped: true });
   }
   pruneHeartbeatCache(now);

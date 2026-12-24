@@ -1,4 +1,8 @@
 import { requireAdmin } from "@/lib/auth";
+import {
+  classifyPresenceStatus,
+  ONLINE_THRESHOLD_MINUTES,
+} from "@/lib/presence";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RefreshPresenceButton } from "./RefreshPresenceButton";
@@ -25,16 +29,12 @@ type PresenceRow = {
   path: string | null;
 };
 
-const ONLINE_THRESHOLD_MS = 2 * 60 * 1000;
-const RECENT_THRESHOLD_MS = 15 * 60 * 1000;
-
 function statusFor(lastSeenAt: string | null) {
-  if (!lastSeenAt) return { label: "Offline", tone: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" };
-  const age = Date.now() - new Date(lastSeenAt).getTime();
-  if (age <= ONLINE_THRESHOLD_MS) {
+  const kind = classifyPresenceStatus(lastSeenAt);
+  if (kind === "online") {
     return { label: "Online", tone: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200" };
   }
-  if (age <= RECENT_THRESHOLD_MS) {
+  if (kind === "recent") {
     return { label: "Baru aktif", tone: "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200" };
   }
   return { label: "Offline", tone: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200" };
@@ -145,7 +145,7 @@ export default async function UserPresencePage() {
         <Summary title="Online" value={onlineCount.toLocaleString("id-ID")} tone="emerald" />
         <Summary title="Baru Aktif" value={recentCount.toLocaleString("id-ID")} tone="amber" />
         <Summary title="Total User" value={rows.length.toLocaleString("id-ID")} tone="sky" />
-        <Summary title="Threshold Online" value="2 menit" tone="slate" />
+        <Summary title="Threshold Online" value={`${ONLINE_THRESHOLD_MINUTES} menit`} tone="slate" />
       </div>
 
       {!rows.length ? (

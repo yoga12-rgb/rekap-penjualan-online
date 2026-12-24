@@ -348,6 +348,7 @@ export function StatementFormTab({
         <div className="flex flex-wrap gap-2 pt-2">
           <Link
             href={`/statements/${createdResult.id}/print`}
+            prefetch={false}
             className="btn-primary"
           >
             <Printer size={16} />

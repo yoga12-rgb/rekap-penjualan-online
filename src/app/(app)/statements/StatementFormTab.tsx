@@ -443,7 +443,7 @@ export function StatementFormTab({
             required
             value={cashierName}
             onChange={(e) => setCashierName(e.target.value)}
-            placeholder="Contoh: Prameta Nestia N"
+            placeholder="Contoh: Arkan Star Boy"
           />
           {outletSuggestions.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">

@@ -5,7 +5,8 @@ export type FilterScope =
   | "adCosts"
   | "surveys"
   | "tiktok"
-  | "bundling";
+  | "bundling"
+  | "statements";
 
 export const THEME_PARAM = "theme";
 export const SIDEBAR_PARAM = "sidebar";
@@ -17,6 +18,7 @@ const FILTER_PREFIX: Record<FilterScope, string> = {
   surveys: "survey",
   tiktok: "tt",
   bundling: "bd",
+  statements: "st",
 };
 
 const FILTER_KEYS: Record<FilterScope, string[]> = {
@@ -35,6 +37,7 @@ const FILTER_KEYS: Record<FilterScope, string[]> = {
   surveys: ["tab", "from", "to", "outlet"],
   tiktok: ["tab", "from", "to", "outlet"],
   bundling: ["tab", "from", "to", "outlet", "pkg"],
+  statements: ["tab", "from", "to", "outlet", "category", "status"],
 };
 
 function scopeForPathname(pathname: string): FilterScope | null {
@@ -55,6 +58,9 @@ function scopeForPathname(pathname: string): FilterScope | null {
   }
   if (pathname === "/bundling" || pathname.startsWith("/bundling/")) {
     return "bundling";
+  }
+  if (pathname === "/statements" || pathname.startsWith("/statements/")) {
+    return "statements";
   }
   return null;
 }

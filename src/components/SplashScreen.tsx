@@ -37,7 +37,7 @@ export function SplashScreen() {
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white dark:bg-[#0b1220] transition-opacity duration-500 ease-out ${
+      className={`print:hidden fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white dark:bg-[#0b1220] transition-opacity duration-500 ease-out ${
         fading ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
       style={{ minHeight: "100dvh" }}

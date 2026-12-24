@@ -1,0 +1,753 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireAdmin, requireProfile, type Profile } from "@/lib/auth";
+import { isValidDateKey } from "@/lib/date";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { validateSignatureDataUrl } from "./statementData";
+
+const BUCKET_NAME = "product-statement-evidence";
+const UuidSchema = z.string().uuid("ID tidak valid");
+
+const ItemInputSchema = z.object({
+  product_variant_id: z
+    .string()
+    .uuid("Produk master tidak valid")
+    .nullable()
+    .optional(),
+  product_name: z
+    .string()
+    .trim()
+    .min(1, "Nama produk wajib diisi")
+    .max(150, "Nama produk maksimal 150 karakter"),
+  qty: z.coerce
+    .number()
+    .int("Jumlah produk harus bilangan bulat")
+    .min(1, "Jumlah produk minimal 1")
+    .max(9999, "Jumlah produk maksimal 9999"),
+});
+
+const StatementInputSchema = z.object({
+  outlet_id: z.string().uuid("Outlet wajib dipilih").optional().or(z.literal("")),
+  statement_date: z
+    .string()
+    .trim()
+    .refine(isValidDateKey, "Tanggal surat tidak valid"),
+  cashier_name: z
+    .string()
+    .trim()
+    .min(2, "Nama kasir minimal 2 karakter")
+    .max(100, "Nama kasir maksimal 100 karakter"),
+  division: z
+    .string()
+    .trim()
+    .min(2, "Divisi wajib diisi")
+    .max(100, "Divisi maksimal 100 karakter"),
+  category_id: z
+    .string()
+    .uuid("Kategori tidak valid")
+    .nullable()
+    .optional()
+    .or(z.literal("")),
+  description: z
+    .string()
+    .trim()
+    .min(3, "Keterangan minimal 3 karakter")
+    .max(2000, "Keterangan maksimal 2000 karakter"),
+  items: z
+    .array(ItemInputSchema)
+    .min(1, "Tambahkan minimal 1 produk")
+    .max(30, "Maksimal 30 item produk per surat"),
+  cashier_signature_data: z.string().optional().nullable(),
+});
+
+const ApproveInputSchema = z.object({
+  spv_name: z
+    .string()
+    .trim()
+    .min(2, "Nama SPV minimal 2 karakter")
+    .max(100, "Nama SPV maksimal 100 karakter"),
+  use_saved_signature: z.boolean().default(false),
+  signature_data: z.string().optional().nullable(),
+  save_as_default: z.boolean().default(false),
+  spv_notes: z.string().trim().max(500, "Catatan SPV maksimal 500 karakter").optional(),
+});
+
+const RejectInputSchema = z.object({
+  spv_name: z
+    .string()
+    .trim()
+    .min(2, "Nama SPV minimal 2 karakter")
+    .max(100, "Nama SPV maksimal 100 karakter"),
+  spv_notes: z
+    .string()
+    .trim()
+    .min(3, "Alasan penolakan minimal 3 karakter")
+    .max(500, "Catatan SPV maksimal 500 karakter"),
+});
+
+const SpvProfileSchema = z.object({
+  signer_name: z
+    .string()
+    .trim()
+    .min(2, "Nama penanda tangan minimal 2 karakter")
+    .max(100, "Nama penanda tangan maksimal 100 karakter"),
+  signature_data: z.string().min(1, "Tanda tangan wajib digambar"),
+});
+
+const CategorySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama kategori minimal 2 karakter")
+    .max(80, "Nama kategori maksimal 80 karakter"),
+  description: z
+    .string()
+    .trim()
+    .max(200, "Keterangan maksimal 200 karakter")
+    .optional(),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Format warna hex tidak valid")
+    .default("#64748b"),
+  sort_order: z.coerce
+    .number()
+    .int("Urutan harus bilangan bulat")
+    .min(0, "Urutan minimal 0")
+    .max(9999, "Urutan terlalu besar")
+    .default(0),
+});
+
+function resolveOutletId(rawOutletId: string | undefined, profile: Profile) {
+  if (profile.role === "kasir") {
+    if (!profile.outlet_id) {
+      return { error: "Akun kasir belum dihubungkan ke outlet" } as const;
+    }
+    return { outletId: profile.outlet_id } as const;
+  }
+  const parsed = z.string().uuid("Outlet wajib dipilih").safeParse(rawOutletId ?? "");
+  if (!parsed.success) {
+    return { error: "Outlet wajib dipilih" } as const;
+  }
+  return { outletId: parsed.data } as const;
+}
+
+async function resolveItemSnapshots(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  items: Array<z.infer<typeof ItemInputSchema>>,
+) {
+  const variantIds = Array.from(
+    new Set(
+      items
+        .map((it) => it.product_variant_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+
+  const variantMap = new Map<string, { name: string; hpp: number }>();
+  if (variantIds.length > 0) {
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select("id, name, hpp")
+      .in("id", variantIds);
+    if (error) {
+      return { error: error.message } as const;
+    }
+    for (const row of (data ?? []) as Array<{ id: string; name: string; hpp: number | null }>) {
+      variantMap.set(row.id, {
+        name: row.name,
+        hpp: Number.isFinite(Number(row.hpp)) && Number(row.hpp) >= 0 ? Number(row.hpp) : 0,
+      });
+    }
+  }
+
+  return {
+    rows: items.map((item, idx) => {
+      const matched = item.product_variant_id
+        ? variantMap.get(item.product_variant_id)
+        : undefined;
+      return {
+        product_variant_id: matched ? item.product_variant_id : null,
+        product_name: item.product_name.trim(),
+        qty: item.qty,
+        // Snapshot HPP selalu dihitung di server agar tidak dapat dimanipulasi client.
+        unit_hpp: matched ? matched.hpp : 0,
+        sort_order: idx,
+      };
+    }),
+  } as const;
+}
+
+export async function createProductStatement(rawInput: {
+  outlet_id?: string;
+  statement_date: string;
+  cashier_name: string;
+  division: string;
+  category_id?: string | null;
+  description: string;
+  items: Array<{
+    product_variant_id?: string | null;
+    product_name: string;
+    qty: number;
+  }>;
+  cashier_signature_data: string;
+}) {
+  const profile = await requireProfile();
+  const parsed = StatementInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Data surat tidak valid" };
+  }
+
+  const outletResult = resolveOutletId(parsed.data.outlet_id, profile);
+  if ("error" in outletResult) {
+    return { error: outletResult.error };
+  }
+
+  const sig = validateSignatureDataUrl(parsed.data.cashier_signature_data);
+  if (!sig.valid) {
+    return { error: sig.error };
+  }
+
+  const supabase = await createClient();
+  const itemSnapshots = await resolveItemSnapshots(supabase, parsed.data.items);
+  if ("error" in itemSnapshots) {
+    return { error: itemSnapshots.error };
+  }
+
+  const categoryId = parsed.data.category_id ? parsed.data.category_id : null;
+
+  const { data: created, error: createError } = await supabase
+    .from("product_statements")
+    .insert({
+      outlet_id: outletResult.outletId,
+      statement_date: parsed.data.statement_date,
+      cashier_name: parsed.data.cashier_name,
+      division: parsed.data.division,
+      category_id: categoryId,
+      description: parsed.data.description,
+      status: "pending_spv",
+      cashier_signature_data: sig.value,
+      cashier_signed_at: new Date().toISOString(),
+      created_by: profile.id,
+    })
+    .select("id, statement_number")
+    .single();
+
+  if (createError || !created) {
+    return { error: createError?.message ?? "Gagal membuat surat pernyataan" };
+  }
+
+  const { error: itemsError } = await supabase
+    .from("product_statement_items")
+    .insert(
+      itemSnapshots.rows.map((row) => ({
+        ...row,
+        statement_id: created.id,
+      })),
+    );
+
+  if (itemsError) {
+    // Rollback header surat jika insert item gagal.
+    await supabase.from("product_statements").delete().eq("id", created.id);
+    return { error: `Gagal menyimpan daftar produk: ${itemsError.message}` };
+  }
+
+  revalidatePath("/statements");
+  return {
+    ok: true,
+    id: created.id as string,
+    statementNumber: created.statement_number as string,
+  };
+}
+
+export async function updateProductStatement(
+  id: string,
+  rawInput: {
+    outlet_id?: string;
+    statement_date: string;
+    cashier_name: string;
+    division: string;
+    category_id?: string | null;
+    description: string;
+    items: Array<{
+      product_variant_id?: string | null;
+      product_name: string;
+      qty: number;
+    }>;
+    cashier_signature_data?: string | null;
+  },
+) {
+  const profile = await requireProfile();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID surat pernyataan tidak valid" };
+  }
+
+  const parsed = StatementInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Data surat tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase
+    .from("product_statements")
+    .select("id, outlet_id, status")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (readError) return { error: readError.message };
+  if (!existing) return { error: "Surat pernyataan tidak ditemukan" };
+
+  if (profile.role !== "super_admin") {
+    if (existing.outlet_id !== profile.outlet_id) {
+      return { error: "Tidak dapat mengubah surat outlet lain" };
+    }
+    if (existing.status !== "pending_spv") {
+      return { error: "Surat yang sudah diproses SPV tidak dapat diubah oleh kasir" };
+    }
+  }
+
+  const outletResult =
+    profile.role === "super_admin"
+      ? resolveOutletId(parsed.data.outlet_id || existing.outlet_id, profile)
+      : ({ outletId: existing.outlet_id as string } as const);
+  if ("error" in outletResult) {
+    return { error: outletResult.error };
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    outlet_id: outletResult.outletId,
+    statement_date: parsed.data.statement_date,
+    cashier_name: parsed.data.cashier_name,
+    division: parsed.data.division,
+    category_id: parsed.data.category_id ? parsed.data.category_id : null,
+    description: parsed.data.description,
+  };
+
+  if (parsed.data.cashier_signature_data) {
+    const sig = validateSignatureDataUrl(parsed.data.cashier_signature_data);
+    if (!sig.valid) {
+      return { error: sig.error };
+    }
+    updatePayload.cashier_signature_data = sig.value;
+    updatePayload.cashier_signed_at = new Date().toISOString();
+  }
+
+  const itemSnapshots = await resolveItemSnapshots(supabase, parsed.data.items);
+  if ("error" in itemSnapshots) {
+    return { error: itemSnapshots.error };
+  }
+
+  const { error: updateError } = await supabase
+    .from("product_statements")
+    .update(updatePayload)
+    .eq("id", id);
+  if (updateError) return { error: updateError.message };
+
+  const { error: deleteItemsError } = await supabase
+    .from("product_statement_items")
+    .delete()
+    .eq("statement_id", id);
+  if (deleteItemsError) return { error: deleteItemsError.message };
+
+  const { error: insertItemsError } = await supabase
+    .from("product_statement_items")
+    .insert(
+      itemSnapshots.rows.map((row) => ({
+        ...row,
+        statement_id: id,
+      })),
+    );
+  if (insertItemsError) {
+    return { error: `Gagal memperbarui item produk: ${insertItemsError.message}` };
+  }
+
+  revalidatePath("/statements");
+  revalidatePath(`/statements/${id}/print`);
+  return { ok: true };
+}
+
+export async function deleteProductStatement(id: string) {
+  const profile = await requireProfile();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID surat pernyataan tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase
+    .from("product_statements")
+    .select("id, outlet_id, status")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (readError) return { error: readError.message };
+  if (!existing) return { error: "Surat pernyataan tidak ditemukan" };
+
+  if (profile.role !== "super_admin") {
+    if (existing.outlet_id !== profile.outlet_id) {
+      return { error: "Tidak dapat menghapus surat outlet lain" };
+    }
+    if (existing.status !== "pending_spv") {
+      return { error: "Surat yang sudah diproses SPV tidak dapat dihapus oleh kasir" };
+    }
+  }
+
+  const { data: photos } = await supabase
+    .from("product_statement_photos")
+    .select("storage_path")
+    .eq("statement_id", id);
+  const storagePaths = ((photos ?? []) as Array<{ storage_path: string }>)
+    .map((p) => p.storage_path)
+    .filter(Boolean);
+
+  const { error: deleteError } = await supabase
+    .from("product_statements")
+    .delete()
+    .eq("id", id);
+  if (deleteError) return { error: deleteError.message };
+
+  // Pembersihan file storage bersifat non-fatal jika file sudah hilang.
+  if (storagePaths.length > 0) {
+    try {
+      const admin = createAdminClient();
+      await admin.storage.from(BUCKET_NAME).remove(storagePaths);
+    } catch {
+      // Abaikan error pembersihan storage
+    }
+  }
+
+  revalidatePath("/statements");
+  return { ok: true };
+}
+
+export async function deleteStatementPhoto(photoId: string) {
+  const profile = await requireProfile();
+  if (!UuidSchema.safeParse(photoId).success) {
+    return { error: "ID foto tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { data: photo, error: readError } = await supabase
+    .from("product_statement_photos")
+    .select("id, statement_id, storage_path")
+    .eq("id", photoId)
+    .maybeSingle();
+
+  if (readError) return { error: readError.message };
+  if (!photo) return { error: "Foto bukti tidak ditemukan" };
+
+  if (profile.role !== "super_admin") {
+    const { data: statement } = await supabase
+      .from("product_statements")
+      .select("outlet_id, status")
+      .eq("id", photo.statement_id)
+      .maybeSingle();
+    if (
+      !statement ||
+      statement.outlet_id !== profile.outlet_id ||
+      statement.status !== "pending_spv"
+    ) {
+      return { error: "Foto tidak dapat dihapus karena surat sudah diproses SPV" };
+    }
+  }
+
+  const { error: deleteError } = await supabase
+    .from("product_statement_photos")
+    .delete()
+    .eq("id", photoId);
+  if (deleteError) return { error: deleteError.message };
+
+  try {
+    const admin = createAdminClient();
+    await admin.storage.from(BUCKET_NAME).remove([photo.storage_path]);
+  } catch {
+    // Non-fatal
+  }
+
+  revalidatePath("/statements");
+  revalidatePath(`/statements/${photo.statement_id}/print`);
+  return { ok: true };
+}
+
+export async function approveProductStatement(
+  id: string,
+  rawInput: {
+    spv_name: string;
+    use_saved_signature?: boolean;
+    signature_data?: string | null;
+    save_as_default?: boolean;
+    spv_notes?: string;
+  },
+) {
+  const profile = await requireAdmin();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID surat pernyataan tidak valid" };
+  }
+
+  const parsed = ApproveInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Data persetujuan tidak valid" };
+  }
+
+  const supabase = await createClient();
+  let finalSignatureData = "";
+
+  if (parsed.data.use_saved_signature) {
+    const { data: savedProfile, error: savedError } = await supabase
+      .from("spv_signature_profiles")
+      .select("signature_data")
+      .eq("user_id", profile.id)
+      .maybeSingle();
+    if (savedError) return { error: savedError.message };
+    if (!savedProfile?.signature_data) {
+      return { error: "Belum ada tanda tangan SPV yang tersimpan" };
+    }
+    finalSignatureData = savedProfile.signature_data;
+  } else {
+    const sig = validateSignatureDataUrl(parsed.data.signature_data);
+    if (!sig.valid) {
+      return { error: sig.error };
+    }
+    finalSignatureData = sig.value;
+  }
+
+  if (parsed.data.save_as_default && !parsed.data.use_saved_signature) {
+    const { error: saveProfileError } = await supabase
+      .from("spv_signature_profiles")
+      .upsert(
+        {
+          user_id: profile.id,
+          signer_name: parsed.data.spv_name,
+          signature_data: finalSignatureData,
+        },
+        { onConflict: "user_id" },
+      );
+    if (saveProfileError) {
+      return { error: `Gagal menyimpan TTD default: ${saveProfileError.message}` };
+    }
+  }
+
+  const { error: updateError } = await supabase
+    .from("product_statements")
+    .update({
+      status: "approved",
+      spv_user_id: profile.id,
+      spv_name: parsed.data.spv_name,
+      spv_signature_data: finalSignatureData,
+      spv_signed_at: new Date().toISOString(),
+      spv_notes: parsed.data.spv_notes || null,
+    })
+    .eq("id", id);
+
+  if (updateError) return { error: updateError.message };
+
+  revalidatePath("/statements");
+  revalidatePath(`/statements/${id}/print`);
+  return { ok: true };
+}
+
+export async function rejectProductStatement(
+  id: string,
+  rawInput: { spv_name: string; spv_notes: string },
+) {
+  const profile = await requireAdmin();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID surat pernyataan tidak valid" };
+  }
+
+  const parsed = RejectInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Alasan penolakan wajib diisi" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("product_statements")
+    .update({
+      status: "rejected",
+      spv_user_id: profile.id,
+      spv_name: parsed.data.spv_name,
+      spv_signature_data: null,
+      spv_signed_at: null,
+      spv_notes: parsed.data.spv_notes,
+    })
+    .eq("id", id);
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/statements");
+  revalidatePath(`/statements/${id}/print`);
+  return { ok: true };
+}
+
+export async function reopenProductStatement(id: string) {
+  await requireAdmin();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID surat pernyataan tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("product_statements")
+    .update({
+      status: "pending_spv",
+      spv_user_id: null,
+      spv_name: null,
+      spv_signature_data: null,
+      spv_signed_at: null,
+      spv_notes: null,
+    })
+    .eq("id", id);
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/statements");
+  revalidatePath(`/statements/${id}/print`);
+  return { ok: true };
+}
+
+export async function saveSpvSignatureProfile(rawInput: {
+  signer_name: string;
+  signature_data: string;
+}) {
+  const profile = await requireAdmin();
+  const parsed = SpvProfileSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Data tanda tangan tidak valid" };
+  }
+
+  const sig = validateSignatureDataUrl(parsed.data.signature_data);
+  if (!sig.valid) {
+    return { error: sig.error };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("spv_signature_profiles")
+    .upsert(
+      {
+        user_id: profile.id,
+        signer_name: parsed.data.signer_name,
+        signature_data: sig.value,
+      },
+      { onConflict: "user_id" },
+    );
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/statements");
+  return { ok: true };
+}
+
+export async function deleteSpvSignatureProfile() {
+  const profile = await requireAdmin();
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("spv_signature_profiles")
+    .delete()
+    .eq("user_id", profile.id);
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/statements");
+  return { ok: true };
+}
+
+export async function createStatementCategory(formData: FormData) {
+  await requireAdmin();
+  const parsed = CategorySchema.safeParse({
+    name: String(formData.get("name") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    color: String(formData.get("color") ?? "#64748b"),
+    sort_order: formData.get("sort_order") || 0,
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Data kategori tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("product_statement_categories").insert({
+    name: parsed.data.name,
+    description: parsed.data.description || null,
+    color: parsed.data.color,
+    sort_order: parsed.data.sort_order,
+  });
+  if (error) {
+    if (error.code === "23505") {
+      return { error: "Nama kategori ini sudah ada" };
+    }
+    return { error: error.message };
+  }
+
+  revalidatePath("/statements");
+  return { ok: true };
+}
+
+export async function updateStatementCategory(id: string, formData: FormData) {
+  await requireAdmin();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID kategori tidak valid" };
+  }
+
+  const parsed = CategorySchema.safeParse({
+    name: String(formData.get("name") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    color: String(formData.get("color") ?? "#64748b"),
+    sort_order: formData.get("sort_order") || 0,
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Data kategori tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase
+    .from("product_statement_categories")
+    .select("id, is_active")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { error: readError.message };
+  if (!existing) return { error: "Kategori tidak ditemukan" };
+
+  const rawActive = formData.get("is_active");
+  const isActive =
+    rawActive === null ? existing.is_active : String(rawActive) === "true";
+
+  const { error } = await supabase
+    .from("product_statement_categories")
+    .update({
+      name: parsed.data.name,
+      description: parsed.data.description || null,
+      color: parsed.data.color,
+      sort_order: parsed.data.sort_order,
+      is_active: isActive,
+    })
+    .eq("id", id);
+
+  if (error) {
+    if (error.code === "23505") {
+      return { error: "Nama kategori ini sudah ada" };
+    }
+    return { error: error.message };
+  }
+
+  revalidatePath("/statements");
+  return { ok: true };
+}
+
+export async function deleteStatementCategory(id: string) {
+  await requireAdmin();
+  if (!UuidSchema.safeParse(id).success) {
+    return { error: "ID kategori tidak valid" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("product_statement_categories")
+    .delete()
+    .eq("id", id);
+  if (error) return { error: error.message };
+
+  revalidatePath("/statements");
+  return { ok: true };
+}

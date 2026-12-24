@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Clapperboard,
   Gift,
+  FileSignature,
   Megaphone,
   Table,
   Package,
@@ -75,6 +76,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
     ? [
         { href: "/tiktok", label: "TikTok", icon: Clapperboard },
         { href: "/bundling", label: "Bundling", icon: Gift },
+        { href: "/statements", label: "Berita Acara", icon: FileSignature },
         { href: "/ad-costs", label: "Iklan", icon: Megaphone },
         { href: "/masters/products", label: "Produk", icon: Package },
         { href: "/masters/outlets", label: "Outlet", icon: Store },
@@ -85,6 +87,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
       ]
     : [
         { href: "/bundling", label: "Bundling", icon: Gift },
+        { href: "/statements", label: "Berita Acara", icon: FileSignature },
         { href: "/ad-costs", label: "Biaya Iklan", icon: Megaphone },
       ];
 
@@ -92,6 +95,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
     pathname.startsWith("/ad-costs") ||
     pathname.startsWith("/masters") ||
     pathname.startsWith("/bundling") ||
+    pathname.startsWith("/statements") ||
     (Boolean(isAdmin) && pathname.startsWith("/tiktok"));
 
   function renderTab(tab: MainTab) {
@@ -182,12 +186,7 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
                 </button>
               </div>
 
-              <div
-                className={cn(
-                  "grid gap-2",
-                  isAdmin ? "grid-cols-3" : "grid-cols-2",
-                )}
-              >
+              <div className="grid grid-cols-3 gap-2">
                 {quickItems.map((item) => {
                   const isActive =
                     pathname === item.href ||

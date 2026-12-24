@@ -86,3 +86,20 @@ html, body { background: var(--bg); color: var(--fg); }
   animation: progress 1.2s ease-in-out infinite;
 }
 
+@page {
+  size: A4 portrait;
+  margin: 15mm 18mm;
+}
+
+@media print {
+  html,
+  body,
+  html.dark,
+  html.dark body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+

@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Clapperboard,
   Gift,
+  FileSignature,
   Store,
   UtensilsCrossed,
   Package,
@@ -36,6 +37,7 @@ const MAIN: Item[] = [
   { href: "/surveys", label: "Survey", icon: ClipboardList },
   { href: "/tiktok", label: "Konten TikTok", icon: Clapperboard },
   { href: "/bundling", label: "Promo Bundling", icon: Gift },
+  { href: "/statements", label: "Berita Acara", icon: FileSignature },
   { href: "/reports/matrix", label: "Matriks Omset", icon: Table, adminOnly: true },
 ];
 

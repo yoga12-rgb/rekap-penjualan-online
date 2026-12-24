@@ -185,11 +185,15 @@ export function PrintStatementClient({
           <div className="flex flex-col items-center">
             <p className="mb-2">Yang Mengajukan,</p>
             <div className="h-[92px] w-full flex items-center justify-center">
-              <img
-                src={statement.cashier_signature_data}
-                alt={`Tanda tangan ${statement.cashier_name}`}
-                className="max-h-[86px] max-w-[200px] w-auto object-contain"
-              />
+              {statement.cashier_signature_data ? (
+                <img
+                  src={statement.cashier_signature_data}
+                  alt={`Tanda tangan ${statement.cashier_name}`}
+                  className="max-h-[86px] max-w-[200px] w-auto object-contain"
+                />
+              ) : (
+                <span className="sr-only">Tanda tangan kasir tidak tersedia</span>
+              )}
             </div>
             <div className="min-w-[200px] border-b border-dotted border-black pb-0.5 px-2">
               ( {statement.cashier_name} )

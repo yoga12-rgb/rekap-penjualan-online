@@ -50,6 +50,11 @@ export type StatementPhoto = {
   created_at: string;
 };
 
+export type StatementSignatures = {
+  cashier_signature_data: string | null;
+  spv_signature_data: string | null;
+};
+
 export type ProductStatement = {
   id: string;
   statement_number: string;
@@ -60,11 +65,11 @@ export type ProductStatement = {
   category_id: string | null;
   description: string;
   status: StatementStatus;
-  cashier_signature_data: string;
+  cashier_signature_data?: string | null;
   cashier_signed_at: string;
   spv_user_id: string | null;
   spv_name: string | null;
-  spv_signature_data: string | null;
+  spv_signature_data?: string | null;
   spv_signed_at: string | null;
   spv_notes: string | null;
   created_by: string;
@@ -326,6 +331,15 @@ export function statusMeta(status: StatementStatus): {
 
 export function statementEvidenceUrl(photoId: string): string {
   return `/api/product-statements/evidence/${photoId}`;
+}
+
+export function statementSignaturesUrl(
+  statementId: string,
+  version?: string | null,
+): string {
+  const base = `/api/product-statements/${statementId}/signatures`;
+  if (!version) return base;
+  return `${base}?v=${encodeURIComponent(version)}`;
 }
 
 export function formatFileSize(bytes: number): string {

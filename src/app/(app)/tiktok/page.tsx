@@ -1,5 +1,6 @@
 import { requireProfile } from "@/lib/auth";
 import { firstParam, isValidDateKey } from "@/lib/date";
+import { getCachedOutletsForProfile } from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import { uuidParam } from "@/lib/utils";
 import { TikTokClient } from "./TikTokClient";
@@ -83,12 +84,7 @@ export default async function TikTokPage({
       ? uuidParam(firstParam(params.outlet) || firstParam(params.tt_outlet))
       : "";
 
-  let outletsQuery = supabase.from("outlets").select("id,name").order("name");
-  if (profile.role === "kasir") {
-    outletsQuery = profile.outlet_id
-      ? outletsQuery.eq("id", profile.outlet_id)
-      : outletsQuery.is("id", null);
-  }
+  const outletsQuery = getCachedOutletsForProfile(profile);
 
   if (activeTab === "monitoring") {
     const [{ data: outlets, error: outletsError }, { data: rpcData, error: rpcError }] =

@@ -13,6 +13,7 @@ import {
   statusMeta,
   validateSignatureDataUrl,
   getStatementDefaultRange,
+  statementSignaturesUrl,
 } from "./statementData";
 
 describe("statementData helpers", () => {
@@ -110,5 +111,20 @@ describe("statementData helpers", () => {
     expect(statusMeta("rejected").shortLabel).toBe("Ditolak");
     expect(statusMeta("pending_spv").label).toBe("Menunggu SPV");
     expect(formatFileSize(1536)).toBe("1.5 KB");
+  });
+
+  it("builds lazy-load signature URL with optional version cache-buster", () => {
+    expect(statementSignaturesUrl("abc-123")).toBe(
+      "/api/product-statements/abc-123/signatures",
+    );
+    expect(statementSignaturesUrl("abc-123", null)).toBe(
+      "/api/product-statements/abc-123/signatures",
+    );
+    expect(statementSignaturesUrl("abc-123", "")).toBe(
+      "/api/product-statements/abc-123/signatures",
+    );
+    expect(statementSignaturesUrl("abc-123", "2026-12-24T10:00:00+00:00")).toBe(
+      "/api/product-statements/abc-123/signatures?v=2026-12-24T10%3A00%3A00%2B00%3A00",
+    );
   });
 });

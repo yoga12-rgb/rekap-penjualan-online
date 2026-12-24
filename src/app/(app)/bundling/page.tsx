@@ -1,5 +1,6 @@
 import { requireProfile } from "@/lib/auth";
 import { firstParam, isValidDateKey } from "@/lib/date";
+import { getCachedOutletsForProfile } from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import { uuidParam } from "@/lib/utils";
 import { BundlingClient } from "./BundlingClient";
@@ -78,12 +79,7 @@ export default async function BundlingPage({
       : "";
   const pkg = uuidParam(firstParam(params.pkg) || firstParam(params.bd_pkg));
 
-  let outletsQuery = supabase.from("outlets").select("id,name").order("name");
-  if (profile.role === "kasir") {
-    outletsQuery = profile.outlet_id
-      ? outletsQuery.eq("id", profile.outlet_id)
-      : outletsQuery.is("id", null);
-  }
+  const outletsQuery = getCachedOutletsForProfile(profile);
 
   const packagesQuery = supabase
     .from("bundling_packages")

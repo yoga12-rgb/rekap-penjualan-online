@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
+import { getCachedOutlets } from "@/lib/mastersCache";
 import { UsersClient } from "./UsersClient";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,10 @@ export default async function UsersPage() {
         .from("profiles")
         .select("id, full_name, role, outlet_id")
         .order("full_name"),
-      supabase.from("outlets").select("id,name").order("name"),
+      getCachedOutlets().then((res) => ({
+        data: res.data.map((outlet) => ({ id: outlet.id, name: outlet.name })),
+        error: res.error,
+      })),
       admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
     ]);
 

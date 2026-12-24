@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import {
+  getCachedMerchantOptions,
+  getCachedOutletsForProfile,
+  getCachedPublicProducts,
+} from "@/lib/mastersCache";
 import { DashboardClient } from "./DashboardClient";
 import {
   attachDashboardInsights,
@@ -130,12 +135,7 @@ export default async function DashboardPage({
     previousRange = previousPeriodForRange(fromStr, toStr);
   }
 
-  let outletsQuery = supabase.from("outlets").select("id,name").order("name");
-  if (profile.role === "kasir") {
-    outletsQuery = profile.outlet_id
-      ? outletsQuery.eq("id", profile.outlet_id)
-      : outletsQuery.is("id", null);
-  }
+  const outletsQuery = getCachedOutletsForProfile(profile);
 
   function formatLoadError(label: string, error: QueryError) {
     return error?.message ? `${label}: ${error.message}` : null;
@@ -239,11 +239,8 @@ export default async function DashboardPage({
   const [outletsResult, merchantsResult, variantsResult, rpcResult] =
     await Promise.all([
       outletsQuery,
-      supabase.from("food_merchants").select("id,name,color").order("name"),
-      supabase
-        .from("product_variants")
-        .select("id,name,base_price")
-        .order("name"),
+      getCachedMerchantOptions(),
+      getCachedPublicProducts(),
       fetchDashboardRpc(),
     ]);
 

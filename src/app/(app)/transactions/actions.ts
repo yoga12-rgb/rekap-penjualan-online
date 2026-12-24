@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { wibLocalToIso } from "@/lib/date";
+import { isValidTransactionTimestamp, wibLocalToIso } from "@/lib/date";
 import { generateUUID } from "@/lib/utils";
 
 const ItemSchema = z.object({
@@ -17,7 +17,14 @@ const OrderSchema = z.object({
   outlet_id: z.string().uuid(),
   order_number: z.string().trim().max(80).optional(),
   food_merchant_id: z.string().uuid(),
-  transaction_date: z.string().min(1),
+  transaction_date: z
+    .string()
+    .trim()
+    .min(1, "Tanggal transaksi wajib diisi")
+    .refine(
+      isValidTransactionTimestamp,
+      "Tanggal transaksi tidak valid (pastikan tahun antara 2020–2100)",
+    ),
   deduction_fee: z.coerce.number().nonnegative(),
   is_fake: z.boolean().default(false),
   company_expense: z.coerce.number().nonnegative().default(0),

@@ -28,6 +28,7 @@ describe("proxy matcher & API auth invariants", () => {
       "/api/transactions/orders",
       "/api/dashboard/export",
       "/api/product-statements/evidence/123",
+      "/api/product-statements/123/signatures",
       "/_next/static/chunk.js",
       "/manifest.json",
       "/sw.js",

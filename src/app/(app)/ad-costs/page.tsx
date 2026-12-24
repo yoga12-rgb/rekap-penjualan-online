@@ -1,5 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import {
+  getCachedMerchantOptions,
+  getCachedOutletsForProfile,
+} from "@/lib/mastersCache";
 import { AdCostsClient } from "./AdCostsClient";
 import {
   todayWIBKey,
@@ -90,18 +94,13 @@ export default async function AdCostsPage({
     return { rows: collected, error: null };
   }
 
-  let outletsQuery = supabase.from("outlets").select("id,name").order("name");
-  if (profile.role === "kasir") {
-    outletsQuery = profile.outlet_id
-      ? outletsQuery.eq("id", profile.outlet_id)
-      : outletsQuery.is("id", null);
-  }
+  const outletsQuery = getCachedOutletsForProfile(profile);
 
   const [adCostsResult, { data: outlets }, { data: merchants }] =
     await Promise.all([
       fetchAllAdCosts(),
       outletsQuery,
-      supabase.from("food_merchants").select("id,name,color").order("name"),
+      getCachedMerchantOptions(),
     ]);
 
   return (

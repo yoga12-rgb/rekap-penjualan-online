@@ -1,6 +1,7 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
+import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { revalidatePath } from "next/cache";
 import { isUUID } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ export async function createMerchant(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("food_merchants").insert({ name, color });
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.merchants);
   revalidatePath("/masters/merchants");
   return { ok: true };
 }
@@ -32,6 +34,7 @@ export async function updateMerchant(id: string, formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("food_merchants").update({ name, color }).eq("id", id);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.merchants);
   revalidatePath("/masters/merchants");
   return { ok: true };
 }
@@ -42,6 +45,7 @@ export async function deleteMerchant(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("food_merchants").delete().eq("id", id);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.merchants, MASTER_CACHE_TAGS.productPrices);
   revalidatePath("/masters/merchants");
   return { ok: true };
 }

@@ -1,5 +1,10 @@
 import { requireProfile } from "@/lib/auth";
 import { firstParam, isValidDateKey } from "@/lib/date";
+import {
+  getCachedOutletsForProfile,
+  getCachedPublicProducts,
+  getCachedStatementCategories,
+} from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import { uuidParam } from "@/lib/utils";
 import { StatementsClient } from "./StatementsClient";
@@ -84,24 +89,12 @@ export default async function StatementsPage({
     firstParam(params.status) || firstParam(params.st_status),
   );
 
-  let outletsQuery = supabase.from("outlets").select("id,name").order("name");
-  if (!isAdmin) {
-    outletsQuery = profile.outlet_id
-      ? outletsQuery.eq("id", profile.outlet_id)
-      : outletsQuery.is("id", null);
-  }
-
-  const categoriesQuery = supabase
-    .from("product_statement_categories")
-    .select("id,name,description,color,is_active,sort_order,created_at")
-    .order("is_active", { ascending: false })
-    .order("sort_order")
-    .order("name");
-
-  const productsQuery = supabase
-    .from("product_variants")
-    .select("id,name")
-    .order("name");
+  const outletsQuery = getCachedOutletsForProfile(profile);
+  const categoriesQuery = getCachedStatementCategories();
+  const productsQuery = getCachedPublicProducts().then((res) => ({
+    data: res.data.map((p) => ({ id: p.id, name: p.name })),
+    error: res.error,
+  }));
 
   let cashiersQuery = supabase
     .from("bundling_cashiers")
@@ -124,13 +117,14 @@ export default async function StatementsPage({
       : pendingCountQuery.is("outlet_id", null);
   }
 
-  const spvProfilePromise = isAdmin
-    ? supabase
-        .from("spv_signature_profiles")
-        .select("user_id,signer_name,signature_data,updated_at")
-        .eq("user_id", profile.id)
-        .maybeSingle()
-    : Promise.resolve({ data: null, error: null });
+  const spvProfilePromise =
+    isAdmin && (activeTab === "list" || activeTab === "manage")
+      ? supabase
+          .from("spv_signature_profiles")
+          .select("user_id,signer_name,signature_data,updated_at")
+          .eq("user_id", profile.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null });
 
   const basePromise = Promise.all([
     outletsQuery,
@@ -209,7 +203,7 @@ export default async function StatementsPage({
     let stQuery = supabase
       .from("product_statements")
       .select(
-        `id,statement_number,outlet_id,statement_date,cashier_name,division,category_id,description,status,cashier_signature_data,cashier_signed_at,spv_user_id,spv_name,spv_signature_data,spv_signed_at,spv_notes,created_by,created_at,updated_at,outlets(name),product_statement_categories(name,color),product_statement_items(${itemColumns}),product_statement_photos(id,statement_id,file_name,mime_type,file_size,caption,created_at)`,
+        `id,statement_number,outlet_id,statement_date,cashier_name,division,category_id,description,status,cashier_signed_at,spv_user_id,spv_name,spv_signed_at,spv_notes,created_by,created_at,updated_at,outlets(name),product_statement_categories(name,color),product_statement_items(${itemColumns}),product_statement_photos(id,statement_id,file_name,mime_type,file_size,caption,created_at)`,
       )
       .gte("statement_date", from)
       .lte("statement_date", to)

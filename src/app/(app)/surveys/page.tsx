@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getCachedOutletsForProfile } from "@/lib/mastersCache";
 import { SurveysClient } from "./SurveysClient";
 import {
   firstParam,
@@ -116,12 +117,7 @@ export default async function SurveysPage({
       ? uuidParam(firstParam(params.outlet) || firstParam(params.survey_outlet))
       : "";
 
-  let outletsQuery = supabase.from("outlets").select("id,name").order("name");
-  if (profile.role === "kasir") {
-    outletsQuery = profile.outlet_id
-      ? outletsQuery.eq("id", profile.outlet_id)
-      : outletsQuery.is("id", null);
-  }
+  const outletsQuery = getCachedOutletsForProfile(profile);
 
   if (activeTab === "report") {
     const [

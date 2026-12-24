@@ -1,6 +1,7 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
+import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -23,6 +24,7 @@ export async function createProduct(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("product_variants").insert(parsed.data);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.products, MASTER_CACHE_TAGS.productPrices);
   revalidatePath("/masters/products");
   revalidatePath("/transactions");
   return { ok: true };
@@ -36,6 +38,7 @@ export async function updateProduct(id: string, formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("product_variants").update(parsed.data).eq("id", idResult.data);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.products, MASTER_CACHE_TAGS.productPrices);
   revalidatePath("/masters/products");
   revalidatePath("/transactions");
   return { ok: true };
@@ -76,6 +79,7 @@ export async function updateProductPrices(productId: string, payload: unknown) {
     if (error) return { error: error.message };
   }
 
+  invalidateMasterTags(MASTER_CACHE_TAGS.productPrices);
   revalidatePath("/masters/products");
   revalidatePath("/transactions");
   return { ok: true };
@@ -88,6 +92,7 @@ export async function deleteProduct(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("product_variants").delete().eq("id", idResult.data);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.products, MASTER_CACHE_TAGS.productPrices);
   revalidatePath("/masters/products");
   revalidatePath("/transactions");
   return { ok: true };

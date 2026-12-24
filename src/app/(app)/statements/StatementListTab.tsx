@@ -48,6 +48,7 @@ import {
   formatStatementProductLine,
   hasActiveStatementFilter,
   statementEvidenceUrl,
+  statementSignaturesUrl,
   statusMeta,
   type ProductStatement,
   type SpvSignatureProfile,
@@ -58,7 +59,166 @@ import {
   type StatementOutletOption,
   type StatementPhoto,
   type StatementProductOption,
+  type StatementSignatures,
 } from "./statementData";
+
+const MAX_SIGNATURE_CACHE_ENTRIES = 50;
+const SIGNATURE_CACHE = new Map<string, StatementSignatures>();
+
+function setCachedSignatures(key: string, value: StatementSignatures) {
+  if (SIGNATURE_CACHE.has(key)) {
+    SIGNATURE_CACHE.delete(key);
+  } else if (SIGNATURE_CACHE.size >= MAX_SIGNATURE_CACHE_ENTRIES) {
+    const oldestKey = SIGNATURE_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      SIGNATURE_CACHE.delete(oldestKey);
+    }
+  }
+  SIGNATURE_CACHE.set(key, value);
+}
+
+function useStatementSignatures(statement: ProductStatement) {
+  const inlineCashier =
+    typeof statement.cashier_signature_data === "string"
+      ? statement.cashier_signature_data
+      : null;
+  const inlineSignatures: StatementSignatures | null = inlineCashier
+    ? {
+        cashier_signature_data: inlineCashier,
+        spv_signature_data: statement.spv_signature_data ?? null,
+      }
+    : null;
+
+  const cacheKey = `${statement.id}:${statement.updated_at}`;
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [state, setState] = useState<{
+    key: string;
+    signatures: StatementSignatures | null;
+    loading: boolean;
+    error: string | null;
+  }>(() => {
+    if (inlineSignatures) {
+      return {
+        key: cacheKey,
+        signatures: inlineSignatures,
+        loading: false,
+        error: null,
+      };
+    }
+    const cached = SIGNATURE_CACHE.get(cacheKey);
+    if (cached) {
+      return {
+        key: cacheKey,
+        signatures: cached,
+        loading: false,
+        error: null,
+      };
+    }
+    return { key: cacheKey, signatures: null, loading: true, error: null };
+  });
+
+  useEffect(() => {
+    if (inlineCashier) {
+      return;
+    }
+    const cached = SIGNATURE_CACHE.get(cacheKey);
+    if (cached && reloadNonce === 0) {
+      setState({
+        key: cacheKey,
+        signatures: cached,
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    setState((prev) => ({
+      key: cacheKey,
+      signatures: prev.key === cacheKey ? prev.signatures : null,
+      loading: true,
+      error: null,
+    }));
+
+    fetch(statementSignaturesUrl(statement.id, statement.updated_at), {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(
+            (payload && typeof payload.error === "string" && payload.error) ||
+              "Gagal memuat tanda tangan",
+          );
+        }
+        const sigs: StatementSignatures = {
+          cashier_signature_data:
+            typeof payload?.cashier_signature_data === "string"
+              ? payload.cashier_signature_data
+              : null,
+          spv_signature_data:
+            typeof payload?.spv_signature_data === "string"
+              ? payload.spv_signature_data
+              : null,
+        };
+        setCachedSignatures(cacheKey, sigs);
+        if (!controller.signal.aborted) {
+          setState({
+            key: cacheKey,
+            signatures: sigs,
+            loading: false,
+            error: null,
+          });
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setState({
+          key: cacheKey,
+          signatures: null,
+          loading: false,
+          error:
+            err instanceof Error ? err.message : "Gagal memuat tanda tangan",
+        });
+      });
+
+    return () => controller.abort();
+  }, [cacheKey, inlineCashier, reloadNonce, statement.id, statement.updated_at]);
+
+  if (inlineSignatures) {
+    return {
+      signatures: inlineSignatures,
+      loading: false,
+      error: null,
+      retry: () => {},
+    };
+  }
+
+  if (state.key !== cacheKey) {
+    const cached = SIGNATURE_CACHE.get(cacheKey);
+    if (cached) {
+      return {
+        signatures: cached,
+        loading: false,
+        error: null,
+        retry: () => setReloadNonce((n) => n + 1),
+      };
+    }
+    return {
+      signatures: null,
+      loading: true,
+      error: null,
+      retry: () => setReloadNonce((n) => n + 1),
+    };
+  }
+
+  return {
+    signatures: state.signatures,
+    loading: state.loading,
+    error: state.error,
+    retry: () => setReloadNonce((n) => n + 1),
+  };
+}
 
 function PresetButton({
   active = false,
@@ -878,6 +1038,12 @@ function StatementDetailModal({
   const totalQty = calculateItemsTotalQty(items);
   const totalHpp = isAdmin ? calculateItemsTotalHpp(items) : 0;
   const canEdit = isAdmin || statement.status === "pending_spv";
+  const {
+    signatures,
+    loading: sigLoading,
+    error: sigError,
+    retry: retrySignatures,
+  } = useStatementSignatures(statement);
 
   function handleApprove() {
     if (!useSavedSig && !freshSig) {
@@ -1148,11 +1314,33 @@ function StatementDetailModal({
               Yang Mengajukan (Kasir)
             </div>
             <div className="mx-auto flex h-24 items-center justify-center rounded bg-white p-1 border border-slate-200">
-              <img
-                src={statement.cashier_signature_data}
-                alt={`Tanda tangan ${statement.cashier_name}`}
-                className="max-h-20 w-auto object-contain"
-              />
+              {sigLoading ? (
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Memuat tanda tangan...</span>
+                </div>
+              ) : sigError ? (
+                <div className="flex flex-col items-center gap-1 px-2 text-xs text-red-600">
+                  <span>Gagal memuat tanda tangan</span>
+                  <button
+                    type="button"
+                    className="underline font-medium hover:text-red-700"
+                    onClick={retrySignatures}
+                  >
+                    Muat ulang
+                  </button>
+                </div>
+              ) : signatures?.cashier_signature_data ? (
+                <img
+                  src={signatures.cashier_signature_data}
+                  alt={`Tanda tangan ${statement.cashier_name}`}
+                  className="max-h-20 w-auto object-contain"
+                />
+              ) : (
+                <span className="text-xs text-slate-400">
+                  Tanda tangan tidak tersedia
+                </span>
+              )}
             </div>
             <div className="text-sm font-semibold">
               ( {statement.cashier_name} )
@@ -1169,14 +1357,36 @@ function StatementDetailModal({
             <div className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
               Mengetahui (Supervisor / SPV)
             </div>
-            {statement.status === "approved" && statement.spv_signature_data ? (
+            {statement.status === "approved" ? (
               <>
                 <div className="mx-auto flex h-24 items-center justify-center rounded bg-white p-1 border border-slate-200">
-                  <img
-                    src={statement.spv_signature_data}
-                    alt={`Tanda tangan ${statement.spv_name ?? "SPV"}`}
-                    className="max-h-20 w-auto object-contain"
-                  />
+                  {sigLoading ? (
+                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Memuat tanda tangan...</span>
+                    </div>
+                  ) : sigError ? (
+                    <div className="flex flex-col items-center gap-1 px-2 text-xs text-red-600">
+                      <span>Gagal memuat tanda tangan</span>
+                      <button
+                        type="button"
+                        className="underline font-medium hover:text-red-700"
+                        onClick={retrySignatures}
+                      >
+                        Muat ulang
+                      </button>
+                    </div>
+                  ) : signatures?.spv_signature_data ? (
+                    <img
+                      src={signatures.spv_signature_data}
+                      alt={`Tanda tangan ${statement.spv_name ?? "SPV"}`}
+                      className="max-h-20 w-auto object-contain"
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-400">
+                      Tanda tangan tidak tersedia
+                    </span>
+                  )}
                 </div>
                 <div className="text-sm font-semibold">
                   ( {statement.spv_name} )
@@ -1486,6 +1696,12 @@ function StatementEditModal({
   );
   const [newCashierSig, setNewCashierSig] = useState<string | null>(null);
   const [newPhotos, setNewPhotos] = useState<NewPhoto[]>([]);
+  const {
+    signatures,
+    loading: sigLoading,
+    error: sigError,
+    retry: retrySignatures,
+  } = useStatementSignatures(statement);
 
   const existingPhotos = statement.product_statement_photos ?? [];
   const totalPhotoCount = existingPhotos.length + newPhotos.length;
@@ -1972,13 +2188,47 @@ function StatementEditModal({
         </div>
 
         {/* TTD Kasir (biarkan preview jika tidak diubah) */}
-        <SignaturePad
-          id={`${baseId}-edit-cashier-sig`}
-          label="Tanda Tangan Kasir (biarkan jika tidak berubah)"
-          initialPreview={statement.cashier_signature_data}
-          heightClassName="h-36"
-          onChange={setNewCashierSig}
-        />
+        {sigLoading ? (
+          <div className="space-y-2">
+            <span className="label">
+              Tanda Tangan Kasir (biarkan jika tidak berubah)
+            </span>
+            <div
+              className="flex h-36 items-center justify-center gap-2 rounded-lg border-2 border-dashed text-xs"
+              style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+            >
+              <Loader2 size={15} className="animate-spin" />
+              <span>Memuat preview tanda tangan kasir...</span>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {sigError && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                <span>
+                  Preview tanda tangan sebelumnya gagal dimuat. Perubahan lain
+                  tetap bisa disimpan tanpa mengubah tanda tangan.
+                </span>
+                <button
+                  type="button"
+                  className="font-semibold underline hover:opacity-80"
+                  onClick={retrySignatures}
+                >
+                  Muat ulang
+                </button>
+              </div>
+            )}
+            <SignaturePad
+              id={`${baseId}-edit-cashier-sig`}
+              label="Tanda Tangan Kasir (biarkan jika tidak berubah)"
+              initialPreview={
+                sigError ? null : (signatures?.cashier_signature_data ?? null)
+              }
+              heightClassName="h-36"
+              onChange={setNewCashierSig}
+            />
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
           <button

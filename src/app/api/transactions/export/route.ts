@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { getProfile } from "@/lib/auth";
+import {
+  getCachedMerchantOptions,
+  getCachedOutlets,
+  getCachedPublicProducts,
+} from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import {
   daysAgoWIBKey,
@@ -84,13 +89,13 @@ export async function GET(request: Request) {
 
   if (filter.q) {
     const [outletsRes, merchantsRes, variantsRes] = await Promise.all([
-      supabase.from("outlets").select("id,name").order("name"),
-      supabase.from("food_merchants").select("id,name").order("name"),
-      supabase.from("product_variants").select("id,name").order("name"),
+      getCachedOutlets(),
+      getCachedMerchantOptions(),
+      getCachedPublicProducts(),
     ]);
-    outlets = outletsRes.data;
-    merchants = merchantsRes.data;
-    variants = variantsRes.data;
+    outlets = outletsRes.data.map((o) => ({ id: o.id, name: o.name }));
+    merchants = merchantsRes.data.map((m) => ({ id: m.id, name: m.name }));
+    variants = variantsRes.data.map((v) => ({ id: v.id, name: v.name }));
   }
 
   function buildQuery(offset: number) {

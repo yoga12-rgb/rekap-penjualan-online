@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import {
+  getCachedMerchantOptions,
+  getCachedOutlets,
+  getCachedProductsWithPrices,
+} from "@/lib/mastersCache";
 import { TransactionsClient } from "./TransactionsClient";
 import {
   EMPTY_TRANSACTION_ORDER_PAGE,
@@ -151,14 +156,12 @@ export default async function TransactionsPage({
     summaryResult,
     orderPageResult,
   ] = await Promise.all([
-    supabase.from("outlets").select("id,name").order("name"),
-    supabase.from("food_merchants").select("id,name,color").order("name"),
-    supabase
-      .from("product_variants")
-      .select(
-        "id,name,base_price,product_variant_prices(food_merchant_id,price)",
-      )
-      .order("name"),
+    getCachedOutlets().then((res) => ({
+      data: res.data.map((outlet) => ({ id: outlet.id, name: outlet.name })),
+      error: res.error,
+    })),
+    getCachedMerchantOptions(),
+    getCachedProductsWithPrices(),
     (supabase as any).rpc("get_transactions_summary", rpcParams),
     (supabase as any).rpc("get_transaction_order_page", {
       ...rpcParams,

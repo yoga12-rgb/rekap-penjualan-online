@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireProfile, type Profile } from "@/lib/auth";
 import { isValidDateKey } from "@/lib/date";
+import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { validateSignatureDataUrl } from "./statementData";
 
@@ -680,6 +681,7 @@ export async function createStatementCategory(formData: FormData) {
     return { error: error.message };
   }
 
+  invalidateMasterTags(MASTER_CACHE_TAGS.statementCategories);
   revalidatePath("/statements");
   return { ok: true };
 }
@@ -731,6 +733,7 @@ export async function updateStatementCategory(id: string, formData: FormData) {
     return { error: error.message };
   }
 
+  invalidateMasterTags(MASTER_CACHE_TAGS.statementCategories);
   revalidatePath("/statements");
   return { ok: true };
 }
@@ -748,6 +751,7 @@ export async function deleteStatementCategory(id: string) {
     .eq("id", id);
   if (error) return { error: error.message };
 
+  invalidateMasterTags(MASTER_CACHE_TAGS.statementCategories);
   revalidatePath("/statements");
   return { ok: true };
 }

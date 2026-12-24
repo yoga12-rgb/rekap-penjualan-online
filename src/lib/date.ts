@@ -5,6 +5,8 @@
 
 export const WIB_OFFSET = "+07:00";
 export const WIB_TZ = "Asia/Jakarta";
+export const TRANSACTION_MIN_YEAR = 2020;
+export const TRANSACTION_MAX_YEAR = 2100;
 
 const wibDateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: WIB_TZ,
@@ -188,6 +190,23 @@ export function isValidDateKey(value: string): boolean {
     dt.getUTCFullYear() === y &&
     dt.getUTCMonth() === m - 1 &&
     dt.getUTCDate() === d
+  );
+}
+
+/** Validasi timestamp transaksi (datetime-local WIB atau ISO) dan cegah typo tahun seperti 0026. */
+export function isValidTransactionTimestamp(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const datePrefix = /^(\d{4}-\d{2}-\d{2})(?:[T ]|$)/.exec(trimmed)?.[1];
+  if (!datePrefix || !isValidDateKey(datePrefix)) return false;
+  const iso = wibLocalToIso(trimmed);
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return false;
+  const wibYear = Number(isoToWIBDateKey(dt.toISOString()).slice(0, 4));
+  return (
+    Number.isInteger(wibYear) &&
+    wibYear >= TRANSACTION_MIN_YEAR &&
+    wibYear <= TRANSACTION_MAX_YEAR
   );
 }
 

@@ -1,6 +1,7 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
+import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { revalidatePath } from "next/cache";
 import { isUUID } from "@/lib/utils";
 
@@ -11,6 +12,7 @@ export async function createOutlet(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("outlets").insert({ name });
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.outlets);
   revalidatePath("/masters/outlets");
   return { ok: true };
 }
@@ -23,6 +25,7 @@ export async function updateOutlet(id: string, formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("outlets").update({ name }).eq("id", id);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.outlets);
   revalidatePath("/masters/outlets");
   return { ok: true };
 }
@@ -33,6 +36,7 @@ export async function deleteOutlet(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("outlets").delete().eq("id", id);
   if (error) return { error: error.message };
+  invalidateMasterTags(MASTER_CACHE_TAGS.outlets);
   revalidatePath("/masters/outlets");
   return { ok: true };
 }

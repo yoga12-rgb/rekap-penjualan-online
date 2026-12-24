@@ -7,6 +7,7 @@ import {
   isoToWIBDayOfWeek,
   isoToWIBDateKey,
   formatDateKeyID,
+  isValidTransactionTimestamp,
 } from "./date";
 import { formatIDR, formatNumberID } from "./utils";
 
@@ -79,6 +80,29 @@ describe("helper tanggal (date helpers)", () => {
       expect(formatNumberID(12500)).toBe("12.500");
       expect(formatIDR(15000)).toMatch(/Rp\s?15\.000/);
       expect(formatIDR(Number.NaN)).toMatch(/Rp\s?0/);
+    });
+  });
+
+  describe("isValidTransactionTimestamp", () => {
+    it("menerima string datetime-local WIB dan ISO timestamp yang valid", () => {
+      expect(isValidTransactionTimestamp("2026-05-16T13:32")).toBe(true);
+      expect(isValidTransactionTimestamp("2026-05-16T13:32:45")).toBe(true);
+      expect(isValidTransactionTimestamp("2026-05-16T06:32:00.000Z")).toBe(true);
+      expect(isValidTransactionTimestamp("2026-05-16T13:32:00+07:00")).toBe(true);
+    });
+
+    it("menolak salah ketik tahun dan tahun di luar rentang 2020-2100", () => {
+      expect(isValidTransactionTimestamp("0026-05-16T13:32")).toBe(false);
+      expect(isValidTransactionTimestamp("0206-05-16T13:32")).toBe(false);
+      expect(isValidTransactionTimestamp("2019-12-31T23:59")).toBe(false);
+      expect(isValidTransactionTimestamp("2101-01-01T00:00")).toBe(false);
+    });
+
+    it("menolak tanggal kalender mustahil dan string kosong/malformed", () => {
+      expect(isValidTransactionTimestamp("2026-02-30T10:00")).toBe(false);
+      expect(isValidTransactionTimestamp("2026-13-01T10:00")).toBe(false);
+      expect(isValidTransactionTimestamp("")).toBe(false);
+      expect(isValidTransactionTimestamp("not-a-date")).toBe(false);
     });
   });
 });

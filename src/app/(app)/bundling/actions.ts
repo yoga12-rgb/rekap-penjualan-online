@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireProfile, type Profile } from "@/lib/auth";
 import { isoToWIBDateKey, wibLocalToIso } from "@/lib/date";
+import { normalizeNameKey } from "@/app/(app)/statements/statementData";
 import { createClient } from "@/lib/supabase/server";
 import { parseDiscountAmount } from "./bundlingData";
 
@@ -234,10 +235,49 @@ export async function createBundlingCashier(formData: FormData) {
   }
 
   const supabase = await createClient();
+  let linkedEditorId: string | null = null;
+  try {
+    const { data: outletEditors } = await supabase
+      .from("tiktok_editors")
+      .select("id, name")
+      .eq("outlet_id", parsed.data.outlet_id);
+    const targetKey = normalizeNameKey(parsed.data.name);
+    const matchedEditor = (
+      (outletEditors ?? []) as Array<{ id: string; name: string }>
+    ).find((row) => normalizeNameKey(row.name ?? "") === targetKey);
+    if (matchedEditor) {
+      const { data: existingLink } = await supabase
+        .from("bundling_cashiers")
+        .select("id")
+        .eq("editor_id", matchedEditor.id)
+        .maybeSingle();
+      if (!existingLink) {
+        linkedEditorId = matchedEditor.id;
+      }
+    } else {
+      const { data: createdEditor } = await supabase
+        .from("tiktok_editors")
+        .insert({
+          outlet_id: parsed.data.outlet_id,
+          name: parsed.data.name,
+          profile_id: parsed.data.profile_id || null,
+          created_by: profile.id,
+        })
+        .select("id")
+        .single();
+      if (createdEditor?.id) {
+        linkedEditorId = createdEditor.id as string;
+      }
+    }
+  } catch {
+    // Non-fatal: pembuatan kasir tetap lanjut meski sinkronisasi editor gagal.
+  }
+
   const { error } = await supabase.from("bundling_cashiers").insert({
     outlet_id: parsed.data.outlet_id,
     name: parsed.data.name,
     profile_id: parsed.data.profile_id || null,
+    editor_id: linkedEditorId,
     created_by: profile.id,
   });
 
@@ -249,6 +289,8 @@ export async function createBundlingCashier(formData: FormData) {
   }
 
   revalidatePath("/bundling");
+  revalidatePath("/tiktok");
+  revalidatePath("/statements");
   return { ok: true };
 }
 
@@ -319,6 +361,8 @@ export async function updateBundlingCashier(id: string, formData: FormData) {
   }
 
   revalidatePath("/bundling");
+  revalidatePath("/tiktok");
+  revalidatePath("/statements");
   return { ok: true };
 }
 
@@ -339,6 +383,7 @@ export async function toggleBundlingCashierActive(
   if (error) return { error: error.message };
 
   revalidatePath("/bundling");
+  revalidatePath("/statements");
   return { ok: true };
 }
 
@@ -364,6 +409,7 @@ export async function deleteBundlingCashier(id: string) {
   }
 
   revalidatePath("/bundling");
+  revalidatePath("/statements");
   return { ok: true };
 }
 
@@ -386,7 +432,7 @@ export async function importBundlingCashiers(outletId?: string) {
 
   let editorsQuery = supabase
     .from("tiktok_editors")
-    .select("outlet_id, name, profile_id")
+    .select("id, outlet_id, name, profile_id")
     .eq("is_active", true);
 
   let profilesQuery = supabase
@@ -397,7 +443,7 @@ export async function importBundlingCashiers(outletId?: string) {
 
   let existingQuery = supabase
     .from("bundling_cashiers")
-    .select("outlet_id, name, profile_id");
+    .select("outlet_id, name, profile_id, editor_id");
 
   if (targetOutletId) {
     editorsQuery = editorsQuery.eq("outlet_id", targetOutletId);
@@ -415,6 +461,11 @@ export async function importBundlingCashiers(outletId?: string) {
   if (profilesError) return { error: profilesError.message };
   if (existingError) return { error: existingError.message };
 
+  const existingEditorIds = new Set(
+    (existingCashiers ?? [])
+      .map((item) => item.editor_id)
+      .filter((value): value is string => Boolean(value)),
+  );
   const existingProfileIds = new Set(
     (existingCashiers ?? [])
       .map((item) => item.profile_id)
@@ -430,6 +481,7 @@ export async function importBundlingCashiers(outletId?: string) {
     outlet_id: string;
     name: string;
     profile_id: string | null;
+    editor_id: string | null;
     created_by: string;
   }> = [];
 
@@ -438,17 +490,20 @@ export async function importBundlingCashiers(outletId?: string) {
     if (!name || !ed.outlet_id) continue;
     const nameKey = `${ed.outlet_id}:${name.toLowerCase()}`;
     if (
+      existingEditorIds.has(ed.id) ||
       (ed.profile_id && existingProfileIds.has(ed.profile_id)) ||
       existingNames.has(nameKey)
     ) {
       continue;
     }
+    existingEditorIds.add(ed.id);
     if (ed.profile_id) existingProfileIds.add(ed.profile_id);
     existingNames.add(nameKey);
     toInsert.push({
       outlet_id: ed.outlet_id,
       name,
       profile_id: ed.profile_id ?? null,
+      editor_id: ed.id,
       created_by: profile.id,
     });
   }
@@ -466,6 +521,7 @@ export async function importBundlingCashiers(outletId?: string) {
       outlet_id: candidate.outlet_id,
       name,
       profile_id: candidate.id,
+      editor_id: null,
       created_by: profile.id,
     });
   }
@@ -478,6 +534,7 @@ export async function importBundlingCashiers(outletId?: string) {
   }
 
   revalidatePath("/bundling");
+  revalidatePath("/statements");
   return { ok: true, importedCount: toInsert.length };
 }
 

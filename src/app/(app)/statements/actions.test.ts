@@ -1,0 +1,238 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const requireProfileMock = vi.fn();
+const requireAdminMock = vi.fn();
+const revalidatePathMock = vi.fn();
+const invalidateMasterTagsMock = vi.fn();
+const fromMock = vi.fn();
+const createClientMock = vi.fn(async () => ({
+  from: fromMock,
+}));
+
+vi.mock("next/cache", () => ({
+  revalidatePath: revalidatePathMock,
+}));
+
+vi.mock("@/lib/auth", () => ({
+  requireProfile: requireProfileMock,
+  requireAdmin: requireAdminMock,
+}));
+
+vi.mock("@/lib/mastersCache", () => ({
+  MASTER_CACHE_TAGS: { statementCategories: "masters:statement-categories" },
+  invalidateMasterTags: invalidateMasterTagsMock,
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: createClientMock,
+  createAdminClient: vi.fn(),
+}));
+
+const OUTLET_ID = "4165f7a4-6bcb-4399-a93d-23c7c51b9ece";
+const CASHIER_ID = "8d711f5b-7726-4d8e-ba51-c180ea037a5e";
+const STATEMENT_ID = "6f865d1b-e31e-4fa4-bad2-bc5690d1c532";
+const VALID_SIG = `data:image/png;base64,${"A".repeat(200)}`;
+
+function createSelectChain(result: { data: unknown; error: { message: string } | null }) {
+  const chain = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    in: vi.fn(),
+    maybeSingle: vi.fn(async () => result),
+    single: vi.fn(async () => result),
+    then: (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
+      Promise.resolve(result).then(onFulfilled, onRejected),
+  };
+  chain.select.mockReturnValue(chain);
+  chain.eq.mockReturnValue(chain);
+  chain.in.mockReturnValue(chain);
+  return chain;
+}
+
+describe("product statement cashier linking", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fromMock.mockReset();
+  });
+
+  it("createProductStatement auto-links cashier_id and canonicalizes cashier_name case", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "user-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+
+    const cashiersQuery = createSelectChain({
+      data: [{ id: CASHIER_ID, name: "BAEBY FAIRUZ HASIBUAN" }],
+      error: null,
+    });
+
+    const insertedStatementPayloads: unknown[] = [];
+    const statementsInsertChain = {
+      insert: vi.fn((payload: unknown) => {
+        insertedStatementPayloads.push(payload);
+        return {
+          select: vi.fn(() => ({
+            single: vi.fn(async () => ({
+              data: { id: STATEMENT_ID, statement_number: "BA/2026/12/0004" },
+              error: null,
+            })),
+          })),
+        };
+      }),
+      delete: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+    };
+
+    const itemsInsertChain = {
+      insert: vi.fn(async () => ({ error: null })),
+    };
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "bundling_cashiers") return cashiersQuery;
+      if (table === "product_statements") return statementsInsertChain;
+      if (table === "product_statement_items") return itemsInsertChain;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const { createProductStatement } = await import("./actions");
+    const res = await createProductStatement({
+      outlet_id: OUTLET_ID,
+      statement_date: "2026-12-25",
+      cashier_name: "  baeby  fairuz hasibuan ",
+      division: "Kasir Jombang",
+      category_id: null,
+      description: "Produk rusak saat pengiriman",
+      items: [{ product_name: "Abon Pedas", qty: 1 }],
+      cashier_signature_data: VALID_SIG,
+    });
+
+    expect(res).toEqual({
+      ok: true,
+      id: STATEMENT_ID,
+      statementNumber: "BA/2026/12/0004",
+    });
+    expect(insertedStatementPayloads[0]).toMatchObject({
+      cashier_id: CASHIER_ID,
+      cashier_name: "BAEBY FAIRUZ HASIBUAN",
+    });
+  });
+
+  it("createProductStatement stores cashier_id: null for unlisted custom cashier names", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "user-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+
+    const cashiersQuery = createSelectChain({
+      data: [{ id: CASHIER_ID, name: "BAEBY FAIRUZ HASIBUAN" }],
+      error: null,
+    });
+
+    const insertedStatementPayloads: unknown[] = [];
+    const statementsInsertChain = {
+      insert: vi.fn((payload: unknown) => {
+        insertedStatementPayloads.push(payload);
+        return {
+          select: vi.fn(() => ({
+            single: vi.fn(async () => ({
+              data: { id: STATEMENT_ID, statement_number: "BA/2026/12/0005" },
+              error: null,
+            })),
+          })),
+        };
+      }),
+      delete: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+    };
+
+    const itemsInsertChain = {
+      insert: vi.fn(async () => ({ error: null })),
+    };
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "bundling_cashiers") return cashiersQuery;
+      if (table === "product_statements") return statementsInsertChain;
+      if (table === "product_statement_items") return itemsInsertChain;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const { createProductStatement } = await import("./actions");
+    const res = await createProductStatement({
+      outlet_id: OUTLET_ID,
+      statement_date: "2026-12-25",
+      cashier_name: "Kasir Pengganti Harian",
+      division: "Kasir Jombang",
+      category_id: null,
+      description: "Produk expired di etalase",
+      items: [{ product_name: "Abon Original", qty: 2 }],
+      cashier_signature_data: VALID_SIG,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(insertedStatementPayloads[0]).toMatchObject({
+      cashier_id: null,
+      cashier_name: "Kasir Pengganti Harian",
+    });
+  });
+
+  it("updateProductStatement preserves validated cashier_id and canonical name", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "user-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+
+    const existingStatementQuery = createSelectChain({
+      data: { id: STATEMENT_ID, outlet_id: OUTLET_ID, status: "approved" },
+      error: null,
+    });
+
+    const cashierByIdQuery = createSelectChain({
+      data: { id: CASHIER_ID, name: "BAEBY FAIRUZ HASIBUAN" },
+      error: null,
+    });
+
+    const updatedPayloads: unknown[] = [];
+    const statementsUpdateChain = {
+      update: vi.fn((payload: unknown) => {
+        updatedPayloads.push(payload);
+        return { eq: vi.fn(async () => ({ error: null })) };
+      }),
+    };
+
+    const itemsChain = {
+      delete: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+      insert: vi.fn(async () => ({ error: null })),
+    };
+
+    let psCall = 0;
+    fromMock.mockImplementation((table: string) => {
+      if (table === "product_statements") {
+        psCall += 1;
+        return psCall === 1 ? existingStatementQuery : statementsUpdateChain;
+      }
+      if (table === "bundling_cashiers") return cashierByIdQuery;
+      if (table === "product_statement_items") return itemsChain;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const { updateProductStatement } = await import("./actions");
+    const res = await updateProductStatement(STATEMENT_ID, {
+      outlet_id: OUTLET_ID,
+      statement_date: "2026-12-25",
+      cashier_id: CASHIER_ID,
+      cashier_name: "baeby fairuz hasibuan",
+      division: "Kasir Jombang",
+      category_id: null,
+      description: "Update keterangan surat",
+      items: [{ product_name: "Abon Pedas", qty: 1 }],
+      cashier_signature_data: null,
+    });
+
+    expect(res).toEqual({ ok: true });
+    expect(updatedPayloads[0]).toMatchObject({
+      cashier_id: CASHIER_ID,
+      cashier_name: "BAEBY FAIRUZ HASIBUAN",
+    });
+  });
+});

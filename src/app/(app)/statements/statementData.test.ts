@@ -14,6 +14,8 @@ import {
   validateSignatureDataUrl,
   getStatementDefaultRange,
   statementSignaturesUrl,
+  normalizeNameKey,
+  resolveMatchedCashierId,
 } from "./statementData";
 
 describe("statementData helpers", () => {
@@ -126,5 +128,33 @@ describe("statementData helpers", () => {
     expect(statementSignaturesUrl("abc-123", "2026-12-24T10:00:00+00:00")).toBe(
       "/api/product-statements/abc-123/signatures?v=2026-12-24T10%3A00%3A00%2B00%3A00",
     );
+  });
+
+  it("normalizes staff names and resolves matching cashier_id scoped by outlet", () => {
+    const suggestions = [
+      { id: "c-jombang", outlet_id: "o-jombang", name: "BAEBY FAIRUZ HASIBUAN" },
+      { id: "c-pamulang", outlet_id: "o-pamulang", name: "NURUL LUTFIAH" },
+    ];
+
+    expect(normalizeNameKey("  Baeby   Fairuz\tHasibuan ")).toBe(
+      "baeby fairuz hasibuan",
+    );
+    expect(
+      resolveMatchedCashierId("BAEBY FAIRUZ HASIBUAN", "o-jombang", suggestions),
+    ).toBe("c-jombang");
+    expect(
+      resolveMatchedCashierId(
+        "  baeby   fairuz hasibuan  ",
+        "o-jombang",
+        suggestions,
+      ),
+    ).toBe("c-jombang");
+    expect(
+      resolveMatchedCashierId("BAEBY FAIRUZ HASIBUAN", "o-pamulang", suggestions),
+    ).toBeNull();
+    expect(resolveMatchedCashierId("", "o-jombang", suggestions)).toBeNull();
+    expect(
+      resolveMatchedCashierId("Kasir Sementara", "o-jombang", suggestions),
+    ).toBeNull();
   });
 });

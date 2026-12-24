@@ -203,7 +203,7 @@ export default async function StatementsPage({
     let stQuery = supabase
       .from("product_statements")
       .select(
-        `id,statement_number,outlet_id,statement_date,cashier_name,division,category_id,description,status,cashier_signed_at,spv_user_id,spv_name,spv_signed_at,spv_notes,created_by,created_at,updated_at,outlets(name),product_statement_categories(name,color),product_statement_items(${itemColumns}),product_statement_photos(id,statement_id,file_name,mime_type,file_size,caption,created_at)`,
+        `id,statement_number,outlet_id,statement_date,cashier_id,cashier_name,division,category_id,description,status,cashier_signed_at,spv_user_id,spv_name,spv_signed_at,spv_notes,created_by,created_at,updated_at,outlets(name),product_statement_categories(name,color),product_statement_items(${itemColumns}),product_statement_photos(id,statement_id,file_name,mime_type,file_size,caption,created_at)`,
       )
       .gte("statement_date", from)
       .lte("statement_date", to)

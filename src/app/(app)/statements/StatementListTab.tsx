@@ -47,6 +47,8 @@ import {
   formatLongDateID,
   formatStatementProductLine,
   hasActiveStatementFilter,
+  normalizeNameKey,
+  resolveMatchedCashierId,
   statementEvidenceUrl,
   statementSignaturesUrl,
   statusMeta,
@@ -1671,6 +1673,15 @@ function StatementEditModal({
 
   const [outletId, setOutletId] = useState(statement.outlet_id);
   const [statementDate, setStatementDate] = useState(statement.statement_date);
+  const [cashierId, setCashierId] = useState<string | null>(
+    () =>
+      statement.cashier_id ??
+      resolveMatchedCashierId(
+        statement.cashier_name,
+        statement.outlet_id,
+        cashierSuggestions,
+      ),
+  );
   const [cashierName, setCashierName] = useState(statement.cashier_name);
   const [division, setDivision] = useState(statement.division);
   const [categoryId, setCategoryId] = useState(statement.category_id ?? "");
@@ -1783,6 +1794,7 @@ function StatementEditModal({
       const res = await updateProductStatement(statement.id, {
         outlet_id: isAdmin ? outletId : undefined,
         statement_date: statementDate,
+        cashier_id: cashierId,
         cashier_name: cashierName,
         division,
         category_id: categoryId || null,
@@ -1851,7 +1863,17 @@ function StatementEditModal({
                 id={`${baseId}-edit-outlet`}
                 className="input mt-1"
                 value={outletId}
-                onChange={(e) => setOutletId(e.target.value)}
+                onChange={(e) => {
+                  const nextOutletId = e.target.value;
+                  setOutletId(nextOutletId);
+                  setCashierId(
+                    resolveMatchedCashierId(
+                      cashierName,
+                      nextOutletId,
+                      cashierSuggestions,
+                    ),
+                  );
+                }}
                 required
               >
                 {outlets.map((o) => (
@@ -1885,22 +1907,47 @@ function StatementEditModal({
               className="input mt-1"
               maxLength={100}
               value={cashierName}
-              onChange={(e) => setCashierName(e.target.value)}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setCashierName(nextName);
+                setCashierId(
+                  resolveMatchedCashierId(
+                    nextName,
+                    outletId,
+                    cashierSuggestions,
+                  ),
+                );
+              }}
               required
             />
             {outletSuggestions.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-1">
-                {outletSuggestions.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className="rounded-full border px-2 py-0.5 text-[11px] hover:bg-[var(--hover)]"
-                    style={{ borderColor: "var(--border)" }}
-                    onClick={() => setCashierName(s.name)}
-                  >
-                    {s.name}
-                  </button>
-                ))}
+                {outletSuggestions.map((s) => {
+                  const active =
+                    cashierId === s.id ||
+                    normalizeNameKey(cashierName) === normalizeNameKey(s.name);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
+                        active
+                          ? "border-red-600 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300"
+                          : "hover:bg-[var(--hover)] text-[color:var(--muted)]",
+                      )}
+                      style={{
+                        borderColor: active ? undefined : "var(--border)",
+                      }}
+                      onClick={() => {
+                        setCashierName(s.name);
+                        setCashierId(s.id);
+                      }}
+                    >
+                      {s.name}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

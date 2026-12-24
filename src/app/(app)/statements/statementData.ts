@@ -60,6 +60,7 @@ export type ProductStatement = {
   statement_number: string;
   outlet_id: string;
   statement_date: string;
+  cashier_id?: string | null;
   cashier_name: string;
   division: string;
   category_id: string | null;
@@ -296,6 +297,23 @@ export function defaultDivisionForOutlet(outletName: string | null | undefined):
   if (!clean) return "Kasir";
   if (/^kasir\b/i.test(clean)) return clean;
   return `Kasir ${clean}`;
+}
+
+export function normalizeNameKey(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function resolveMatchedCashierId(
+  cashierName: string,
+  outletId: string,
+  suggestions: ReadonlyArray<StatementCashierSuggestion>,
+): string | null {
+  const key = normalizeNameKey(cashierName);
+  if (!key || !outletId) return null;
+  const matched = suggestions.find(
+    (s) => s.outlet_id === outletId && normalizeNameKey(s.name) === key,
+  );
+  return matched ? matched.id : null;
 }
 
 export function statusMeta(status: StatementStatus): {

@@ -26,6 +26,8 @@ import {
   MAX_STATEMENT_PHOTOS,
   defaultDivisionForOutlet,
   formatFileSize,
+  normalizeNameKey,
+  resolveMatchedCashierId,
   type StatementCashierSuggestion,
   type StatementCategory,
   type StatementOutletOption,
@@ -93,6 +95,7 @@ export function StatementFormTab({
 
   const [outletId, setOutletId] = useState(initialOutletId);
   const [statementDate, setStatementDate] = useState(() => todayWIBKey());
+  const [cashierId, setCashierId] = useState<string | null>(null);
   const [cashierName, setCashierName] = useState("");
   const [division, setDivision] = useState(() =>
     defaultDivisionForOutlet(
@@ -216,6 +219,7 @@ export function StatementFormTab({
     }
     setPendingPhotos([]);
     setStatementDate(todayWIBKey());
+    setCashierId(null);
     setCashierName("");
     setDivisionEdited(false);
     const outletName = outlets.find((o) => o.id === outletId)?.name;
@@ -258,6 +262,7 @@ export function StatementFormTab({
       const res = await createProductStatement({
         outlet_id: outletId,
         statement_date: statementDate,
+        cashier_id: cashierId,
         cashier_name: cashierName,
         division,
         category_id: categoryId || null,
@@ -405,7 +410,17 @@ export function StatementFormTab({
               id={`${baseId}-outlet`}
               className="input mt-1"
               value={outletId}
-              onChange={(e) => setOutletId(e.target.value)}
+              onChange={(e) => {
+                const nextOutletId = e.target.value;
+                setOutletId(nextOutletId);
+                setCashierId(
+                  resolveMatchedCashierId(
+                    cashierName,
+                    nextOutletId,
+                    cashierSuggestions,
+                  ),
+                );
+              }}
               required
             >
               <option value="">-- pilih outlet --</option>
@@ -443,30 +458,43 @@ export function StatementFormTab({
             maxLength={100}
             required
             value={cashierName}
-            onChange={(e) => setCashierName(e.target.value)}
+            onChange={(e) => {
+              const nextName = e.target.value;
+              setCashierName(nextName);
+              setCashierId(
+                resolveMatchedCashierId(nextName, outletId, cashierSuggestions),
+              );
+            }}
             placeholder="Contoh: Arkan Star Boy"
           />
           {outletSuggestions.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
-              {outletSuggestions.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setCashierName(s.name)}
-                  className={cn(
-                    "rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
-                    cashierName === s.name
-                      ? "border-red-600 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300"
-                      : "hover:bg-[var(--hover)] text-[color:var(--muted)]",
-                  )}
-                  style={{
-                    borderColor:
-                      cashierName === s.name ? undefined : "var(--border)",
-                  }}
-                >
-                  {s.name}
-                </button>
-              ))}
+              {outletSuggestions.map((s) => {
+                const active =
+                  cashierId === s.id ||
+                  normalizeNameKey(cashierName) === normalizeNameKey(s.name);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setCashierName(s.name);
+                      setCashierId(s.id);
+                    }}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px] font-medium transition",
+                      active
+                        ? "border-red-600 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300"
+                        : "hover:bg-[var(--hover)] text-[color:var(--muted)]",
+                    )}
+                    style={{
+                      borderColor: active ? undefined : "var(--border)",
+                    }}
+                  >
+                    {s.name}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

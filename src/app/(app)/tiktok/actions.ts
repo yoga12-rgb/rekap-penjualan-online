@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireProfile, type Profile } from "@/lib/auth";
 import { isoToWIBDateKey, wibLocalToIso } from "@/lib/date";
+import { normalizeNameKey } from "@/app/(app)/statements/statementData";
 import { createClient } from "@/lib/supabase/server";
 import {
   normalizeTikTokUsername,
@@ -262,12 +263,16 @@ export async function createTikTokEditor(formData: FormData) {
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("tiktok_editors").insert({
-    outlet_id: parsed.data.outlet_id,
-    name: parsed.data.name,
-    profile_id: parsed.data.profile_id || null,
-    created_by: profile.id,
-  });
+  const { data: created, error } = await supabase
+    .from("tiktok_editors")
+    .insert({
+      outlet_id: parsed.data.outlet_id,
+      name: parsed.data.name,
+      profile_id: parsed.data.profile_id || null,
+      created_by: profile.id,
+    })
+    .select("id, outlet_id, name, profile_id")
+    .single();
 
   if (error) {
     if (error.code === "23505") {
@@ -276,7 +281,45 @@ export async function createTikTokEditor(formData: FormData) {
     return { error: error.message };
   }
 
+  // Best-effort auto-link/create ke bundling_cashiers agar daftar kasir tetap sinkron.
+  if (created) {
+    try {
+      const { data: outletCashiers } = await supabase
+        .from("bundling_cashiers")
+        .select("id, name, editor_id")
+        .eq("outlet_id", created.outlet_id);
+      const targetKey = normalizeNameKey(created.name);
+      const matched = (
+        (outletCashiers ?? []) as Array<{
+          id: string;
+          name: string;
+          editor_id: string | null;
+        }>
+      ).find((row) => normalizeNameKey(row.name ?? "") === targetKey);
+      if (matched) {
+        if (!matched.editor_id) {
+          await supabase
+            .from("bundling_cashiers")
+            .update({ editor_id: created.id, name: created.name })
+            .eq("id", matched.id);
+        }
+      } else {
+        await supabase.from("bundling_cashiers").insert({
+          outlet_id: created.outlet_id,
+          name: created.name,
+          profile_id: created.profile_id,
+          editor_id: created.id,
+          created_by: profile.id,
+        });
+      }
+    } catch {
+      // Non-fatal: editor TikTok tetap berhasil dibuat meski sinkronisasi kasir bentrok.
+    }
+  }
+
   revalidatePath("/tiktok");
+  revalidatePath("/bundling");
+  revalidatePath("/statements");
   return { ok: true };
 }
 
@@ -346,6 +389,8 @@ export async function updateTikTokEditor(id: string, formData: FormData) {
   }
 
   revalidatePath("/tiktok");
+  revalidatePath("/bundling");
+  revalidatePath("/statements");
   return { ok: true };
 }
 

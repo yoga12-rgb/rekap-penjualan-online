@@ -6,7 +6,7 @@ import { requireAdmin, requireProfile, type Profile } from "@/lib/auth";
 import { isValidDateKey } from "@/lib/date";
 import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { validateSignatureDataUrl } from "./statementData";
+import { normalizeNameKey, validateSignatureDataUrl } from "./statementData";
 
 const BUCKET_NAME = "product-statement-evidence";
 const UuidSchema = z.string().uuid("ID tidak valid");
@@ -35,6 +35,12 @@ const StatementInputSchema = z.object({
     .string()
     .trim()
     .refine(isValidDateKey, "Tanggal surat tidak valid"),
+  cashier_id: z
+    .string()
+    .uuid("ID kasir tidak valid")
+    .nullable()
+    .optional()
+    .or(z.literal("")),
   cashier_name: z
     .string()
     .trim()
@@ -181,9 +187,46 @@ async function resolveItemSnapshots(
   } as const;
 }
 
+async function resolveStatementCashier(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  outletId: string,
+  rawCashierId: string | null | undefined,
+  rawCashierName: string,
+): Promise<{ cashierId: string | null; cashierName: string }> {
+  const cleanName = rawCashierName.trim();
+  const key = normalizeNameKey(cleanName);
+  const candidateId = rawCashierId ? rawCashierId.trim() : "";
+
+  if (candidateId && UuidSchema.safeParse(candidateId).success) {
+    const { data: byId } = await supabase
+      .from("bundling_cashiers")
+      .select("id, name")
+      .eq("id", candidateId)
+      .eq("outlet_id", outletId)
+      .maybeSingle();
+    if (byId && normalizeNameKey(String(byId.name ?? "")) === key) {
+      return { cashierId: byId.id as string, cashierName: String(byId.name) };
+    }
+  }
+
+  const { data: outletCashiers } = await supabase
+    .from("bundling_cashiers")
+    .select("id, name")
+    .eq("outlet_id", outletId);
+
+  const matched = ((outletCashiers ?? []) as Array<{ id: string; name: string }>).find(
+    (row) => normalizeNameKey(row.name ?? "") === key,
+  );
+  if (matched) {
+    return { cashierId: matched.id, cashierName: matched.name };
+  }
+  return { cashierId: null, cashierName: cleanName };
+}
+
 export async function createProductStatement(rawInput: {
   outlet_id?: string;
   statement_date: string;
+  cashier_id?: string | null;
   cashier_name: string;
   division: string;
   category_id?: string | null;
@@ -212,7 +255,15 @@ export async function createProductStatement(rawInput: {
   }
 
   const supabase = await createClient();
-  const itemSnapshots = await resolveItemSnapshots(supabase, parsed.data.items);
+  const [itemSnapshots, resolvedCashier] = await Promise.all([
+    resolveItemSnapshots(supabase, parsed.data.items),
+    resolveStatementCashier(
+      supabase,
+      outletResult.outletId,
+      parsed.data.cashier_id,
+      parsed.data.cashier_name,
+    ),
+  ]);
   if ("error" in itemSnapshots) {
     return { error: itemSnapshots.error };
   }
@@ -224,7 +275,8 @@ export async function createProductStatement(rawInput: {
     .insert({
       outlet_id: outletResult.outletId,
       statement_date: parsed.data.statement_date,
-      cashier_name: parsed.data.cashier_name,
+      cashier_id: resolvedCashier.cashierId,
+      cashier_name: resolvedCashier.cashierName,
       division: parsed.data.division,
       category_id: categoryId,
       description: parsed.data.description,
@@ -268,6 +320,7 @@ export async function updateProductStatement(
   rawInput: {
     outlet_id?: string;
     statement_date: string;
+    cashier_id?: string | null;
     cashier_name: string;
     division: string;
     category_id?: string | null;
@@ -317,10 +370,24 @@ export async function updateProductStatement(
     return { error: outletResult.error };
   }
 
+  const [itemSnapshots, resolvedCashier] = await Promise.all([
+    resolveItemSnapshots(supabase, parsed.data.items),
+    resolveStatementCashier(
+      supabase,
+      outletResult.outletId,
+      parsed.data.cashier_id,
+      parsed.data.cashier_name,
+    ),
+  ]);
+  if ("error" in itemSnapshots) {
+    return { error: itemSnapshots.error };
+  }
+
   const updatePayload: Record<string, unknown> = {
     outlet_id: outletResult.outletId,
     statement_date: parsed.data.statement_date,
-    cashier_name: parsed.data.cashier_name,
+    cashier_id: resolvedCashier.cashierId,
+    cashier_name: resolvedCashier.cashierName,
     division: parsed.data.division,
     category_id: parsed.data.category_id ? parsed.data.category_id : null,
     description: parsed.data.description,
@@ -333,11 +400,6 @@ export async function updateProductStatement(
     }
     updatePayload.cashier_signature_data = sig.value;
     updatePayload.cashier_signed_at = new Date().toISOString();
-  }
-
-  const itemSnapshots = await resolveItemSnapshots(supabase, parsed.data.items);
-  if ("error" in itemSnapshots) {
-    return { error: itemSnapshots.error };
   }
 
   const { error: updateError } = await supabase

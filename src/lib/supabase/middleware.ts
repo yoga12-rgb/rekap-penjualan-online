@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getVerifiedUserIdFromClient } from "@/lib/supabase/jwks";
 import { copyPersistentUrlParams, queryString } from "@/lib/urlParams";
 
 function redirectWithPersistentParams(request: NextRequest, pathname: string) {
@@ -40,18 +41,20 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const userId = await getVerifiedUserIdFromClient(supabase);
 
   const isAuthPage = pathname.startsWith("/login");
+  const isApiRoute = pathname.startsWith("/api/");
   const isPublic =
     isAuthPage || pathname.startsWith("/_next") || pathname === "/favicon.ico";
 
-  if (!user && !isPublic) {
+  if (!userId && isApiRoute) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!userId && !isPublic) {
     return redirectWithPersistentParams(request, "/login");
   }
-  if (user && isAuthPage) {
+  if (userId && isAuthPage) {
     return redirectWithPersistentParams(request, "/dashboard");
   }
 

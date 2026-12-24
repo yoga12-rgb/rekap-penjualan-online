@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireProfile } from "@/lib/auth";
+import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   isValidDateKey,
@@ -22,7 +22,10 @@ function sanitizeSearchTerm(value: string | null) {
 }
 
 export async function GET(request: Request) {
-  const profile = await requireProfile();
+  const profile = await getProfile();
+  if (!profile) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const supabase = await createClient();
   const searchParams = new URL(request.url).searchParams;
 

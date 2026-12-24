@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProfile } from "@/lib/auth";
+import { getVerifiedUserId } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 const MAX_TEXT = 255;
@@ -57,23 +57,23 @@ async function readBody(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const profile = await getProfile();
-  if (!profile) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = await getVerifiedUserId();
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const now = Date.now();
-  const previous = lastHeartbeatByUser.get(profile.id) ?? 0;
+  const previous = lastHeartbeatByUser.get(userId) ?? 0;
   if (now - previous < HEARTBEAT_MIN_INTERVAL_MS) {
     return NextResponse.json({ ok: true, skipped: true });
   }
   pruneHeartbeatCache(now);
-  lastHeartbeatByUser.set(profile.id, now);
+  lastHeartbeatByUser.set(userId, now);
 
   const body = await readBody(request);
   const supabase = await createClient();
   const location = getLocation(request);
   const { error } = await supabase.from("user_presence").upsert(
     {
-      user_id: profile.id,
+      user_id: userId,
       last_seen_at: new Date().toISOString(),
       ip_address: getClientIp(request),
       country: location.country,

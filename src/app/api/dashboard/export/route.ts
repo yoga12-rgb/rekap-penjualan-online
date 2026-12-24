@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { requireProfile } from "@/lib/auth";
+import { getProfile } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ function safeString(value: unknown) {
 }
 
 export async function POST(request: Request) {
-  const profile = await requireProfile();
+  const profile = await getProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

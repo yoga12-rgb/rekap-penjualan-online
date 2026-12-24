@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { getVerifiedUserIdFromClient } from "@/lib/supabase/jwks";
 import { redirect } from "next/navigation";
 
 export type Profile = {
@@ -15,14 +16,19 @@ export async function getSessionUser() {
   return user;
 }
 
-export const getProfile = cache(async function getProfile(): Promise<Profile | null> {
+export const getVerifiedUserId = cache(async function getVerifiedUserId(): Promise<string | null> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+  return getVerifiedUserIdFromClient(supabase);
+});
+
+export const getProfile = cache(async function getProfile(): Promise<Profile | null> {
+  const userId = await getVerifiedUserId();
+  if (!userId) return null;
+  const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
     .select("id, full_name, role, outlet_id")
-    .eq("id", user.id)
+    .eq("id", userId)
     .maybeSingle();
   return data as Profile | null;
 });

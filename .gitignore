@@ -15,3 +15,5 @@ next-env.d.ts.bak
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+.vercel
+supabase/.temp/

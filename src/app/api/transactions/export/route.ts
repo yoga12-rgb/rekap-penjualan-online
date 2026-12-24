@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { requireProfile } from "@/lib/auth";
+import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   daysAgoWIBKey,
@@ -49,7 +49,11 @@ function matchingIds<T extends { id: string; name: string }>(
 }
 
 export async function GET(request: Request) {
-  const profile = await requireProfile();
+  const profile = await getProfile();
+  if (!profile) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const currentProfile = profile;
   const supabase = await createClient();
   const searchParams = new URL(request.url).searchParams;
 
@@ -100,9 +104,9 @@ export async function GET(request: Request) {
       .order("transaction_date", { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);
 
-    if (profile.role === "kasir")
-      query = profile.outlet_id
-        ? query.eq("outlet_id", profile.outlet_id)
+    if (currentProfile.role === "kasir")
+      query = currentProfile.outlet_id
+        ? query.eq("outlet_id", currentProfile.outlet_id)
         : query.is("outlet_id", null);
     if (filter.outlet) query = query.eq("outlet_id", filter.outlet);
     if (filter.merchant) query = query.eq("food_merchant_id", filter.merchant);

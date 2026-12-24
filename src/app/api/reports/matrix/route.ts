@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireProfile } from "@/lib/auth";
+import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
-  const profile = await requireProfile();
+  const profile = await getProfile();
+  if (!profile) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   if (profile.role !== "super_admin") {
     return NextResponse.json({ error: "Access Denied" }, { status: 403 });
   }

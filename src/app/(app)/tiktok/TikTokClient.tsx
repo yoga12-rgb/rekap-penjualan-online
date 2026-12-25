@@ -225,7 +225,12 @@ export function TikTokClient({
       </div>
 
       {isSwitchingTab ? (
-        <MasterTableSkeleton title="Memuat halaman TikTok" rows={6} cols={4} />
+        <MasterTableSkeleton
+          title="Memuat halaman TikTok"
+          rows={6}
+          cols={4}
+          showHeader={false}
+        />
       ) : visibleTab === "recent" && role === "super_admin" ? (
         <TikTokRecentTab
           outlets={outlets}

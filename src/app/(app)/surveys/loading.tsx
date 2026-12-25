@@ -8,7 +8,7 @@ export default function SurveysLoading() {
           <h1 className="text-xl font-bold">Survey Customer</h1>
         </div>
         <div
-          className="inline-flex rounded-md border p-1"
+          className="inline-flex flex-wrap rounded-md border p-1"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--card)",
@@ -16,18 +16,14 @@ export default function SurveysLoading() {
         >
           <button
             type="button"
-            className="inline-flex items-center gap-2 rounded px-3 py-2 text-sm font-semibold"
-            style={{
-              backgroundColor: "var(--brand)",
-              color: "white",
-            }}
+            className="inline-flex items-center gap-2 rounded bg-brand px-3 py-2 text-xs sm:text-sm font-semibold text-white"
             disabled
           >
             Input
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-2 rounded px-3 py-2 text-sm font-semibold"
+            className="inline-flex items-center gap-2 rounded px-3 py-2 text-xs sm:text-sm font-semibold"
             style={{ color: "var(--muted)" }}
             disabled
           >
@@ -35,7 +31,12 @@ export default function SurveysLoading() {
           </button>
         </div>
       </div>
-      <MasterTableSkeleton title="Memuat survey" rows={6} cols={4} />
+      <MasterTableSkeleton
+        title="Memuat survey"
+        rows={6}
+        cols={4}
+        showHeader={false}
+      />
     </div>
   );
 }

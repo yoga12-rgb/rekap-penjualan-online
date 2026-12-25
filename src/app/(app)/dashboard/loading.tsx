@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ChevronDown, FileSpreadsheet, Filter } from "lucide-react";
 import { Skeleton, SkeletonCard } from "@/components/ui/Skeleton";
 
 function DisabledField({
@@ -37,10 +38,25 @@ function PresetPill({ children }: { children: ReactNode }) {
 export default function DashboardLoading() {
   return (
     <div className="space-y-3 sm:space-y-4 animate-fade-in">
+      <h1 className="text-xl font-bold">Dashboard</h1>
+
       <div className="card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <span>Filter</span>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:hidden opacity-75"
+              style={{
+                borderColor: "var(--border)",
+                backgroundColor: "var(--bg)",
+                color: "var(--fg)",
+              }}
+              aria-hidden="true"
+            >
+              <Filter size={14} />
+              <span>Filter</span>
+              <ChevronDown size={14} />
+            </span>
+            <span className="hidden sm:inline">Filter</span>
             <span
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
               style={{
@@ -52,41 +68,53 @@ export default function DashboardLoading() {
               Memuat data
             </span>
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <button className="btn-ghost h-9 px-3 text-xs sm:text-sm" disabled>
+          <div className="flex flex-wrap gap-2 sm:w-auto">
+            <button
+              type="button"
+              className="btn-ghost hidden h-9 px-3 text-xs sm:inline-flex sm:text-sm"
+              disabled
+            >
               Reset
             </button>
             <button
-              className="btn-primary h-9 flex-1 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm"
+              type="button"
+              className="btn-primary hidden h-9 px-3 text-xs font-semibold shadow-sm sm:inline-flex sm:text-sm"
               disabled
             >
               Terapkan Filter
             </button>
             <button
-              className="btn-primary h-9 flex-1 px-3 text-xs sm:flex-none sm:text-sm"
+              type="button"
+              className="btn-outline h-9 px-3 text-xs sm:flex-none sm:text-sm"
               disabled
             >
+              <FileSpreadsheet size={15} />
               Export Tren
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <DisabledField label="Dari" value="Tanggal awal" />
-          <DisabledField label="Sampai" value="Tanggal akhir" />
-          <DisabledField label="Outlet" value="Semua Outlet" />
-          <DisabledField label="Merchant" value="Semua Merchant" />
-          <DisabledField label="Varian Produk" value="Semua Varian" />
-        </div>
+        <p className="text-xs sm:hidden" style={{ color: "var(--muted)" }}>
+          Periode aktif: Memuat...
+        </p>
 
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <PresetPill>Hari ini</PresetPill>
           <PresetPill>7H</PresetPill>
+          <PresetPill>Minggu ini</PresetPill>
           <PresetPill>30H</PresetPill>
           <PresetPill>Bulan ini</PresetPill>
           <PresetPill>Bulan lalu</PresetPill>
           <PresetPill>YTD</PresetPill>
           <PresetPill>Tahun</PresetPill>
+        </div>
+
+        <div className="hidden gap-2.5 sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <DisabledField label="Dari" value="Tanggal awal" />
+          <DisabledField label="Sampai" value="Tanggal akhir" />
+          <DisabledField label="Outlet" value="Semua Outlet" />
+          <DisabledField label="Merchant" value="Semua Merchant" />
+          <DisabledField label="Varian Produk" value="Semua Varian" />
         </div>
       </div>
 
@@ -121,8 +149,8 @@ export default function DashboardLoading() {
       </div>
 
       <div className="card p-4">
-        <Skeleton className="mb-3 h-4 w-48" />
-        <Skeleton className="h-72 w-full" />
+        <Skeleton className="mb-3 h-4 w-48 max-w-full" />
+        <Skeleton className="h-56 sm:h-72 w-full" />
       </div>
     </div>
   );

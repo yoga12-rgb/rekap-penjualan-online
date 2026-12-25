@@ -6,7 +6,13 @@ export default function UserPresenceLoading() {
       <div>
         <h1 className="text-xl font-bold">User Online</h1>
       </div>
-      <MasterTableSkeleton title="Memuat status user online" rows={6} cols={5} />
+      <MasterTableSkeleton
+        title="Memuat status user online"
+        rows={6}
+        cols={5}
+        showHeader={false}
+        tableBreakpoint="lg"
+      />
     </div>
   );
 }

@@ -228,7 +228,12 @@ export function BundlingClient({
       </div>
 
       {isSwitchingTab ? (
-        <MasterTableSkeleton title="Memuat halaman promo bundling" rows={6} cols={4} />
+        <MasterTableSkeleton
+          title="Memuat halaman promo bundling"
+          rows={6}
+          cols={4}
+          showHeader={false}
+        />
       ) : visibleTab === "report" ? (
         <BundlingReportTab
           role={role}

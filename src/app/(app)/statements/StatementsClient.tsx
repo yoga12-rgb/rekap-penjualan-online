@@ -281,7 +281,12 @@ export function StatementsClient({
       </div>
 
       {isSwitchingTab ? (
-        <MasterTableSkeleton title="Memuat halaman berita acara" rows={6} cols={5} />
+        <MasterTableSkeleton
+          title="Memuat halaman berita acara"
+          rows={6}
+          cols={5}
+          showHeader={false}
+        />
       ) : visibleTab === "list" ? (
         <StatementListTab
           role={role}

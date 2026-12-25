@@ -40,8 +40,8 @@ export function SkeletonRows({
 export function SkeletonCard({ className }: { className?: string }) {
   return (
     <div className={cn("card p-4", className)}>
-      <Skeleton className="h-3 w-24 mb-3" />
-      <Skeleton className="h-7 w-32" />
+      <Skeleton className="h-3 w-1/2 max-w-[6rem] mb-3" />
+      <Skeleton className="h-7 w-3/4 max-w-[8rem]" />
     </div>
   );
 }

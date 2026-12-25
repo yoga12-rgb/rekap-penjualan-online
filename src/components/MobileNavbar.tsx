@@ -156,7 +156,7 @@ export function MobileNavbar({
       {/* Backdrop overlay when sub-menu is open */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] md:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden transition-opacity"
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
         />
@@ -164,7 +164,7 @@ export function MobileNavbar({
 
       <nav
         aria-label="Navigasi Mobile Bawah"
-        className="md:hidden fixed left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px] z-50 pointer-events-none"
+        className="lg:hidden fixed left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px] z-50 pointer-events-none"
         style={{ bottom: "calc(0.875rem + env(safe-area-inset-bottom, 0px))" }}
       >
         {/* Quick Hub Popup (Floating Capsule Above) */}

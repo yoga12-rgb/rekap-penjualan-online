@@ -22,6 +22,10 @@ import {
 } from "lucide-react";
 import { toast } from "@/components/Toast";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import {
+  MobileDateSummary,
+  MobileFilterToggle,
+} from "@/components/ui/MobileFilterToggle";
 import { cn } from "@/lib/utils";
 import {
   clearScopedFilterParams,
@@ -645,26 +649,75 @@ const SurveyReport = memo(function SurveyReport({
   rangeWasReversed?: boolean;
 }) {
   const { groups, totalResponses } = reportData;
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   return (
     <div className="space-y-4">
       <div
-        className="rounded-md border p-3"
+        className="rounded-md border p-3 space-y-2.5 sm:space-y-3"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "var(--card)",
         }}
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-bold">
-            <Filter size={17} />
-            Filter Laporan
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <MobileFilterToggle
+            open={mobileFilterOpen}
+            onToggle={() => setMobileFilterOpen((o) => !o)}
+            activeCount={filter.outlet ? 1 : 0}
+            desktopTitle="Filter Laporan"
+            loading={filterPending}
+          />
           {rangeWasReversed && (
             <span className="badge">Rentang tanggal disesuaikan</span>
           )}
         </div>
-        <div className="grid gap-3 md:grid-cols-4">
+        <MobileDateSummary
+          open={mobileFilterOpen}
+          from={filter.from}
+          to={filter.to}
+        />
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          {[
+            ["today", "Hari ini"],
+            ["7d", "7H"],
+            ["week", "Minggu ini"],
+            ["30d", "30H"],
+            ["month", "Bulan ini"],
+            ["lastMonth", "Bulan lalu"],
+            ["ytd", "YTD"],
+            ["year", "Tahun"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={cn(
+                "btn-outline h-8 px-3 py-1 text-xs whitespace-nowrap transition-colors",
+                isSurveyReportPresetActive(filter, key as DatePreset) &&
+                  "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
+              )}
+              aria-pressed={isSurveyReportPresetActive(
+                filter,
+                key as DatePreset,
+              )}
+              onClick={() => setRangePreset(key as DatePreset)}
+            >
+              {isSurveyReportPresetActive(filter, key as DatePreset) && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-current"
+                  aria-hidden="true"
+                />
+              )}
+              {label}
+            </button>
+          ))}
+        </div>
+        <div
+          className={cn(
+            "gap-3 md:grid-cols-4",
+            mobileFilterOpen ? "grid" : "hidden sm:grid",
+          )}
+        >
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -694,7 +747,10 @@ const SurveyReport = memo(function SurveyReport({
               type="button"
               className="btn-primary h-10 flex-1"
               disabled={filterPending || !hasDraftChanges}
-              onClick={applyFilter}
+              onClick={() => {
+                applyFilter();
+                setMobileFilterOpen(false);
+              }}
             >
               {filterPending ? (
                 <Loader2 size={16} className="animate-spin" />
@@ -710,46 +766,12 @@ const SurveyReport = memo(function SurveyReport({
                 onClick={clearFilter}
                 disabled={filterPending}
                 title="Reset filter"
+                aria-label="Reset filter"
               >
                 <RotateCcw size={16} />
               </button>
             )}
           </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {[
-            ["today", "Hari ini"],
-            ["7d", "7H"],
-            ["week", "Minggu ini"],
-            ["30d", "30H"],
-            ["month", "Bulan ini"],
-            ["lastMonth", "Bulan lalu"],
-            ["ytd", "YTD"],
-            ["year", "Tahun"],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={cn(
-                "btn-outline h-8 px-3 py-1 text-xs transition-colors",
-                isSurveyReportPresetActive(filter, key as DatePreset) &&
-                  "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
-              )}
-              aria-pressed={isSurveyReportPresetActive(
-                filter,
-                key as DatePreset,
-              )}
-              onClick={() => setRangePreset(key as DatePreset)}
-            >
-              {isSurveyReportPresetActive(filter, key as DatePreset) && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-current"
-                  aria-hidden="true"
-                />
-              )}
-              {label}
-            </button>
-          ))}
         </div>
       </div>
 

@@ -64,7 +64,61 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
         <h1 className="text-xl font-bold">Akun Kasir & Admin</h1>
         <button className="btn-primary" onClick={openCreate}>+ Tambah Akun</button>
       </div>
-      <div className="card overflow-auto">
+      <div className="space-y-2.5 sm:hidden">
+        {rows.map((r) => (
+          <div key={r.id} className="card p-3.5 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1">
+                <div className="font-semibold text-sm truncate">
+                  {r.full_name ?? r.email ?? "User"}
+                </div>
+                <div
+                  className="text-xs break-all"
+                  style={{ color: "var(--muted)" }}
+                >
+                  {r.email ?? "-"}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  className="btn-ghost h-9 w-9 p-0"
+                  onClick={() => openEdit(r)}
+                  title={`Edit ${r.full_name ?? r.email}`}
+                  aria-label={`Edit ${r.full_name ?? r.email}`}
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost text-red-600 dark:text-red-400 h-9 w-9 p-0"
+                  onClick={() => setDeleting(r)}
+                  title={`Hapus ${r.full_name ?? r.email}`}
+                  aria-label={`Hapus ${r.full_name ?? r.email}`}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t text-xs" style={{ borderColor: "var(--border)" }}>
+              <span className="badge">
+                {r.role === "super_admin" ? "Super Admin" : "Kasir"}
+              </span>
+              {r.role === "kasir" && (
+                <span style={{ color: "var(--muted)" }}>
+                  Outlet: <strong className="text-[color:var(--fg)]">{outletName(r.outlet_id)}</strong>
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
+        {!rows.length && (
+          <div className="card p-3">
+            <EmptyState title="Belum ada akun" description="Belum ada akun kasir atau admin." />
+          </div>
+        )}
+      </div>
+      <div className="hidden sm:block card overflow-auto">
         <table className="table">
           <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Outlet</th><th className="text-right">Aksi</th></tr></thead>
           <tbody>

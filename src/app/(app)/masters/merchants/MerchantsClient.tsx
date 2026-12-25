@@ -49,7 +49,61 @@ export function MerchantsClient({ rows }: { rows: Row[] }) {
       <p className="text-xs" style={{ color: "var(--muted)" }}>
         Warna dipakai untuk badge & chart. Kosongkan untuk pakai preset bawaan (GoFood/Grab/Shopee) atau warna otomatis dari nama.
       </p>
-      <div className="card overflow-auto">
+      <div className="space-y-2.5 sm:hidden">
+        {rows.map((r) => (
+          <div key={r.id} className="card p-3.5 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1.5">
+                <MerchantBadge name={r.name} color={r.color} solid />
+                <div className="flex items-center gap-2 text-xs">
+                  <span
+                    className="inline-block h-3.5 w-3.5 rounded border shrink-0"
+                    style={{
+                      backgroundColor: resolvedHex(r.name, r.color),
+                      borderColor: "var(--border)",
+                    }}
+                  />
+                  <code style={{ color: "var(--muted)" }}>
+                    {r.color ?? "(auto)"}
+                  </code>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  className="btn-ghost h-9 w-9 p-0"
+                  onClick={() => openEdit(r)}
+                  title={`Edit ${r.name}`}
+                  aria-label={`Edit ${r.name}`}
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost text-red-600 dark:text-red-400 h-9 w-9 p-0"
+                  onClick={() => setDeleting(r)}
+                  title={`Hapus ${r.name}`}
+                  aria-label={`Hapus ${r.name}`}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+            <div
+              className="text-xs pt-1.5 border-t"
+              style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+            >
+              Dibuat {formatDateKeyID(isoToWIBDateKey(r.created_at))}
+            </div>
+          </div>
+        ))}
+        {!rows.length && (
+          <div className="card p-3">
+            <EmptyState title="Belum ada data" description="Belum ada food merchant." />
+          </div>
+        )}
+      </div>
+      <div className="hidden sm:block card overflow-auto">
         <table className="table">
           <thead><tr><th>Nama</th><th>Warna</th><th>Preview</th><th>Dibuat</th><th className="text-right">Aksi</th></tr></thead>
           <tbody>

@@ -34,7 +34,7 @@ export default async function AppLayout({
       />
       <main className="flex-1 min-w-0 w-full">
         <header
-          className="sticky top-0 z-20 flex items-center justify-between border-b backdrop-blur px-4 sm:px-6 py-3"
+          className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b backdrop-blur px-3 sm:px-6 py-3"
           style={{
             borderColor: "var(--border)",
             backgroundColor:
@@ -42,22 +42,30 @@ export default async function AppLayout({
             boxShadow: "var(--shadow-control)",
           }}
         >
-          <div className="text-sm min-w-0 flex items-center gap-2">
-            <span className="font-medium truncate max-w-[160px] sm:max-w-none">
-              {profile.full_name ?? "User"}
-            </span>
-            <span className="badge shrink-0">
-              {profile.role === "super_admin" ? "Super Admin" : "Kasir"}
-            </span>
+          <div className="min-w-0 flex items-center gap-1.5 sm:gap-2">
+            <div className="min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-2">
+              <span className="text-sm font-semibold leading-tight truncate">
+                {profile.full_name ?? "User"}
+              </span>
+              <span
+                className="text-[11px] leading-tight sm:hidden"
+                style={{ color: "var(--muted)" }}
+              >
+                {profile.role === "super_admin" ? "Super Admin" : "Kasir"}
+              </span>
+              <span className="badge hidden sm:inline-flex shrink-0">
+                {profile.role === "super_admin" ? "Super Admin" : "Kasir"}
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Suspense fallback={<div className="w-[110px] h-9" aria-hidden />}>
               <ThemeToggle />
             </Suspense>
             <LogoutButton />
           </div>
         </header>
-        <div className="p-4 sm:p-6 pb-24 md:pb-6">{children}</div>
+        <div className="p-4 sm:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">{children}</div>
       </main>
       <MobileNavbar
         isAdmin={isAdmin}

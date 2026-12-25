@@ -92,6 +92,7 @@ function TikTokPlayerView({
   autoplay,
   positionIndex,
   totalCount,
+  compactModal = false,
   onPrev,
   onNext,
   onRetry,
@@ -101,6 +102,7 @@ function TikTokPlayerView({
   autoplay: boolean;
   positionIndex: number;
   totalCount: number;
+  compactModal?: boolean;
   onPrev: () => void;
   onNext: () => void;
   onRetry: () => void;
@@ -160,7 +162,12 @@ function TikTokPlayerView({
       </div>
 
       <div
-        className="mx-auto w-full max-w-[330px] aspect-[9/16] max-h-[calc(100vh-17rem)] rounded-xl overflow-hidden bg-slate-950 border flex items-center justify-center"
+        className={cn(
+          "mx-auto w-full aspect-[9/16] rounded-xl overflow-hidden bg-slate-950 border flex items-center justify-center",
+          compactModal
+            ? "max-w-[340px] min-h-[360px] max-h-[70dvh]"
+            : "max-w-[330px] max-h-[calc(100vh-17rem)]",
+        )}
         style={{ borderColor: "var(--border)" }}
       >
         {entry.status === "loading" ? (
@@ -981,6 +988,7 @@ export function TikTokRecentTab({
             autoplay={shouldAutoplay}
             positionIndex={selectedIndex}
             totalCount={filteredLogs.length}
+            compactModal
             onPrev={handlePrev}
             onNext={handleNext}
             onRetry={() => handleRetryEmbed(activeLog.id)}

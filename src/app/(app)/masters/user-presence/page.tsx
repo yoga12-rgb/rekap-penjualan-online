@@ -155,7 +155,7 @@ export default async function UserPresencePage() {
         />
       ) : (
         <>
-          <div className="space-y-2.5 sm:hidden">
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:hidden">
             {rows.map(({ profile, activity, status }) => (
               <div key={profile.id} className="card p-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -205,7 +205,7 @@ export default async function UserPresencePage() {
             ))}
           </div>
 
-          <div className="card hidden overflow-auto sm:block">
+          <div className="card hidden overflow-auto lg:block">
             <table className="table min-w-[980px]">
               <thead>
                 <tr>

@@ -6,8 +6,6 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
-  Filter,
-  Loader2,
   Trophy,
   UserX,
   Video,
@@ -16,6 +14,10 @@ import {
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import {
+  MobileDateSummary,
+  MobileFilterToggle,
+} from "@/components/ui/MobileFilterToggle";
 import { isoToWIBDisplay } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import {
@@ -130,6 +132,7 @@ export function TikTokMonitoringTab({
 }) {
   const outletFilterId = useId();
   const [statusFilter, setStatusFilter] = useState<RadarStatusFilter>("all");
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const hasDraftChanges =
     draftFilter.from !== filter.from ||
@@ -148,25 +151,21 @@ export function TikTokMonitoringTab({
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 sm:p-4 space-y-3">
+      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Filter size={15} />
-            <span>Filter Periode Monitoring</span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
+          <MobileFilterToggle
+            open={mobileFilterOpen}
+            onToggle={() => setMobileFilterOpen((o) => !o)}
+            activeCount={filter.outlet ? 1 : 0}
+            desktopTitle="Filter Periode Monitoring"
+            loading={filterPending}
+          />
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
             )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+          >
             {showReset && (
               <button
                 type="button"
@@ -180,7 +179,10 @@ export function TikTokMonitoringTab({
             <button
               type="button"
               className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={onApplyFilter}
+              onClick={() => {
+                onApplyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
@@ -188,34 +190,11 @@ export function TikTokMonitoringTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          <DateRangePicker
-            from={draftFilter.from}
-            to={draftFilter.to}
-            onFromChange={(val) => onDraftChange("from", val)}
-            onToChange={(val) => onDraftChange("to", val)}
-          />
-          {role === "super_admin" && (
-            <div>
-              <label className="label" htmlFor={outletFilterId}>
-                Outlet
-              </label>
-              <select
-                id={outletFilterId}
-                className="input"
-                value={draftFilter.outlet}
-                onChange={(e) => onDraftChange("outlet", e.target.value)}
-              >
-                <option value="">Semua outlet</option>
-                {outlets.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
+        <MobileDateSummary
+          open={mobileFilterOpen}
+          from={filter.from}
+          to={filter.to}
+        />
 
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <PresetButton
@@ -248,6 +227,40 @@ export function TikTokMonitoringTab({
           >
             Bulan lalu
           </PresetButton>
+        </div>
+
+        <div
+          className={cn(
+            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3",
+            mobileFilterOpen ? "grid" : "hidden sm:grid",
+          )}
+        >
+          <DateRangePicker
+            from={draftFilter.from}
+            to={draftFilter.to}
+            onFromChange={(val) => onDraftChange("from", val)}
+            onToChange={(val) => onDraftChange("to", val)}
+          />
+          {role === "super_admin" && (
+            <div>
+              <label className="label" htmlFor={outletFilterId}>
+                Outlet
+              </label>
+              <select
+                id={outletFilterId}
+                className="input"
+                value={draftFilter.outlet}
+                onChange={(e) => onDraftChange("outlet", e.target.value)}
+              >
+                <option value="">Semua outlet</option>
+                {outlets.map((outlet) => (
+                  <option key={outlet.id} value={outlet.id}>
+                    {outlet.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 

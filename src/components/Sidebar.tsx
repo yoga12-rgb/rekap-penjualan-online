@@ -123,7 +123,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "app-sidebar hidden md:flex sticky top-0 z-30 shrink-0 border-r flex-col h-screen",
+        "app-sidebar hidden lg:flex sticky top-0 z-30 shrink-0 border-r flex-col h-screen",
         mounted && "transition-[width] duration-200",
       )}
       style={{

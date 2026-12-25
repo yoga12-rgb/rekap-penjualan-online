@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { toast } from "@/components/Toast";
-import { formatIDR } from "@/lib/utils";
+import { cn, formatIDR } from "@/lib/utils";
 import {
   todayWIBKey,
   daysAgoWIBKey,
@@ -21,8 +21,6 @@ const INITIAL_VISIBLE_ROWS = 50;
 import { MerchantBadge } from "@/components/MerchantBadge";
 import {
   AlertCircle,
-  Filter,
-  Loader2,
   Plus,
   Pencil,
   RefreshCw,
@@ -31,6 +29,10 @@ import {
 } from "lucide-react";
 import { deleteAdCost, updateAdCost, upsertAdCost } from "./actions";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import {
+  MobileDateSummary,
+  MobileFilterToggle,
+} from "@/components/ui/MobileFilterToggle";
 import {
   clearScopedFilterParams,
   copyPersistentUrlParams,
@@ -135,6 +137,7 @@ export function AdCostsClient({
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, start] = useTransition();
   const [filterPending, startFilterTransition] = useTransition();
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ROWS);
   const [draftFilter, setDraftFilter] = useState<AdCostsFilter>({
     from: filter.from,
@@ -293,22 +296,19 @@ export function AdCostsClient({
 
       <div className="card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <Filter size={16} /> Filter
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
+          <MobileFilterToggle
+            open={mobileFilterOpen}
+            onToggle={() => setMobileFilterOpen((o) => !o)}
+            activeCount={[Boolean(filter.outlet), Boolean(filter.merchant)].filter(Boolean).length}
+            desktopTitle="Filter"
+            loading={filterPending}
+          />
+          <div
+            className={cn(
+              "flex flex-wrap gap-2 sm:w-auto",
+              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
             )}
-          </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          >
             {showResetFilter && (
               <button
                 onClick={clearFilter}
@@ -319,14 +319,65 @@ export function AdCostsClient({
             )}
             <button
               className="btn-primary h-9 flex-1 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm"
-              onClick={() => applyFilter()}
+              onClick={() => {
+                applyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <MobileDateSummary
+          open={mobileFilterOpen}
+          from={filter.from}
+          to={filter.to}
+        />
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          <PresetButton
+            active={isPresetActive("today")}
+            onClick={() => setRangePreset("today")}
+          >
+            Hari ini
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("7d")}
+            onClick={() => setRangePreset("7d")}
+          >
+            7H
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("30d")}
+            onClick={() => setRangePreset("30d")}
+          >
+            30H
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("month")}
+            onClick={() => setRangePreset("month")}
+          >
+            Bulan ini
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("lastMonth")}
+            onClick={() => setRangePreset("lastMonth")}
+          >
+            Bulan lalu
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("ytd")}
+            onClick={() => setRangePreset("ytd")}
+          >
+            YTD
+          </PresetButton>
+        </div>
+        <div
+          className={cn(
+            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4",
+            mobileFilterOpen ? "grid" : "hidden sm:grid",
+          )}
+        >
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -367,44 +418,6 @@ export function AdCostsClient({
               ))}
             </select>
           </div>
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => setRangePreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => setRangePreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => setRangePreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => setRangePreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => setRangePreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("ytd")}
-            onClick={() => setRangePreset("ytd")}
-          >
-            YTD
-          </PresetButton>
         </div>
       </div>
 

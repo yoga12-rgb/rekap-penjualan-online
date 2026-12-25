@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ExternalLink,
-  Filter,
   Loader2,
   Pencil,
   Plus,
@@ -18,6 +17,10 @@ import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
+import {
+  MobileDateSummary,
+  MobileFilterToggle,
+} from "@/components/ui/MobileFilterToggle";
 import { toast } from "@/components/Toast";
 import {
   isoToWIBDisplay,
@@ -127,6 +130,7 @@ export function TikTokLogsTab({
   const [accountFilter, setAccountFilter] = useState<string>("");
   const [editorFilter, setEditorFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_LOGS);
 
   // Modal edit & konfirmasi hapus
@@ -517,25 +521,26 @@ export function TikTokLogsTab({
       </form>
 
       {/* Filter Periode & Riwayat */}
-      <div className="card p-3 sm:p-4 space-y-3">
+      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Filter size={15} />
-            <span>Filter Riwayat Upload</span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
+          <MobileFilterToggle
+            open={mobileFilterOpen}
+            onToggle={() => setMobileFilterOpen((o) => !o)}
+            activeCount={[
+              Boolean(filter.outlet),
+              Boolean(accountFilter),
+              Boolean(editorFilter),
+              Boolean(searchQuery.trim()),
+            ].filter(Boolean).length}
+            desktopTitle="Filter Riwayat Upload"
+            loading={filterPending}
+          />
+          <div
+            className={cn(
+              "flex flex-wrap gap-2",
+              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
             )}
-          </div>
-          <div className="flex flex-wrap gap-2">
+          >
             {showReset && (
               <button
                 type="button"
@@ -549,7 +554,10 @@ export function TikTokLogsTab({
             <button
               type="button"
               className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={onApplyFilter}
+              onClick={() => {
+                onApplyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
@@ -557,34 +565,11 @@ export function TikTokLogsTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          <DateRangePicker
-            from={draftFilter.from}
-            to={draftFilter.to}
-            onFromChange={(val) => onDraftChange("from", val)}
-            onToChange={(val) => onDraftChange("to", val)}
-          />
-          {role === "super_admin" && (
-            <div>
-              <label className="label" htmlFor={`${baseId}-filter-outlet`}>
-                Outlet
-              </label>
-              <select
-                id={`${baseId}-filter-outlet`}
-                className="input"
-                value={draftFilter.outlet}
-                onChange={(e) => onDraftChange("outlet", e.target.value)}
-              >
-                <option value="">Semua outlet</option>
-                {outlets.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
+        <MobileDateSummary
+          open={mobileFilterOpen}
+          from={filter.from}
+          to={filter.to}
+        />
 
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <PresetButton
@@ -619,64 +604,95 @@ export function TikTokLogsTab({
           </PresetButton>
         </div>
 
-        <div
-          className="grid grid-cols-1 gap-2.5 pt-2 border-t sm:grid-cols-3"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <div>
-            <label className="label" htmlFor={`${baseId}-filter-account`}>
-              Saring Akun TikTok
-            </label>
-            <select
-              id={`${baseId}-filter-account`}
-              className="input"
-              value={accountFilter}
-              onChange={(e) => setAccountFilter(e.target.value)}
-            >
-              <option value="">Semua akun</option>
-              {filterAccountOptions.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  @{acc.username}
-                </option>
-              ))}
-            </select>
+        <div className={cn("space-y-2.5", !mobileFilterOpen && "hidden sm:block")}>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <DateRangePicker
+              from={draftFilter.from}
+              to={draftFilter.to}
+              onFromChange={(val) => onDraftChange("from", val)}
+              onToChange={(val) => onDraftChange("to", val)}
+            />
+            {role === "super_admin" && (
+              <div>
+                <label className="label" htmlFor={`${baseId}-filter-outlet`}>
+                  Outlet
+                </label>
+                <select
+                  id={`${baseId}-filter-outlet`}
+                  className="input"
+                  value={draftFilter.outlet}
+                  onChange={(e) => onDraftChange("outlet", e.target.value)}
+                >
+                  <option value="">Semua outlet</option>
+                  {outlets.map((outlet) => (
+                    <option key={outlet.id} value={outlet.id}>
+                      {outlet.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
-          <div>
-            <label className="label" htmlFor={`${baseId}-filter-editor`}>
-              Saring Editor
-            </label>
-            <select
-              id={`${baseId}-filter-editor`}
-              className="input"
-              value={editorFilter}
-              onChange={(e) => setEditorFilter(e.target.value)}
-            >
-              <option value="">Semua editor</option>
-              {filterEditorOptions.map((ed) => (
-                <option key={ed.id} value={ed.id}>
-                  {ed.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor={`${baseId}-search`}>
-              Cari Judul / Link
-            </label>
-            <div className="relative">
-              <Search
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
-                style={{ color: "var(--muted)" }}
-              />
-              <input
-                id={`${baseId}-search`}
-                type="search"
-                className="input pl-9"
-                placeholder="Cari judul, editor, link..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+
+          <div
+            className="grid grid-cols-1 gap-2.5 pt-2 border-t sm:grid-cols-3"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <div>
+              <label className="label" htmlFor={`${baseId}-filter-account`}>
+                Saring Akun TikTok
+              </label>
+              <select
+                id={`${baseId}-filter-account`}
+                className="input"
+                value={accountFilter}
+                onChange={(e) => setAccountFilter(e.target.value)}
+              >
+                <option value="">Semua akun</option>
+                {filterAccountOptions.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    @{acc.username}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor={`${baseId}-filter-editor`}>
+                Saring Editor
+              </label>
+              <select
+                id={`${baseId}-filter-editor`}
+                className="input"
+                value={editorFilter}
+                onChange={(e) => setEditorFilter(e.target.value)}
+              >
+                <option value="">Semua editor</option>
+                {filterEditorOptions.map((ed) => (
+                  <option key={ed.id} value={ed.id}>
+                    {ed.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor={`${baseId}-search`}>
+                Cari Judul / Link
+              </label>
+              <div className="relative">
+                <Search
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                  style={{ color: "var(--muted)" }}
+                />
+                <input
+                  id={`${baseId}-search`}
+                  type="search"
+                  className="input pl-9"
+                  placeholder="Cari judul, editor, link..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
           </div>
         </div>

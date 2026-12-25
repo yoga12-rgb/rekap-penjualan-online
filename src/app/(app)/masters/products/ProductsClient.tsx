@@ -269,7 +269,7 @@ export function ProductsClient({
       </div>
 
       {/* Mobile cards */}
-      <div className="space-y-3 sm:hidden">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
         {rows.map((row) => {
           const dirty = isRowDirty(row.id);
           return (
@@ -358,7 +358,7 @@ export function ProductsClient({
       </div>
 
       {/* Desktop table */}
-      <div className="hidden sm:block card overflow-auto max-h-[calc(100vh-240px)]">
+      <div className="hidden lg:block card overflow-auto max-h-[calc(100vh-240px)]">
         <table className="table min-w-[900px]">
           <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-sm">
             <tr>

@@ -28,7 +28,7 @@
 
 html, body { background: var(--bg); color: var(--fg); }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .app-sidebar {
     width: 15rem;
   }

@@ -1,11 +1,9 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import {
   AlertTriangle,
-  Filter,
   Gift,
-  Loader2,
   Percent,
   Store,
   Trophy,
@@ -15,6 +13,10 @@ import {
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import {
+  MobileDateSummary,
+  MobileFilterToggle,
+} from "@/components/ui/MobileFilterToggle";
 import { isoToWIBDisplay } from "@/lib/date";
 import { cn, formatIDR } from "@/lib/utils";
 import {
@@ -87,6 +89,7 @@ export function BundlingReportTab({
 }) {
   const outletFilterId = useId();
   const packageFilterId = useId();
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const hasDraftChanges =
     draftFilter.from !== filter.from ||
@@ -94,30 +97,30 @@ export function BundlingReportTab({
     draftFilter.outlet !== filter.outlet ||
     draftFilter.pkg !== filter.pkg;
   const showReset = hasActiveBundlingFilter(filter) || hasDraftChanges;
+  const activeExtraFilterCount = [
+    Boolean(filter.outlet),
+    Boolean(filter.pkg),
+  ].filter(Boolean).length;
 
   const { summary, byCashier, byOutlet, byPackage } = report;
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 sm:p-4 space-y-3">
+      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Filter size={15} />
-            <span>Filter Laporan Bundling</span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
+          <MobileFilterToggle
+            open={mobileFilterOpen}
+            onToggle={() => setMobileFilterOpen((o) => !o)}
+            activeCount={activeExtraFilterCount}
+            desktopTitle="Filter Laporan Bundling"
+            loading={filterPending}
+          />
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
             )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+          >
             {showReset && (
               <button
                 type="button"
@@ -131,7 +134,10 @@ export function BundlingReportTab({
             <button
               type="button"
               className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={onApplyFilter}
+              onClick={() => {
+                onApplyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
@@ -139,7 +145,51 @@ export function BundlingReportTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <MobileDateSummary
+          open={mobileFilterOpen}
+          from={filter.from}
+          to={filter.to}
+        />
+
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          <PresetButton
+            active={isPresetActive("today")}
+            onClick={() => onSelectPreset("today")}
+          >
+            Hari ini
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("7d")}
+            onClick={() => onSelectPreset("7d")}
+          >
+            7H
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("30d")}
+            onClick={() => onSelectPreset("30d")}
+          >
+            30H
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("month")}
+            onClick={() => onSelectPreset("month")}
+          >
+            Bulan ini
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("lastMonth")}
+            onClick={() => onSelectPreset("lastMonth")}
+          >
+            Bulan lalu
+          </PresetButton>
+        </div>
+
+        <div
+          className={cn(
+            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4",
+            mobileFilterOpen ? "grid" : "hidden sm:grid",
+          )}
+        >
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -184,39 +234,6 @@ export function BundlingReportTab({
               ))}
             </select>
           </div>
-        </div>
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => onSelectPreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => onSelectPreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => onSelectPreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => onSelectPreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => onSelectPreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
         </div>
       </div>
 

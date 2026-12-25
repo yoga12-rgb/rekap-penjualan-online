@@ -1081,7 +1081,7 @@ export function TransactionsClient({
       {showFloatingFilter && (
         <button
           type="button"
-          className="fixed bottom-24 right-4 md:bottom-6 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg transition hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-red-300 dark:focus:ring-red-900"
+          className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-6 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg transition hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-red-300 dark:focus:ring-red-900"
           style={{
             backgroundColor: "var(--card)",
             borderColor: "var(--border)",

@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ExternalLink,
   Eye,
-  Filter,
   Loader2,
   Minus,
   Pencil,
@@ -27,6 +26,10 @@ import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
+import {
+  MobileDateSummary,
+  MobileFilterToggle,
+} from "@/components/ui/MobileFilterToggle";
 import { SignaturePad } from "@/components/ui/SignaturePad";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
@@ -324,6 +327,7 @@ export function StatementListTab({
   const baseId = useId();
   const isAdmin = role === "super_admin";
   const [searchQuery, setSearchQuery] = useState("");
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   // Active modals
   const [detailStatement, setDetailStatement] = useState<ProductStatement | null>(
@@ -379,6 +383,12 @@ export function StatementListTab({
     draftFilter.category !== filter.category ||
     draftFilter.status !== filter.status;
   const showReset = hasActiveStatementFilter(filter) || hasDraftChanges;
+  const activeExtraFilterCount = [
+    Boolean(filter.outlet),
+    Boolean(filter.category),
+    Boolean(filter.status),
+    Boolean(searchQuery.trim()),
+  ].filter(Boolean).length;
 
   function canMutate(s: ProductStatement): boolean {
     return isAdmin || s.status === "pending_spv";
@@ -438,25 +448,21 @@ export function StatementListTab({
       )}
 
       {/* Filter Bar */}
-      <div className="card p-3 sm:p-4 space-y-3">
+      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Filter size={15} />
-            <span>Filter Surat Pernyataan</span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
+          <MobileFilterToggle
+            open={mobileFilterOpen}
+            onToggle={() => setMobileFilterOpen((o) => !o)}
+            activeCount={activeExtraFilterCount}
+            desktopTitle="Filter Surat Pernyataan"
+            loading={filterPending}
+          />
+          <div
+            className={cn(
+              "flex flex-wrap gap-2",
+              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
             )}
-          </div>
-          <div className="flex flex-wrap gap-2">
+          >
             {showReset && (
               <button
                 type="button"
@@ -470,7 +476,10 @@ export function StatementListTab({
             <button
               type="button"
               className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={onApplyFilter}
+              onClick={() => {
+                onApplyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
@@ -478,104 +487,110 @@ export function StatementListTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <DateRangePicker
-            from={draftFilter.from}
-            to={draftFilter.to}
-            onFromChange={(val) => onDraftChange("from", val)}
-            onToChange={(val) => onDraftChange("to", val)}
-          />
-          {isAdmin && (
+        <MobileDateSummary
+          open={mobileFilterOpen}
+          from={filter.from}
+          to={filter.to}
+        />
+
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          <PresetButton
+            active={isPresetActive("today")}
+            onClick={() => onSelectPreset("today")}
+          >
+            Hari ini
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("7d")}
+            onClick={() => onSelectPreset("7d")}
+          >
+            7H
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("30d")}
+            onClick={() => onSelectPreset("30d")}
+          >
+            30H
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("month")}
+            onClick={() => onSelectPreset("month")}
+          >
+            Bulan ini
+          </PresetButton>
+          <PresetButton
+            active={isPresetActive("lastMonth")}
+            onClick={() => onSelectPreset("lastMonth")}
+          >
+            Bulan lalu
+          </PresetButton>
+        </div>
+
+        <div className={cn("space-y-2.5", !mobileFilterOpen && "hidden sm:block")}>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <DateRangePicker
+              from={draftFilter.from}
+              to={draftFilter.to}
+              onFromChange={(val) => onDraftChange("from", val)}
+              onToChange={(val) => onDraftChange("to", val)}
+            />
+            {isAdmin && (
+              <div>
+                <label className="label" htmlFor={`${baseId}-outlet`}>
+                  Outlet
+                </label>
+                <select
+                  id={`${baseId}-outlet`}
+                  className="input"
+                  value={draftFilter.outlet}
+                  onChange={(e) => onDraftChange("outlet", e.target.value)}
+                >
+                  <option value="">Semua outlet</option>
+                  {outlets.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
-              <label className="label" htmlFor={`${baseId}-outlet`}>
-                Outlet
+              <label className="label" htmlFor={`${baseId}-category`}>
+                Kategori
               </label>
               <select
-                id={`${baseId}-outlet`}
+                id={`${baseId}-category`}
                 className="input"
-                value={draftFilter.outlet}
-                onChange={(e) => onDraftChange("outlet", e.target.value)}
+                value={draftFilter.category}
+                onChange={(e) => onDraftChange("category", e.target.value)}
               >
-                <option value="">Semua outlet</option>
-                {outlets.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
+                <option value="">Semua kategori</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
                   </option>
                 ))}
               </select>
             </div>
-          )}
-          <div>
-            <label className="label" htmlFor={`${baseId}-category`}>
-              Kategori
-            </label>
-            <select
-              id={`${baseId}-category`}
-              className="input"
-              value={draftFilter.category}
-              onChange={(e) => onDraftChange("category", e.target.value)}
-            >
-              <option value="">Semua kategori</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor={`${baseId}-status`}>
-              Status
-            </label>
-            <select
-              id={`${baseId}-status`}
-              className="input"
-              value={draftFilter.status}
-              onChange={(e) => onDraftChange("status", e.target.value)}
-            >
-              <option value="">Semua status</option>
-              <option value="pending_spv">Menunggu SPV</option>
-              <option value="approved">Disetujui SPV</option>
-              <option value="rejected">Ditolak SPV</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            <PresetButton
-              active={isPresetActive("today")}
-              onClick={() => onSelectPreset("today")}
-            >
-              Hari ini
-            </PresetButton>
-            <PresetButton
-              active={isPresetActive("7d")}
-              onClick={() => onSelectPreset("7d")}
-            >
-              7H
-            </PresetButton>
-            <PresetButton
-              active={isPresetActive("30d")}
-              onClick={() => onSelectPreset("30d")}
-            >
-              30H
-            </PresetButton>
-            <PresetButton
-              active={isPresetActive("month")}
-              onClick={() => onSelectPreset("month")}
-            >
-              Bulan ini
-            </PresetButton>
-            <PresetButton
-              active={isPresetActive("lastMonth")}
-              onClick={() => onSelectPreset("lastMonth")}
-            >
-              Bulan lalu
-            </PresetButton>
+            <div>
+              <label className="label" htmlFor={`${baseId}-status`}>
+                Status
+              </label>
+              <select
+                id={`${baseId}-status`}
+                className="input"
+                value={draftFilter.status}
+                onChange={(e) => onDraftChange("status", e.target.value)}
+              >
+                <option value="">Semua status</option>
+                <option value="pending_spv">Menunggu SPV</option>
+                <option value="approved">Disetujui SPV</option>
+                <option value="rejected">Ditolak SPV</option>
+              </select>
+            </div>
           </div>
 
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-72">
             <label className="sr-only" htmlFor={`${baseId}-search`}>
               Cari surat pernyataan
             </label>

@@ -284,14 +284,14 @@ export function ProductsClient({
                 <div className="flex shrink-0 gap-1">
                   <button
                     type="button"
-                    className="btn-ghost h-8 px-2 text-xs"
+                    className="btn-ghost h-9 sm:h-8 px-2.5 text-xs"
                     onClick={() => openEdit(row)}
                   >
                     Edit
                   </button>
                   <button
                     type="button"
-                    className="btn-ghost text-red-600 h-8 px-2 text-xs"
+                    className="btn-ghost text-red-600 dark:text-red-400 h-9 sm:h-8 px-2.5 text-xs"
                     onClick={() => setDeleting(row)}
                   >
                     Hapus
@@ -407,14 +407,14 @@ export function ProductsClient({
                   <td className="text-right whitespace-nowrap py-1.5 align-middle">
                     <button
                       type="button"
-                      className={`${dirty ? "btn-primary" : "btn-outline"} mr-1 h-7 px-2 py-0.5 text-xs`}
+                      className={`${dirty ? "btn-primary" : "btn-outline"} mr-1 h-9 sm:h-8 px-2.5 py-0.5 text-xs`}
                       onClick={() => onSavePrices(row)}
                       disabled={pending && savingProductId === row.id}
                     >
                       {pending && savingProductId === row.id ? "Menyimpan..." : "Simpan Harga"}
                     </button>
-                    <button type="button" className="btn-ghost h-7 px-2 py-0.5 text-xs" onClick={() => openEdit(row)}>Edit</button>
-                    <button type="button" className="btn-ghost text-red-600 h-7 px-2 py-0.5 text-xs" onClick={() => setDeleting(row)}>Hapus</button>
+                    <button type="button" className="btn-ghost h-9 sm:h-8 px-2.5 py-0.5 text-xs" onClick={() => openEdit(row)}>Edit</button>
+                    <button type="button" className="btn-ghost text-red-600 dark:text-red-400 h-9 sm:h-8 px-2.5 py-0.5 text-xs" onClick={() => setDeleting(row)}>Hapus</button>
                   </td>
                 </tr>
               );

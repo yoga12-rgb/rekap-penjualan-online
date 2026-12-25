@@ -1,4 +1,5 @@
 import { requireProfile } from "@/lib/auth";
+import { getCachedPendingStatementsCount } from "@/lib/mastersCache";
 import { ToastHost } from "@/components/Toast";
 import { LogoutButton } from "@/components/LogoutButton";
 import { Sidebar } from "@/components/Sidebar";
@@ -18,13 +19,19 @@ export default async function AppLayout({
 }) {
   const profile = await requireProfile();
   const isAdmin = profile.role === "super_admin";
+  const pendingStatementsCount = isAdmin
+    ? await getCachedPendingStatementsCount()
+    : 0;
   return (
     <div className="min-h-screen flex">
       <Suspense fallback={null}>
         <NavProgress />
       </Suspense>
       <PresenceHeartbeat />
-      <Sidebar isAdmin={isAdmin} />
+      <Sidebar
+        isAdmin={isAdmin}
+        pendingStatementsCount={pendingStatementsCount}
+      />
       <main className="flex-1 min-w-0 w-full">
         <header
           className="sticky top-0 z-20 flex items-center justify-between border-b backdrop-blur px-4 sm:px-6 py-3"
@@ -52,7 +59,10 @@ export default async function AppLayout({
         </header>
         <div className="p-4 sm:p-6 pb-24 md:pb-6">{children}</div>
       </main>
-      <MobileNavbar isAdmin={isAdmin} />
+      <MobileNavbar
+        isAdmin={isAdmin}
+        pendingStatementsCount={pendingStatementsCount}
+      />
       <ToastHost />
     </div>
   );

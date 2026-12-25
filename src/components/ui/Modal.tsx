@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, type CSSProperties } from "react";
 import { X } from "lucide-react";
 import { useScrollLock } from "@/lib/useScrollLock";
+import { isTopModal, popModal, pushModal } from "@/lib/modalStack";
 
 const FOCUSABLE_SELECTOR = [
   "input:not([type='hidden']):not(:disabled)",
@@ -38,6 +39,7 @@ export function Modal({
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const modalIdRef = useRef<symbol | null>(null);
   const titleId = useId();
 
   useScrollLock(open);
@@ -47,17 +49,24 @@ export function Modal({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Focus trap + Escape saat terbuka.
+  // Focus trap + Escape saat terbuka (hanya modal paling atas yang merespons).
   useEffect(() => {
     if (!open) return;
+    if (modalIdRef.current === null) {
+      modalIdRef.current = Symbol("modal");
+    }
+    const modalId = modalIdRef.current;
+    pushModal(modalId);
     triggerRef.current = document.activeElement as HTMLElement | null;
 
     const frameId = requestAnimationFrame(() => {
+      if (!isTopModal(modalId)) return;
       const first = getFocusables(contentRef.current ?? document.body)[0];
       (first ?? contentRef.current)?.focus();
     });
 
     function onKey(e: KeyboardEvent) {
+      if (!isTopModal(modalId)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onCloseRef.current();
@@ -88,6 +97,7 @@ export function Modal({
     return () => {
       cancelAnimationFrame(frameId);
       document.removeEventListener("keydown", onKey);
+      popModal(modalId);
     };
   }, [open]);
 
@@ -123,33 +133,41 @@ export function Modal({
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="mb-4 flex items-center justify-between sticky top-0 -mx-4 sm:-mx-5 px-4 sm:px-5 -mt-4 sm:-mt-5 pt-4 sm:pt-5 pb-3 z-10"
+          className="mb-4 sticky top-0 -mx-4 sm:-mx-5 px-4 sm:px-5 -mt-4 sm:-mt-5 pt-3 sm:pt-5 pb-3 z-10"
           style={{
             backgroundColor: "var(--card)",
             borderBottom: "1px solid var(--border)",
           }}
         >
-          <h3 id={titleId} className="text-base font-semibold pr-3">
-            {title}
-          </h3>
-          <button
-            type="button"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border text-lg leading-none transition hover:bg-[var(--hover)]"
-            style={{
-              borderColor: "var(--border)",
-              color: "var(--fg)",
-              backgroundColor: "var(--bg)",
-            }}
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X size={18} />
-          </button>
+          {bodyScroll && (
+            <div
+              className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600 sm:hidden"
+              aria-hidden="true"
+            />
+          )}
+          <div className="flex items-center justify-between">
+            <h3 id={titleId} className="text-base font-semibold pr-3">
+              {title}
+            </h3>
+            <button
+              type="button"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border text-lg leading-none transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              style={{
+                borderColor: "var(--border)",
+                color: "var(--fg)",
+                backgroundColor: "var(--bg)",
+              }}
+              onClick={onClose}
+              aria-label="Tutup"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
         <div
           className={
             bodyScroll
-              ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom,0px)] sm:pb-0"
               : "min-h-0 flex-1 overflow-hidden"
           }
         >

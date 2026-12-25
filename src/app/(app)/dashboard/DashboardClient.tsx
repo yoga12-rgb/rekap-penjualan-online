@@ -28,8 +28,9 @@ import {
   startOfYearWIBKey,
   endOfYearWIBKey,
 } from "@/lib/date";
-import { AlertCircle, FileSpreadsheet, Loader2, RefreshCw, X } from "lucide-react";
+import { AlertCircle, ChevronDown, FileSpreadsheet, Loader2, RefreshCw, X } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { cn } from "@/lib/utils";
 import {
   clearScopedFilterParams,
   copyPersistentUrlParams,
@@ -160,6 +161,7 @@ export function DashboardClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isExporting, setIsExporting] = useState(false);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [filterPending, startFilterTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<DashboardTab>("trend");
   const [draftFilter, setDraftFilter] = useState<DashboardFilter>({
@@ -518,6 +520,12 @@ export function DashboardClient({
     (filter.compMode || "auto") !== "auto" ||
     !!filter.compFrom ||
     !!filter.compTo;
+  const activeExtraFilterCount = [
+    Boolean(filter.outlet),
+    Boolean(filter.merchant),
+    Boolean(filter.variant),
+    (filter.compMode || "auto") !== "auto",
+  ].filter(Boolean).length;
   const hasDraftChanges =
     draftFilter.from !== filter.from ||
     draftFilter.to !== filter.to ||
@@ -555,7 +563,32 @@ export function DashboardClient({
       <div className="card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <span>Filter</span>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              style={{
+                borderColor: "var(--border)",
+                backgroundColor: "var(--bg)",
+                color: "var(--fg)",
+              }}
+              aria-expanded={mobileFilterOpen}
+              onClick={() => setMobileFilterOpen((open) => !open)}
+            >
+              <span>Filter</span>
+              {activeExtraFilterCount > 0 && (
+                <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                  {activeExtraFilterCount}
+                </span>
+              )}
+              <ChevronDown
+                size={14}
+                className={cn(
+                  "transition-transform duration-150",
+                  mobileFilterOpen && "rotate-180",
+                )}
+              />
+            </button>
+            <span className="hidden sm:inline">Filter</span>
             {filterPending && (
               <span
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
@@ -569,10 +602,13 @@ export function DashboardClient({
               </span>
             )}
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="flex flex-wrap gap-2 sm:w-auto">
             {showResetFilter && (
               <button
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
+                className={cn(
+                  "btn-ghost h-9 px-3 text-xs sm:text-sm",
+                  !mobileFilterOpen && !hasDraftChanges && "hidden sm:inline-flex",
+                )}
                 onClick={clearFilter}
               >
                 <X size={14} />
@@ -580,15 +616,23 @@ export function DashboardClient({
               </button>
             )}
             <button
-              className="btn-primary h-9 flex-1 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm"
-              onClick={() => applyFilter()}
+              className={cn(
+                "btn-primary h-9 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm",
+                !mobileFilterOpen && !hasDraftChanges
+                  ? "hidden sm:inline-flex"
+                  : "flex-1",
+              )}
+              onClick={() => {
+                applyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
             </button>
             <button
               type="button"
-              className="btn-outline h-9 flex-1 px-3 text-xs sm:flex-none sm:text-sm"
+              className="btn-outline h-9 px-3 text-xs sm:flex-none sm:text-sm"
               onClick={exportCsv}
               disabled={
                 !hasSummaryRows ||
@@ -601,47 +645,15 @@ export function DashboardClient({
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <DateRangePicker
-            from={draftFilter.from}
-            to={draftFilter.to}
-            onFromChange={(val) => setDraftParam("from", val)}
-            onToChange={(val) => setDraftParam("to", val)}
-          />
-          {role === "super_admin" && (
-            <Field label="Outlet" htmlFor="dash-filter-outlet">
-              <Combobox
-                id="dash-filter-outlet"
-                options={outletOptions}
-                value={draftFilter.outlet}
-                onChange={(v) => setDraftParam("outlet", v)}
-                placeholder="Semua Outlet"
-                clearable
-              />
-            </Field>
-          )}
-          <Field label="Merchant" htmlFor="dash-filter-merchant">
-            <Combobox
-              id="dash-filter-merchant"
-              options={merchantOptions}
-              value={draftFilter.merchant}
-              onChange={(v) => setDraftParam("merchant", v)}
-              placeholder="Semua Merchant"
-              clearable
-            />
-          </Field>
-          <Field label="Varian Produk" htmlFor="dash-filter-variant">
-            <Combobox
-              id="dash-filter-variant"
-              options={variantOptions}
-              value={draftFilter.variant}
-              onChange={(v) => setDraftParam("variant", v)}
-              placeholder="Semua Varian"
-              clearable
-            />
-          </Field>
-        </div>
-
+        {!mobileFilterOpen && (
+          <p
+            className="text-xs sm:hidden"
+            style={{ color: "var(--muted)" }}
+          >
+            Periode aktif: <strong className="text-[color:var(--fg)]">{filter.from}</strong> s/d{" "}
+            <strong className="text-[color:var(--fg)]">{filter.to}</strong>
+          </p>
+        )}
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <PresetButton
             active={isPresetActive("today")}
@@ -693,35 +705,78 @@ export function DashboardClient({
           </PresetButton>
         </div>
 
-        <div className="border-t border-slate-100 dark:border-slate-800/60 my-2.5" />
-
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Pembanding Periode" htmlFor="dash-filter-comp-mode">
-            <select
-              id="dash-filter-comp-mode"
-              className="input w-full"
-              value={draftFilter.compMode}
-              onChange={(e) => setDraftParam("compMode", e.target.value)}
-            >
-              <option value="auto">Periode Sebelumnya (Otomatis)</option>
-              <option value="yoy">Tahun Lalu (YoY)</option>
-              <option value="custom">Periode Kustom</option>
-              <option value="none">Tanpa Pembanding</option>
-            </select>
-          </Field>
-
-          {draftFilter.compMode === "custom" && (
-            <>
-              <DateRangePicker
-                fromLabel="Bandingkan Dari"
-                toLabel="Bandingkan Sampai"
-                from={draftFilter.compFrom}
-                to={draftFilter.compTo}
-                onFromChange={(val) => setDraftParam("compFrom", val)}
-                onToChange={(val) => setDraftParam("compTo", val)}
+        <div className={cn("space-y-2.5", !mobileFilterOpen && "hidden sm:block")}>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <DateRangePicker
+              from={draftFilter.from}
+              to={draftFilter.to}
+              onFromChange={(val) => setDraftParam("from", val)}
+              onToChange={(val) => setDraftParam("to", val)}
+            />
+            {role === "super_admin" && (
+              <Field label="Outlet" htmlFor="dash-filter-outlet">
+                <Combobox
+                  id="dash-filter-outlet"
+                  options={outletOptions}
+                  value={draftFilter.outlet}
+                  onChange={(v) => setDraftParam("outlet", v)}
+                  placeholder="Semua Outlet"
+                  clearable
+                />
+              </Field>
+            )}
+            <Field label="Merchant" htmlFor="dash-filter-merchant">
+              <Combobox
+                id="dash-filter-merchant"
+                options={merchantOptions}
+                value={draftFilter.merchant}
+                onChange={(v) => setDraftParam("merchant", v)}
+                placeholder="Semua Merchant"
+                clearable
               />
-            </>
-          )}
+            </Field>
+            <Field label="Varian Produk" htmlFor="dash-filter-variant">
+              <Combobox
+                id="dash-filter-variant"
+                options={variantOptions}
+                value={draftFilter.variant}
+                onChange={(v) => setDraftParam("variant", v)}
+                placeholder="Semua Varian"
+                clearable
+              />
+            </Field>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-800/60 my-2.5" />
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Pembanding Periode" htmlFor="dash-filter-comp-mode">
+              <select
+                id="dash-filter-comp-mode"
+                className="input w-full"
+                value={draftFilter.compMode}
+                onChange={(e) => setDraftParam("compMode", e.target.value)}
+              >
+                <option value="auto">Periode Sebelumnya (Otomatis)</option>
+                <option value="yoy">Tahun Lalu (YoY)</option>
+                <option value="custom">Periode Kustom</option>
+                <option value="none">Tanpa Pembanding</option>
+              </select>
+            </Field>
+
+            {draftFilter.compMode === "custom" && (
+              <>
+                <DateRangePicker
+                  fromLabel="Bandingkan Dari"
+                  toLabel="Bandingkan Sampai"
+                  from={draftFilter.compFrom}
+                  to={draftFilter.compTo}
+                  onFromChange={(val) => setDraftParam("compFrom", val)}
+                  onToChange={(val) => setDraftParam("compTo", val)}
+                />
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -744,7 +799,7 @@ export function DashboardClient({
           style={{ borderColor: "#ef4444" }}
         >
           <div className="flex items-start gap-2">
-            <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-600" />
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
             <div className="min-w-0 flex-1">
               <div className="font-semibold">Sebagian data gagal dimuat.</div>
               <ul

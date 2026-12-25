@@ -230,7 +230,7 @@ export function SignaturePad({
             <PenLine size={14} aria-hidden />
             <span>
               {label}
-              {required && <span className="ml-0.5 text-red-600">*</span>}
+              {required && <span className="ml-0.5 text-red-600 dark:text-red-400">*</span>}
             </span>
           </label>
           {showPreview ? (
@@ -305,7 +305,7 @@ export function SignaturePad({
           />
           {strokeCount === 0 && (
             <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-xs sm:text-sm text-slate-400 select-none"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-xs sm:text-sm text-slate-600 select-none"
               aria-hidden
             >
               Goreskan tanda tangan di kotak ini (jari / mouse / stylus)

@@ -327,7 +327,7 @@ export function BundlingManageTab({
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost p-2 text-red-600"
+                      className="btn-ghost p-2 text-red-600 dark:text-red-400"
                       aria-label={`Hapus ${c.name}`}
                       onClick={() => setDeletingCashier(c)}
                     >
@@ -445,7 +445,7 @@ export function BundlingManageTab({
                       </button>
                       <button
                         type="button"
-                        className="btn-ghost p-2 text-red-600"
+                        className="btn-ghost p-2 text-red-600 dark:text-red-400"
                         aria-label={`Hapus paket ${pkg.name}`}
                         onClick={() => setDeletingPackage(pkg)}
                       >

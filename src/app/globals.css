@@ -28,8 +28,50 @@
 
 html, body { background: var(--bg); color: var(--fg); }
 
+@media (min-width: 768px) {
+  .app-sidebar {
+    width: 15rem;
+  }
+  .app-sidebar-divider {
+    display: none;
+  }
+  .app-sidebar-badge-dot {
+    display: none;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar {
+    width: 5rem;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar-label {
+    display: none;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar-divider {
+    display: block;
+    margin-left: auto;
+    margin-right: auto;
+    height: 1px;
+    width: 2rem;
+    background-color: var(--border);
+  }
+  html[data-sidebar="collapsed"] .app-sidebar-item {
+    justify-content: center;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar-header {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    justify-content: center;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar-badge-pill {
+    display: none;
+  }
+  html[data-sidebar="collapsed"] .app-sidebar-badge-dot {
+    display: inline-flex;
+  }
+}
+
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50 disabled:pointer-events-none; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] disabled:opacity-50 disabled:pointer-events-none; }
   .btn-primary { @apply btn bg-brand text-white hover:bg-red-700; }
   .btn-outline { @apply btn border bg-[var(--card)] hover:bg-[var(--hover)]; border-color: var(--border); color: var(--fg); }
   .btn-ghost   { @apply btn hover:bg-[var(--hover)] text-[color:var(--fg)]; }
@@ -68,6 +110,14 @@ html, body { background: var(--bg); color: var(--fg); }
     @apply px-3 py-2 align-top;
     border-bottom: 1px solid var(--border);
   }
+  .table tbody tr:hover td {
+    background-color: color-mix(in oklab, var(--hover) 45%, transparent);
+  }
+  .table-sticky thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
 
   .badge {
     @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
@@ -82,8 +132,28 @@ html, body { background: var(--bg); color: var(--fg); }
   100% { transform: translateX(100%); }
 }
 
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .animate-progress {
   animation: progress 1.2s ease-in-out infinite;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-progress,
+  .animate-fade-in {
+    animation: none !important;
+  }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @page {

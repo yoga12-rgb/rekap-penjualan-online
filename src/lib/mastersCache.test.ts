@@ -106,6 +106,37 @@ describe("mastersCache", () => {
       revalidate: 3600,
       tags: [MASTER_CACHE_TAGS.statementCategories],
     });
+    expect(byKey.get("statements-pending-count")).toEqual({
+      revalidate: 300,
+      tags: [MASTER_CACHE_TAGS.pendingStatements],
+    });
+  });
+
+  it("getCachedPendingStatementsCount returns count and fails safe to 0 on DB error", async () => {
+    vi.resetModules();
+    cacheCalls.length = 0;
+
+    const { getCachedPendingStatementsCount } = await import("./mastersCache");
+    const pendingEntry = cacheCalls.find(
+      (c) => c.keyParts?.[0] === "statements-pending-count",
+    );
+    expect(pendingEntry).toBeDefined();
+
+    const okChain = {
+      select: vi.fn(),
+      eq: vi.fn(async () => ({ count: 7, error: null })),
+    };
+    okChain.select.mockReturnValue(okChain);
+    fromMock.mockReturnValueOnce(okChain);
+    await expect(getCachedPendingStatementsCount()).resolves.toBe(7);
+
+    const errChain = {
+      select: vi.fn(),
+      eq: vi.fn(async () => ({ count: null, error: { message: "boom" } })),
+    };
+    errChain.select.mockReturnValue(errChain);
+    fromMock.mockReturnValueOnce(errChain);
+    await expect(getCachedPendingStatementsCount()).resolves.toBe(0);
   });
 
   it("filterOutletsForProfile scopes kasir outlets and maps to id/name", async () => {

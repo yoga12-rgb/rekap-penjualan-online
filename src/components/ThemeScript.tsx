@@ -1,6 +1,6 @@
 /**
- * Inline script untuk menerapkan tema sebelum React hydrate (anti-FOUC).
- * Membaca query param `theme=light|dark|system` (jika ada) lalu fallback ke localStorage.
+ * Inline script untuk menerapkan tema & state sidebar sebelum React hydrate (anti-FOUC & anti-layout-jump).
+ * Membaca query param `theme=light|dark|system` dan `sidebar=collapsed` lalu fallback ke localStorage.
  */
 export function ThemeScript() {
   const code = `(function(){try{
@@ -16,6 +16,18 @@ export function ThemeScript() {
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     var dark = t === 'dark' || (t === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', dark);
+
+    var s = p.get('sidebar');
+    if (s === 'collapsed') {
+      try { localStorage.setItem('rajaklana_sidebar', 'collapsed'); } catch (e) {}
+    } else {
+      try { s = localStorage.getItem('rajaklana_sidebar'); } catch (e) {}
+    }
+    if (s === 'collapsed') {
+      document.documentElement.dataset.sidebar = 'collapsed';
+    } else {
+      delete document.documentElement.dataset.sidebar;
+    }
   }catch(e){}})();`;
   return <script dangerouslySetInnerHTML={{ __html: code }} />;
 }

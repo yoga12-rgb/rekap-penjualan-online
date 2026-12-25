@@ -3,6 +3,7 @@ import type { Profile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const MASTER_CACHE_TTL_SECONDS = 3600;
+export const PENDING_STATEMENTS_CACHE_TTL_SECONDS = 300;
 
 export const MASTER_CACHE_TAGS = {
   outlets: "masters:outlets",
@@ -10,6 +11,7 @@ export const MASTER_CACHE_TAGS = {
   products: "masters:products",
   productPrices: "masters:product-prices",
   statementCategories: "masters:statement-categories",
+  pendingStatements: "statements:pending",
 } as const;
 
 export type MasterCacheTag =
@@ -296,6 +298,31 @@ export async function getCachedStatementCategories(): Promise<
   CachedResult<CachedStatementCategoryRow>
 > {
   return safeCachedRead(loadCachedStatementCategories);
+}
+
+const loadCachedPendingStatementsCount = unstable_cache(
+  async (): Promise<number> => {
+    const admin = createAdminClient();
+    const { count, error } = await admin
+      .from("product_statements")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending_spv");
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  },
+  ["statements-pending-count"],
+  {
+    revalidate: PENDING_STATEMENTS_CACHE_TTL_SECONDS,
+    tags: [MASTER_CACHE_TAGS.pendingStatements],
+  },
+);
+
+export async function getCachedPendingStatementsCount(): Promise<number> {
+  try {
+    return await loadCachedPendingStatementsCount();
+  } catch {
+    return 0;
+  }
 }
 
 export function invalidateMasterTags(...tags: MasterCacheTag[]): void {

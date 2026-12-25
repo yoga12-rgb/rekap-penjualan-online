@@ -350,7 +350,7 @@ export function TikTokManageTab({
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost p-2 text-red-600"
+                      className="btn-ghost p-2 text-red-600 dark:text-red-400"
                       aria-label={`Hapus @${acc.username}`}
                       onClick={() => setDeletingAccount(acc)}
                     >
@@ -470,7 +470,7 @@ export function TikTokManageTab({
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost p-2 text-red-600"
+                      className="btn-ghost p-2 text-red-600 dark:text-red-400"
                       aria-label={`Hapus ${ed.name}`}
                       onClick={() => setDeletingEditor(ed)}
                     >

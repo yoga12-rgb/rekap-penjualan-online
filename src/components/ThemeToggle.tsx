@@ -78,9 +78,9 @@ export function ThemeToggle() {
   }
 
   const opts: { v: ThemeParam; icon: LucideIcon; label: string }[] = [
-    { v: "light", icon: Sun, label: "Light" },
-    { v: "dark", icon: Moon, label: "Dark" },
-    { v: "system", icon: Monitor, label: "System" },
+    { v: "light", icon: Sun, label: "Terang" },
+    { v: "dark", icon: Moon, label: "Gelap" },
+    { v: "system", icon: Monitor, label: "Sistem" },
   ];
 
   return (
@@ -88,7 +88,7 @@ export function ThemeToggle() {
       className="inline-flex items-center rounded-md border p-0.5"
       style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}
       role="group"
-      aria-label="Theme toggle"
+      aria-label="Pengaturan tema"
     >
       {opts.map((o) => {
         const Icon = o.icon;
@@ -98,7 +98,7 @@ export function ThemeToggle() {
             key={o.v}
             type="button"
             onClick={() => setTheme(o.v)}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs transition ${
+            className={`flex items-center gap-1 rounded px-2 py-1 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
               active
                 ? "bg-brand text-white"
                 : "hover:bg-[var(--hover)] text-slate-600 dark:text-slate-300"

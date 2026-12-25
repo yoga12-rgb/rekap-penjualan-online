@@ -16,9 +16,16 @@ import {
   X,
 } from "lucide-react";
 import { Combobox } from "@/components/ui/Combobox";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SignaturePad } from "@/components/ui/SignaturePad";
 import { toast } from "@/components/Toast";
-import { todayWIBKey } from "@/lib/date";
+import { isoToWIBDisplay, todayWIBKey } from "@/lib/date";
+import {
+  clearDraft,
+  isStatementDraftMeaningful,
+  loadDraft,
+  saveDraft,
+} from "@/lib/formDraft";
 import {
   isGoogleReviewCategoryName,
   type GoogleReviewSnapshot,
@@ -55,6 +62,23 @@ type PendingPhoto = {
   file: File;
   previewUrl: string;
   caption: string;
+};
+
+const STATEMENT_DRAFT_KEY = "rajaklana_draft_statement_v1";
+const STATEMENT_DRAFT_VERSION = 1;
+
+type SavedStatementDraft = {
+  outletId: string;
+  statementDate: string;
+  cashierId: string | null;
+  cashierName: string;
+  division: string;
+  divisionEdited: boolean;
+  categoryId: string;
+  description: string;
+  googleReviewUrl: string;
+  googleReviewSnapshot: GoogleReviewSnapshot | null;
+  items: DraftItem[];
 };
 
 function makeDraftItem(initialMode: "master" | "manual" = "master"): DraftItem {
@@ -130,6 +154,123 @@ export function StatementFormTab({
     statementNumber: string;
     photoWarning?: string;
   } | null>(null);
+  const [restorableDraft, setRestorableDraft] = useState<{
+    data: SavedStatementDraft;
+    savedAt: number;
+  } | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+
+  const hasMeaningfulText = useMemo(
+    () =>
+      isStatementDraftMeaningful({
+        cashierName,
+        description,
+        googleReviewUrl,
+        items,
+      }),
+    [cashierName, description, googleReviewUrl, items],
+  );
+  const isDirty =
+    hasMeaningfulText ||
+    Boolean(cashierSignature) ||
+    pendingPhotos.length > 0;
+
+  useEffect(() => {
+    const loaded = loadDraft<SavedStatementDraft>(
+      STATEMENT_DRAFT_KEY,
+      STATEMENT_DRAFT_VERSION,
+    );
+    if (loaded?.data && isStatementDraftMeaningful(loaded.data)) {
+      setRestorableDraft(loaded);
+    }
+    setDraftChecked(true);
+  }, []);
+
+  useEffect(() => {
+    if (!draftChecked || restorableDraft || createdResult) return;
+    if (!hasMeaningfulText) return;
+    const timer = window.setTimeout(() => {
+      saveDraft<SavedStatementDraft>(
+        STATEMENT_DRAFT_KEY,
+        STATEMENT_DRAFT_VERSION,
+        {
+          outletId,
+          statementDate,
+          cashierId,
+          cashierName,
+          division,
+          divisionEdited,
+          categoryId,
+          description,
+          googleReviewUrl,
+          googleReviewSnapshot,
+          items,
+        },
+      );
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftChecked,
+    restorableDraft,
+    createdResult,
+    hasMeaningfulText,
+    outletId,
+    statementDate,
+    cashierId,
+    cashierName,
+    division,
+    divisionEdited,
+    categoryId,
+    description,
+    googleReviewUrl,
+    googleReviewSnapshot,
+    items,
+  ]);
+
+  useEffect(() => {
+    if (!isDirty || createdResult) return;
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty, createdResult]);
+
+  function restoreStatementDraft() {
+    if (!restorableDraft) return;
+    const d = restorableDraft.data;
+    if (role !== "kasir" && d.outletId) setOutletId(d.outletId);
+    if (d.statementDate) setStatementDate(d.statementDate);
+    setCashierId(d.cashierId ?? null);
+    setCashierName(d.cashierName ?? "");
+    if (d.division) setDivision(d.division);
+    setDivisionEdited(Boolean(d.divisionEdited));
+    if (d.categoryId) setCategoryId(d.categoryId);
+    setDescription(d.description ?? "");
+    setGoogleReviewUrl(d.googleReviewUrl ?? "");
+    setGoogleReviewSnapshot(d.googleReviewSnapshot ?? null);
+    setGoogleReviewDuplicate(null);
+    if (Array.isArray(d.items) && d.items.length > 0) {
+      setItems(
+        d.items.map((row) => ({
+          key: row.key || `item-${crypto.randomUUID()}`,
+          mode: row.mode === "manual" ? "manual" : "master",
+          product_variant_id: row.product_variant_id ?? "",
+          product_name: row.product_name ?? "",
+          qty: Number(row.qty) >= 1 ? Math.trunc(Number(row.qty)) : 1,
+        })),
+      );
+    }
+    setRestorableDraft(null);
+    toast("Draft surat dipulihkan (foto & tanda tangan perlu dilengkapi ulang)", "info");
+  }
+
+  function discardStatementDraft() {
+    clearDraft(STATEMENT_DRAFT_KEY);
+    setRestorableDraft(null);
+  }
 
   useEffect(() => {
     if (!divisionEdited) {
@@ -234,6 +375,8 @@ export function StatementFormTab({
   }
 
   function resetFormForNew() {
+    clearDraft(STATEMENT_DRAFT_KEY);
+    setRestorableDraft(null);
     for (const p of pendingPhotos) {
       URL.revokeObjectURL(p.previewUrl);
     }
@@ -344,6 +487,8 @@ export function StatementFormTab({
         photoWarning ? "info" : "success",
       );
 
+      clearDraft(STATEMENT_DRAFT_KEY);
+      setRestorableDraft(null);
       setCreatedResult({
         id: res.id,
         statementNumber: res.statementNumber,
@@ -415,6 +560,31 @@ export function StatementFormTab({
 
   return (
     <form onSubmit={handleSubmit} className="card p-3 sm:p-5 space-y-5 max-w-3xl">
+      {restorableDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs sm:text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>
+            Ditemukan draft surat tersimpan (
+            {isoToWIBDisplay(new Date(restorableDraft.savedAt).toISOString())}{" "}
+            WIB). Pulihkan draft?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-outline h-8 px-2.5 text-xs"
+              onClick={discardStatementDraft}
+            >
+              Hapus Draft
+            </button>
+            <button
+              type="button"
+              className="btn-primary h-8 px-2.5 text-xs"
+              onClick={restoreStatementDraft}
+            >
+              Pulihkan Draft
+            </button>
+          </div>
+        </div>
+      )}
       <div>
         <h2 className="text-base font-bold flex items-center gap-2">
           <FileSignature size={18} />
@@ -888,7 +1058,13 @@ export function StatementFormTab({
           type="button"
           className="btn-outline"
           disabled={submitPending}
-          onClick={onGoToList}
+          onClick={() => {
+            if (isDirty) {
+              setConfirmLeave(true);
+            } else {
+              onGoToList();
+            }
+          }}
         >
           Lihat Daftar
         </button>
@@ -912,6 +1088,20 @@ export function StatementFormTab({
           )}
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirmLeave}
+        onClose={() => setConfirmLeave(false)}
+        onConfirm={() => {
+          setConfirmLeave(false);
+          onGoToList();
+        }}
+        title="Tinggalkan form ini?"
+        message="Draft teks Anda sudah tersimpan sementara di perangkat ini, namun foto bukti dan goresan tanda tangan belum tersimpan."
+        confirmText="Lihat Daftar"
+        cancelText="Tetap di Form"
+        danger={false}
+      />
     </form>
   );
 }

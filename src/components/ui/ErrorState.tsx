@@ -13,7 +13,7 @@ export function ErrorState({
 }) {
   return (
     <div className="card p-8 text-center flex flex-col items-center gap-2">
-      <AlertTriangle size={32} className="text-red-600" aria-hidden />
+      <AlertTriangle size={32} className="text-red-600 dark:text-red-400" aria-hidden />
       <div className="text-base font-semibold" style={{ color: "var(--fg)" }}>
         {title}
       </div>

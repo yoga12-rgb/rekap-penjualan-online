@@ -58,7 +58,7 @@ export function SplashScreen() {
 
         {/* Brand Subtitle Typography */}
         <p className="text-sm sm:text-base font-bold tracking-widest text-slate-800 dark:text-slate-100 uppercase">
-          ONLINE SELLS &amp; SURVEY
+          REKAP PENJUALAN RAJAKLANA
         </p>
 
         {/* Subtle Loading Progress Bar */}

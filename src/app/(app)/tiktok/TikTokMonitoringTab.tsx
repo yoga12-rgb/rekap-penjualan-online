@@ -565,7 +565,7 @@ export function TikTokMonitoringTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold flex items-center gap-2">
-                  <UserX size={17} className="text-red-600" />
+                  <UserX size={17} className="text-red-600 dark:text-red-400" />
                   Belum Membuat Konten (0 Konten di Periode)
                 </h2>
                 <p className="text-xs mt-0.5" style={{ color: "var(--muted)" }}>

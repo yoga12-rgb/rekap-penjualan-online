@@ -95,7 +95,7 @@ export function LoginForm() {
         </div>
       </div>
       {err && (
-        <p role="alert" aria-live="polite" className="text-sm text-red-600 break-words">
+        <p role="alert" aria-live="polite" className="text-sm text-red-600 dark:text-red-400 break-words">
           {err}
         </p>
       )}

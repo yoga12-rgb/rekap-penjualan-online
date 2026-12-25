@@ -424,7 +424,7 @@ export function AdCostsClient({
           style={{ borderColor: "#ef4444" }}
         >
           <div className="flex items-start gap-2">
-            <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-600" />
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
             <div className="min-w-0 flex-1">
               <div className="font-semibold">Data biaya iklan gagal dimuat.</div>
               <div className="mt-0.5" style={{ color: "var(--muted)" }}>
@@ -495,7 +495,7 @@ export function AdCostsClient({
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  className="btn-ghost h-8 w-8 p-0"
+                  className="btn-ghost h-9 w-9 sm:h-8 sm:w-8 p-0"
                   onClick={() => openEdit(row)}
                   title="Edit biaya iklan"
                   aria-label={`Edit biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}
@@ -504,7 +504,7 @@ export function AdCostsClient({
                 </button>
                 <button
                   type="button"
-                  className="btn-ghost text-red-600 h-8 w-8 p-0"
+                  className="btn-ghost text-red-600 dark:text-red-400 h-9 w-9 sm:h-8 sm:w-8 p-0"
                   onClick={() => setDeleting(row)}
                   title="Hapus biaya iklan"
                   aria-label={`Hapus biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}
@@ -571,7 +571,7 @@ export function AdCostsClient({
                   </button>
                   <button
                     type="button"
-                    className="btn-ghost text-red-600 h-8 w-8 p-0"
+                    className="btn-ghost text-red-600 dark:text-red-400 h-9 w-9 sm:h-8 sm:w-8 p-0"
                     onClick={() => setDeleting(row)}
                     title="Hapus"
                     aria-label={`Hapus biaya iklan ${row.outlets?.name ?? ""} ${formatDateKeyID(row.cost_date)}`}

@@ -36,7 +36,7 @@ export function ConfirmDialog({
           <div className="flex items-start gap-2">
             <AlertTriangle
               size={18}
-              className={`mt-0.5 shrink-0 ${danger ? "text-red-600" : "text-slate-500"}`}
+              className={`mt-0.5 shrink-0 ${danger ? "text-red-600 dark:text-red-400" : "text-slate-600 dark:text-slate-400"}`}
             />
             <div className="text-sm space-y-1">{message}</div>
           </div>

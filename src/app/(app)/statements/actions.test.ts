@@ -28,7 +28,10 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/lib/mastersCache", () => ({
-  MASTER_CACHE_TAGS: { statementCategories: "masters:statement-categories" },
+  MASTER_CACHE_TAGS: {
+    statementCategories: "masters:statement-categories",
+    pendingStatements: "statements:pending",
+  },
   invalidateMasterTags: invalidateMasterTagsMock,
 }));
 
@@ -137,6 +140,7 @@ describe("product statement cashier linking", () => {
       cashier_id: CASHIER_ID,
       cashier_name: "BAEBY FAIRUZ HASIBUAN",
     });
+    expect(invalidateMasterTagsMock).toHaveBeenCalledWith("statements:pending");
   });
 
   it("createProductStatement stores cashier_id: null for unlisted custom cashier names", async () => {

@@ -1362,16 +1362,16 @@ function StatementDetailModal({
             </div>
             <div className="mx-auto flex h-24 items-center justify-center rounded bg-white p-1 border border-slate-200">
               {sigLoading ? (
-                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                <div className="flex items-center gap-1.5 text-xs text-slate-600">
                   <Loader2 size={14} className="animate-spin" />
                   <span>Memuat tanda tangan...</span>
                 </div>
               ) : sigError ? (
-                <div className="flex flex-col items-center gap-1 px-2 text-xs text-red-600">
+                <div className="flex flex-col items-center gap-1 px-2 text-xs text-red-700">
                   <span>Gagal memuat tanda tangan</span>
                   <button
                     type="button"
-                    className="underline font-medium hover:text-red-700"
+                    className="underline font-medium hover:text-red-800"
                     onClick={retrySignatures}
                   >
                     Muat ulang
@@ -1384,7 +1384,7 @@ function StatementDetailModal({
                   className="max-h-20 w-auto object-contain"
                 />
               ) : (
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-600">
                   Tanda tangan tidak tersedia
                 </span>
               )}
@@ -1408,16 +1408,16 @@ function StatementDetailModal({
               <>
                 <div className="mx-auto flex h-24 items-center justify-center rounded bg-white p-1 border border-slate-200">
                   {sigLoading ? (
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-600">
                       <Loader2 size={14} className="animate-spin" />
                       <span>Memuat tanda tangan...</span>
                     </div>
                   ) : sigError ? (
-                    <div className="flex flex-col items-center gap-1 px-2 text-xs text-red-600">
+                    <div className="flex flex-col items-center gap-1 px-2 text-xs text-red-700">
                       <span>Gagal memuat tanda tangan</span>
                       <button
                         type="button"
-                        className="underline font-medium hover:text-red-700"
+                        className="underline font-medium hover:text-red-800"
                         onClick={retrySignatures}
                       >
                         Muat ulang
@@ -1430,7 +1430,7 @@ function StatementDetailModal({
                       className="max-h-20 w-auto object-contain"
                     />
                   ) : (
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-slate-600">
                       Tanda tangan tidak tersedia
                     </span>
                   )}

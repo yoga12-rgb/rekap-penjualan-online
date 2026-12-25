@@ -82,7 +82,7 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
                   <div className="flex items-center justify-end gap-1">
                     <button
                       type="button"
-                      className="btn-ghost h-8 w-8 p-0"
+                      className="btn-ghost h-9 w-9 sm:h-8 sm:w-8 p-0"
                       onClick={() => openEdit(r)}
                       title={`Edit ${r.full_name ?? r.email}`}
                       aria-label={`Edit ${r.full_name ?? r.email}`}
@@ -91,7 +91,7 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost text-red-600 h-8 w-8 p-0"
+                      className="btn-ghost text-red-600 dark:text-red-400 h-9 w-9 sm:h-8 sm:w-8 p-0"
                       onClick={() => setDeleting(r)}
                       title={`Hapus ${r.full_name ?? r.email}`}
                       aria-label={`Hapus ${r.full_name ?? r.email}`}

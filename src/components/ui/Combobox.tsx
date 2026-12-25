@@ -221,7 +221,7 @@ export function Combobox({
         className="flex items-center gap-2 px-2 py-1.5 border-b"
         style={{ borderColor: "var(--border)" }}
       >
-        <Search size={14} className="text-slate-400 shrink-0" aria-hidden />
+        <Search size={14} className="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden />
         <input
           ref={inputRef}
           role="searchbox"
@@ -271,7 +271,7 @@ export function Combobox({
                   size={14}
                   className={cn(
                     "shrink-0",
-                    isSel ? "opacity-100 text-red-600" : "opacity-0",
+                    isSel ? "opacity-100 text-red-600 dark:text-red-400" : "opacity-0",
                   )}
                   aria-hidden
                 />
@@ -310,12 +310,12 @@ export function Combobox({
           disabled && "opacity-60 cursor-not-allowed",
         )}
       >
-        <span className={cn("truncate", !selected && "text-slate-400")}>
+        <span className={cn("truncate", !selected && "text-slate-500 dark:text-slate-400")}>
           {selected ? selected.label : placeholder}
         </span>
         <ChevronsUpDown
           size={14}
-          className="shrink-0 text-slate-400"
+          className="shrink-0 text-slate-500 dark:text-slate-400"
           aria-hidden
         />
       </button>
@@ -329,7 +329,7 @@ export function Combobox({
             onChange("");
             triggerRef.current?.focus();
           }}
-          className="absolute right-7 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-[var(--hover)] hover:text-red-600"
+          className="absolute right-7 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 dark:text-slate-400 hover:bg-[var(--hover)] hover:text-red-600 dark:hover:text-red-400"
         >
           <X size={13} aria-hidden />
         </button>

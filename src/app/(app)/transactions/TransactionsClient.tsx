@@ -10,16 +10,24 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { formatIDR } from "@/lib/utils";
+import { cn, formatIDR } from "@/lib/utils";
 import { toast } from "@/components/Toast";
+import {
+  clearDraft,
+  isOrderDraftMeaningful,
+  loadDraft,
+  saveDraft,
+} from "@/lib/formDraft";
 import {
   Plus,
   Trash2,
   Pencil,
   Filter,
+  ChevronDown,
   X,
   AlertCircle,
   Loader2,
@@ -75,6 +83,19 @@ type TransactionFilterKey =
   | "q"
   | "is_fake";
 const GROUPS_PER_LOAD = 12;
+const ORDER_DRAFT_KEY = "rajaklana_draft_order_v1";
+const ORDER_DRAFT_VERSION = 1;
+
+type SavedOrderDraft = {
+  outletId: string;
+  orderNumber: string;
+  merchantId: string;
+  date: string;
+  netIncome: string;
+  isFake: boolean;
+  companyExpense: string;
+  items: Item[];
+};
 const VIRTUAL_CARD_STYLE = {
   contentVisibility: "auto",
   containIntrinsicSize: "240px",
@@ -122,6 +143,9 @@ export function TransactionsClient({
   const addTransactionButtonRef = useRef<HTMLButtonElement>(null);
   const filterBarRef = useRef<HTMLDivElement>(null);
   const [openCreate, setOpenCreate] = useState(false);
+  const [createFormDirty, setCreateFormDirty] = useState(false);
+  const [confirmCloseCreate, setConfirmCloseCreate] = useState(false);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Group | null>(null);
   const [filterPending, startFilterTransition] = useTransition();
   const [deletePending, startDelete] = useTransition();
@@ -307,6 +331,13 @@ export function TransactionsClient({
     !!filter.variant ||
     !!filter.q ||
     (filter.is_fake !== "all" && !!filter.is_fake);
+  const activeExtraFilterCount = [
+    Boolean(filter.outlet),
+    Boolean(filter.merchant),
+    Boolean(filter.variant),
+    Boolean(filter.q),
+    filter.is_fake !== "all" && Boolean(filter.is_fake),
+  ].filter(Boolean).length;
   const hasDraftChanges =
     draftFilter.from !== filter.from ||
     draftFilter.to !== filter.to ||
@@ -405,12 +436,15 @@ export function TransactionsClient({
     });
   }
   function closeCreateModalAndFocusAddButton() {
+    setConfirmCloseCreate(false);
+    setCreateFormDirty(false);
     setOpenCreate(false);
     requestAnimationFrame(() => {
       addTransactionButtonRef.current?.focus();
     });
   }
   function scrollToFilterBar() {
+    setMobileFilterOpen(true);
     filterBarRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "start",
@@ -448,7 +482,35 @@ export function TransactionsClient({
       <div ref={filterBarRef} className="card p-3 space-y-2.5 scroll-mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <Filter size={16} /> Filter
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              style={{
+                borderColor: "var(--border)",
+                backgroundColor: "var(--bg)",
+                color: "var(--fg)",
+              }}
+              aria-expanded={mobileFilterOpen}
+              onClick={() => setMobileFilterOpen((open) => !open)}
+            >
+              <Filter size={14} />
+              <span>Filter</span>
+              {activeExtraFilterCount > 0 && (
+                <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                  {activeExtraFilterCount}
+                </span>
+              )}
+              <ChevronDown
+                size={14}
+                className={cn(
+                  "transition-transform duration-150",
+                  mobileFilterOpen && "rotate-180",
+                )}
+              />
+            </button>
+            <span className="hidden sm:inline-flex sm:items-center sm:gap-2">
+              <Filter size={16} /> Filter
+            </span>
             {filterPending && (
               <span
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
@@ -462,7 +524,12 @@ export function TransactionsClient({
               </span>
             )}
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div
+            className={cn(
+              "flex flex-wrap gap-2 sm:w-auto",
+              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
+            )}
+          >
             {showResetFilter && (
               <button
                 onClick={clearFilter}
@@ -473,14 +540,54 @@ export function TransactionsClient({
             )}
             <button
               className="btn-primary h-9 flex-1 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm"
-              onClick={() => applyFilter()}
+              onClick={() => {
+                applyFilter();
+                setMobileFilterOpen(false);
+              }}
               disabled={!hasDraftChanges || filterPending}
             >
               Terapkan Filter
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        {!mobileFilterOpen && (
+          <p className="text-xs sm:hidden" style={{ color: "var(--muted)" }}>
+            Periode aktif: <strong className="text-[color:var(--fg)]">{filter.from}</strong> s/d{" "}
+            <strong className="text-[color:var(--fg)]">{filter.to}</strong>
+          </p>
+        )}
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          <DatePresetButton
+            active={isPresetActive("today")}
+            onClick={() => setRangePreset("today")}
+          >
+            Hari ini
+          </DatePresetButton>
+          <DatePresetButton
+            active={isPresetActive("7d")}
+            onClick={() => setRangePreset("7d")}
+          >
+            7 Hari
+          </DatePresetButton>
+          <DatePresetButton
+            active={isPresetActive("30d")}
+            onClick={() => setRangePreset("30d")}
+          >
+            30 Hari
+          </DatePresetButton>
+          <DatePresetButton
+            active={isPresetActive("ytd")}
+            onClick={() => setRangePreset("ytd")}
+          >
+            YTD
+          </DatePresetButton>
+        </div>
+        <div
+          className={cn(
+            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7",
+            mobileFilterOpen ? "grid" : "hidden sm:grid",
+          )}
+        >
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -545,36 +652,13 @@ export function TransactionsClient({
               value={draftFilter.q}
               onChange={(e) => setDraftParam("q", e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") applyFilter();
+                if (e.key === "Enter") {
+                  applyFilter();
+                  setMobileFilterOpen(false);
+                }
               }}
             />
           </div>
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <DatePresetButton
-            active={isPresetActive("today")}
-            onClick={() => setRangePreset("today")}
-          >
-            Hari ini
-          </DatePresetButton>
-          <DatePresetButton
-            active={isPresetActive("7d")}
-            onClick={() => setRangePreset("7d")}
-          >
-            7 Hari
-          </DatePresetButton>
-          <DatePresetButton
-            active={isPresetActive("30d")}
-            onClick={() => setRangePreset("30d")}
-          >
-            30 Hari
-          </DatePresetButton>
-          <DatePresetButton
-            active={isPresetActive("ytd")}
-            onClick={() => setRangePreset("ytd")}
-          >
-            YTD
-          </DatePresetButton>
         </div>
       </div>
 
@@ -682,7 +766,7 @@ export function TransactionsClient({
                       <Pencil size={16} />
                     </button>
                     <button
-                      className="btn-ghost text-red-600"
+                      className="btn-ghost text-red-600 dark:text-red-400"
                       onClick={() => setDeletingOrder(g)}
                       title="Hapus transaksi"
                     >
@@ -858,7 +942,13 @@ export function TransactionsClient({
 
       <Modal
         open={openCreate}
-        onClose={() => setOpenCreate(false)}
+        onClose={() => {
+          if (createFormDirty) {
+            setConfirmCloseCreate(true);
+          } else {
+            setOpenCreate(false);
+          }
+        }}
         title="Tambah Transaksi"
         size="xl"
         bodyScroll={false}
@@ -869,9 +959,25 @@ export function TransactionsClient({
           outlets={outlets}
           merchants={merchants}
           variants={variants}
+          onDirtyChange={setCreateFormDirty}
           onDone={closeCreateModalAndFocusAddButton}
         />
       </Modal>
+
+      <ConfirmDialog
+        open={confirmCloseCreate}
+        onClose={() => setConfirmCloseCreate(false)}
+        onConfirm={() => {
+          setConfirmCloseCreate(false);
+          setCreateFormDirty(false);
+          setOpenCreate(false);
+        }}
+        title="Tutup form tambah transaksi?"
+        message="Isian yang belum disimpan tersimpan sementara sebagai draft di perangkat ini."
+        confirmText="Tutup"
+        cancelText="Lanjut Mengisi"
+        danger={false}
+      />
 
       <Modal
         open={!!editingOrder}
@@ -1090,6 +1196,7 @@ function CreateOrderForm({
   outlets,
   merchants,
   variants,
+  onDirtyChange,
   onDone,
 }: {
   role: "super_admin" | "kasir";
@@ -1097,6 +1204,7 @@ function CreateOrderForm({
   outlets: Option[];
   merchants: Option[];
   variants: Variant[];
+  onDirtyChange?: (dirty: boolean) => void;
   onDone: () => void;
 }) {
   const [pending, start] = useTransition();
@@ -1114,6 +1222,97 @@ function CreateOrderForm({
   const [items, setItems] = useState<Item[]>([
     { key: 1, product_variant_id: "", qty: 1, initial_price: "" },
   ]);
+  const [restorableDraft, setRestorableDraft] = useState<{
+    data: SavedOrderDraft;
+    savedAt: number;
+  } | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
+
+  const isDirty = useMemo(
+    () =>
+      isOrderDraftMeaningful({
+        orderNumber,
+        merchantId,
+        netIncome,
+        companyExpense,
+        items,
+      }),
+    [orderNumber, merchantId, netIncome, companyExpense, items],
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    const loaded = loadDraft<SavedOrderDraft>(
+      ORDER_DRAFT_KEY,
+      ORDER_DRAFT_VERSION,
+    );
+    if (loaded?.data && isOrderDraftMeaningful(loaded.data)) {
+      setRestorableDraft(loaded);
+    }
+    setDraftChecked(true);
+  }, []);
+
+  useEffect(() => {
+    if (!draftChecked || restorableDraft) return;
+    if (!isDirty) return;
+    const timer = window.setTimeout(() => {
+      saveDraft<SavedOrderDraft>(ORDER_DRAFT_KEY, ORDER_DRAFT_VERSION, {
+        outletId,
+        orderNumber,
+        merchantId,
+        date,
+        netIncome,
+        isFake,
+        companyExpense,
+        items,
+      });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftChecked,
+    restorableDraft,
+    isDirty,
+    outletId,
+    orderNumber,
+    merchantId,
+    date,
+    netIncome,
+    isFake,
+    companyExpense,
+    items,
+  ]);
+
+  function restoreOrderDraft() {
+    if (!restorableDraft) return;
+    const d = restorableDraft.data;
+    if (role !== "kasir" && d.outletId) setOutletId(d.outletId);
+    setOrderNumber(d.orderNumber ?? "");
+    setMerchantId(d.merchantId ?? "");
+    if (d.date) setDate(d.date);
+    setNetIncome(d.netIncome ?? "");
+    setIsFake(Boolean(d.isFake));
+    setCompanyExpense(d.companyExpense ?? "");
+    if (Array.isArray(d.items) && d.items.length > 0) {
+      setItems(
+        d.items.map((it, idx) => ({
+          key: typeof it.key === "number" ? it.key : idx + 1,
+          product_variant_id: it.product_variant_id ?? "",
+          qty: Number(it.qty) >= 1 ? Number(it.qty) : 1,
+          initial_price: it.initial_price ?? "",
+        })),
+      );
+    }
+    setRestorableDraft(null);
+    toast("Draft transaksi dipulihkan", "info");
+  }
+
+  function discardOrderDraft() {
+    clearDraft(ORDER_DRAFT_KEY);
+    setRestorableDraft(null);
+  }
   const variantOptions = useMemo(
     () =>
       variants.map((v) => ({
@@ -1220,6 +1419,8 @@ function CreateOrderForm({
       });
       if ((res as any)?.error) toast((res as any).error, "error");
       else {
+        clearDraft(ORDER_DRAFT_KEY);
+        onDirtyChange?.(false);
         toast("Transaksi tersimpan", "success");
         onDone();
       }
@@ -1232,6 +1433,31 @@ function CreateOrderForm({
 
   return (
     <form onSubmit={onSubmit} className="flex h-full min-h-0 min-w-0 flex-col">
+      {restorableDraft && (
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>
+            Ditemukan draft transaksi tersimpan (
+            {isoToWIBDisplay(new Date(restorableDraft.savedAt).toISOString())}{" "}
+            WIB). Pulihkan draft?
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="btn-outline h-8 px-2.5 text-xs"
+              onClick={discardOrderDraft}
+            >
+              Hapus Draft
+            </button>
+            <button
+              type="button"
+              className="btn-primary h-8 px-2.5 text-xs"
+              onClick={restoreOrderDraft}
+            >
+              Pulihkan Draft
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:flex-row lg:gap-3">
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:gap-3">
           <div
@@ -1396,7 +1622,7 @@ function CreateOrderForm({
                   <div className="absolute right-2 top-2 md:static md:col-span-1 md:flex md:justify-end md:pb-0.5">
                     <button
                       type="button"
-                      className="btn-ghost text-red-600 h-10 w-10 p-0"
+                      className="btn-ghost text-red-600 dark:text-red-400 h-10 w-10 p-0"
                       onClick={() => removeItem(i)}
                       disabled={items.length === 1}
                       title="Hapus baris"
@@ -1411,7 +1637,7 @@ function CreateOrderForm({
 
           <div className="lg:hidden mt-2 border-t pt-4" style={{ borderColor: "var(--border)" }}>
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-              <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded text-red-600 focus:ring-red-500" />
+              <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded accent-brand focus:ring-red-500" />
               Tandai sebagai Fake Order
             </label>
             {isFake && (
@@ -1471,7 +1697,7 @@ function CreateOrderForm({
               )}
             </div>
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
-              <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded text-red-600 focus:ring-red-500" />
+              <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded accent-brand focus:ring-red-500" />
               Tandai sebagai Fake Order
             </label>
             {isFake && (
@@ -1948,7 +2174,7 @@ function EditOrderForm({
               <div className="absolute right-2 top-2 md:static md:col-span-1 md:flex md:justify-end md:pb-0.5">
                 <button
                   type="button"
-                  className="btn-ghost text-red-600 h-10 w-10 p-0"
+                  className="btn-ghost text-red-600 dark:text-red-400 h-10 w-10 p-0"
                   onClick={() => removeItem(i)}
                   disabled={items.length === 1}
                   title="Hapus baris"
@@ -1982,7 +2208,7 @@ function EditOrderForm({
         </div>
         <div className="min-w-0 text-left sm:text-right space-y-1">
           <label className="flex sm:justify-end items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-            <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded text-red-600 focus:ring-red-500" />
+            <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded accent-brand focus:ring-red-500" />
             Tandai sebagai Fake Order
           </label>
           

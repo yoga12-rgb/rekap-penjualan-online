@@ -758,7 +758,7 @@ export function TikTokLogsTab({
                         </button>
                         <button
                           type="button"
-                          className="btn-ghost p-2 text-red-600"
+                          className="btn-ghost p-2 text-red-600 dark:text-red-400"
                           aria-label="Hapus catatan"
                           onClick={() => setDeletingLog(log)}
                         >
@@ -886,7 +886,7 @@ export function TikTokLogsTab({
                             </button>
                             <button
                               type="button"
-                              className="btn-ghost px-2 py-1 text-red-600"
+                              className="btn-ghost px-2 py-1 text-red-600 dark:text-red-400"
                               title="Hapus catatan"
                               aria-label="Hapus catatan"
                               onClick={() => setDeletingLog(log)}

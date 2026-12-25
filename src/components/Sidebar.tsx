@@ -22,50 +22,66 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  formatBadgeCount,
+  getSidebarGroups,
+  isRouteActive,
+  type NavIconKey,
+  type NavItemDef,
+} from "@/lib/navMenu";
+import {
   SIDEBAR_PARAM,
   hrefWithCurrentOrPersistentParams,
 } from "@/lib/urlParams";
 
 const SIDEBAR_STORAGE_KEY = "rajaklana_sidebar";
 
-type Item = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean };
-
-const MAIN: Item[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/transactions", label: "Transaksi", icon: ReceiptText },
-  { href: "/ad-costs", label: "Biaya Iklan", icon: Megaphone },
-  { href: "/surveys", label: "Survey", icon: ClipboardList },
-  { href: "/tiktok", label: "Konten TikTok", icon: Clapperboard },
-  { href: "/bundling", label: "Promo Bundling", icon: Gift },
-  { href: "/statements", label: "Berita Acara", icon: FileSignature },
-  { href: "/reports/matrix", label: "Matriks Omset", icon: Table, adminOnly: true },
-];
-
-const MASTERS: Item[] = [
-  { href: "/masters/outlets", label: "Outlet", icon: Store },
-  { href: "/masters/merchants", label: "Food Merchant", icon: UtensilsCrossed },
-  { href: "/masters/products", label: "Produk & Varian", icon: Package },
-  { href: "/masters/surveys", label: "Survey", icon: ClipboardList },
-  { href: "/masters/users", label: "Akun Kasir", icon: Users },
-  { href: "/masters/user-presence", label: "User Online", icon: Activity },
-];
+const ICON_MAP: Record<NavIconKey, LucideIcon> = {
+  layoutDashboard: LayoutDashboard,
+  receiptText: ReceiptText,
+  clipboardList: ClipboardList,
+  clapperboard: Clapperboard,
+  gift: Gift,
+  fileSignature: FileSignature,
+  megaphone: Megaphone,
+  table: Table,
+  package: Package,
+  store: Store,
+  utensilsCrossed: UtensilsCrossed,
+  users: Users,
+  activity: Activity,
+};
 
 export function Sidebar({
   isAdmin,
+  pendingStatementsCount = 0,
 }: {
   isAdmin: boolean;
+  pendingStatementsCount?: number;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     try {
-      const urlSidebar = new URLSearchParams(window.location.search).get(SIDEBAR_PARAM);
+      const urlSidebar = new URLSearchParams(window.location.search).get(
+        SIDEBAR_PARAM,
+      );
       if (urlSidebar === "collapsed") {
         localStorage.setItem(SIDEBAR_STORAGE_KEY, "collapsed");
+        document.documentElement.dataset.sidebar = "collapsed";
         setCollapsed(true);
         return;
       }
-      setCollapsed(localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed");
+      const storedCollapsed =
+        document.documentElement.dataset.sidebar === "collapsed" ||
+        localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed";
+      if (storedCollapsed) {
+        document.documentElement.dataset.sidebar = "collapsed";
+      } else {
+        delete document.documentElement.dataset.sidebar;
+      }
+      setCollapsed(storedCollapsed);
     } catch {
       // Abaikan jika storage tidak tersedia
     }
@@ -75,7 +91,15 @@ export function Sidebar({
     setCollapsed((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "collapsed" : "expanded");
+        localStorage.setItem(
+          SIDEBAR_STORAGE_KEY,
+          next ? "collapsed" : "expanded",
+        );
+        if (next) {
+          document.documentElement.dataset.sidebar = "collapsed";
+        } else {
+          delete document.documentElement.dataset.sidebar;
+        }
         const params = new URLSearchParams(window.location.search);
         if (params.has(SIDEBAR_PARAM)) {
           if (next) params.set(SIDEBAR_PARAM, "collapsed");
@@ -91,11 +115,16 @@ export function Sidebar({
     });
   }
 
+  const groups = getSidebarGroups(isAdmin);
+  const pendingBadge = isAdmin
+    ? formatBadgeCount(pendingStatementsCount)
+    : null;
+
   return (
     <aside
       className={cn(
-        "hidden md:flex sticky top-0 z-30 shrink-0 border-r flex-col h-screen transition-[width] duration-200",
-        collapsed ? "w-20" : "w-60",
+        "app-sidebar hidden md:flex sticky top-0 z-30 shrink-0 border-r flex-col h-screen",
+        mounted && "transition-[width] duration-200",
       )}
       style={{
         borderColor: "var(--border)",
@@ -104,14 +133,13 @@ export function Sidebar({
       }}
     >
       <div
-        className={cn(
-          "p-4 border-b flex items-center justify-between gap-2",
-          collapsed && "px-3 justify-center",
-        )}
+        className="app-sidebar-header p-4 border-b flex items-center justify-between gap-2"
         style={{ borderColor: "var(--border)" }}
       >
-        <div className={cn(collapsed && "hidden")}>
-          <div className="font-bold text-lg leading-tight">Rajaklana</div>
+        <div className="app-sidebar-label min-w-0">
+          <div className="font-bold text-lg leading-tight truncate">
+            Rajaklana
+          </div>
           <div className="text-xs" style={{ color: "var(--muted)" }}>
             Sales Recap
           </div>
@@ -119,7 +147,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={toggleCollapsed}
-          className="inline-flex btn-ghost h-9 w-9 p-0"
+          className="inline-flex btn-ghost h-9 w-9 p-0 shrink-0"
           aria-label={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
           title={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
         >
@@ -130,77 +158,122 @@ export function Sidebar({
           )}
         </button>
       </div>
-        <nav className="p-2 text-sm flex-1 overflow-y-auto">
-          {MAIN.filter((it) => !it.adminOnly || isAdmin).map((it) => (
-            <NavItem key={it.href} collapsed={collapsed} {...it} />
-          ))}
-          {isAdmin && (
-            <>
-              <div
-                className={cn(
-                  "px-3 pt-4 pb-1 text-xs font-semibold uppercase",
-                  collapsed && "md:px-0 md:text-center",
-                )}
-                style={{ color: "var(--muted)" }}
-              >
-                <span className={cn(collapsed && "md:hidden")}>
-                  Master Data
-                </span>
-                <span
-                  className={cn(
-                    "hidden",
-                    collapsed &&
-                      "md:mx-auto md:block md:h-px md:w-8 md:bg-[var(--border)]",
-                  )}
-                  aria-hidden
+      <nav
+        aria-label="Navigasi Utama"
+        className={cn(
+          "p-2 text-sm flex-1 space-y-1",
+          collapsed ? "overflow-visible" : "overflow-y-auto",
+        )}
+      >
+        {groups.map((group, groupIndex) => (
+          <div key={group.id} className={cn(groupIndex > 0 && "pt-2.5")}>
+            <div
+              className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--muted)" }}
+            >
+              <span className="app-sidebar-label">{group.label}</span>
+              <span className="app-sidebar-divider" aria-hidden="true" />
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => (
+                <NavItem
+                  key={item.href}
+                  item={item}
+                  collapsed={collapsed}
+                  badge={
+                    item.badgeKey === "pendingStatements" ? pendingBadge : null
+                  }
+                  pendingCount={pendingStatementsCount}
                 />
-              </div>
-              {MASTERS.map((it) => (
-                <NavItem key={it.href} collapsed={collapsed} {...it} />
               ))}
-            </>
-          )}
-        </nav>
-        <div
-          className={cn("border-t p-3 text-[11px]", collapsed && "md:hidden")}
-          style={{ borderColor: "var(--border)", color: "var(--muted)" }}
-        >
-          Copyright {new Date().getFullYear()} Rajaklana
-        </div>
-      </aside>
+            </div>
+          </div>
+        ))}
+      </nav>
+      <div
+        className="app-sidebar-label border-t p-3 text-[11px]"
+        style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+      >
+        Copyright {new Date().getFullYear()} Rajaklana
+      </div>
+    </aside>
   );
 }
 
 function NavItem({
-  href,
-  label,
-  icon: Icon,
+  item,
   collapsed,
-}: Item & { collapsed: boolean }) {
+  badge,
+  pendingCount,
+}: {
+  item: NavItemDef;
+  collapsed: boolean;
+  badge: string | null;
+  pendingCount: number;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const active = pathname === href || pathname.startsWith(href + "/");
+  const Icon = ICON_MAP[item.icon];
+  const active = isRouteActive(pathname, item.href);
+
   return (
     <Link
-      href={hrefWithCurrentOrPersistentParams(href, pathname, searchParams)}
+      href={hrefWithCurrentOrPersistentParams(
+        item.href,
+        pathname,
+        searchParams,
+      )}
       prefetch={false}
-      title={collapsed ? label : undefined}
+      aria-label={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-md px-3 py-2 transition",
-        collapsed && "md:justify-center md:px-2",
+        "app-sidebar-item group relative flex items-center gap-2.5 rounded-md px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
         active
           ? "bg-red-50 text-red-700 font-medium dark:bg-red-900/30 dark:text-red-300"
           : "hover:bg-[var(--hover)]",
       )}
       style={!active ? { color: "var(--fg)" } : undefined}
     >
-      <Icon
-        size={18}
-        className={active ? "text-red-600 dark:text-red-300" : ""}
-        style={!active ? { color: "var(--muted)" } : undefined}
-      />
-      <span className={cn(collapsed && "md:hidden")}>{label}</span>
+      <span className="relative inline-flex shrink-0">
+        <Icon
+          size={18}
+          className={active ? "text-red-600 dark:text-red-300" : ""}
+          style={!active ? { color: "var(--muted)" } : undefined}
+          aria-hidden="true"
+        />
+        {badge && (
+          <span
+            aria-hidden="true"
+            className="app-sidebar-badge-dot absolute -right-2 -top-1.5 min-w-[16px] h-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
+          >
+            {badge}
+          </span>
+        )}
+      </span>
+      <span className="app-sidebar-label flex-1 truncate">{item.label}</span>
+      {badge && (
+        <span
+          aria-label={`${pendingCount} menunggu persetujuan`}
+          className="app-sidebar-badge-pill ml-auto inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white"
+        >
+          {badge}
+        </span>
+      )}
+      {collapsed && (
+        <span
+          role="tooltip"
+          className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+          style={{
+            backgroundColor: "var(--card)",
+            borderColor: "var(--border)",
+            color: "var(--fg)",
+            boxShadow: "var(--shadow-popover)",
+          }}
+        >
+          {item.label}
+          {badge ? ` (${badge})` : ""}
+        </span>
+      )}
     </Link>
   );
 }

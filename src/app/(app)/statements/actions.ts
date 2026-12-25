@@ -420,6 +420,7 @@ export async function createProductStatement(rawInput: {
   }
 
   revalidatePath("/statements");
+  invalidateMasterTags(MASTER_CACHE_TAGS.pendingStatements);
   return {
     ok: true,
     id: created.id as string,
@@ -613,6 +614,7 @@ export async function deleteProductStatement(id: string) {
   }
 
   revalidatePath("/statements");
+  invalidateMasterTags(MASTER_CACHE_TAGS.pendingStatements);
   return { ok: true };
 }
 
@@ -739,6 +741,7 @@ export async function approveProductStatement(
 
   revalidatePath("/statements");
   revalidatePath(`/statements/${id}/print`);
+  invalidateMasterTags(MASTER_CACHE_TAGS.pendingStatements);
   return { ok: true };
 }
 
@@ -773,6 +776,7 @@ export async function rejectProductStatement(
 
   revalidatePath("/statements");
   revalidatePath(`/statements/${id}/print`);
+  invalidateMasterTags(MASTER_CACHE_TAGS.pendingStatements);
   return { ok: true };
 }
 
@@ -807,6 +811,7 @@ export async function reopenProductStatement(id: string) {
 
   revalidatePath("/statements");
   revalidatePath(`/statements/${id}/print`);
+  invalidateMasterTags(MASTER_CACHE_TAGS.pendingStatements);
   return { ok: true };
 }
 

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -16,30 +16,54 @@ import {
   UtensilsCrossed,
   Users,
   Activity,
-  Plus,
+  LayoutGrid,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScrollLock } from "@/lib/useScrollLock";
+import { isTopModal, popModal, pushModal } from "@/lib/modalStack";
+import {
+  formatBadgeCount,
+  getMobileNavConfig,
+  isMobilePopupActive,
+  isRouteActive,
+  type NavIconKey,
+  type NavItemDef,
+} from "@/lib/navMenu";
 import { hrefWithCurrentOrPersistentParams } from "@/lib/urlParams";
 
-type MainTab = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
+const ICON_MAP: Record<NavIconKey, LucideIcon> = {
+  layoutDashboard: LayoutDashboard,
+  receiptText: ReceiptText,
+  clipboardList: ClipboardList,
+  clapperboard: Clapperboard,
+  gift: Gift,
+  fileSignature: FileSignature,
+  megaphone: Megaphone,
+  table: Table,
+  package: Package,
+  store: Store,
+  utensilsCrossed: UtensilsCrossed,
+  users: Users,
+  activity: Activity,
 };
 
-type QuickItem = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-};
-
-export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
+export function MobileNavbar({
+  isAdmin = false,
+  pendingStatementsCount = 0,
+}: {
+  isAdmin?: boolean;
+  pendingStatementsCount?: number;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
+  const modalIdRef = useRef<symbol | null>(null);
+  const dialogTitleId = useId();
   useScrollLock(isOpen);
 
   // Close popup automatically whenever route/params change
@@ -47,61 +71,50 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
     setIsOpen(false);
   }, [pathname, searchParams]);
 
-  // Close on Escape key
+  // Manage modal stack, Escape key, and focus handoff when popup opens/closes
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setIsOpen(false);
+    if (isOpen) {
+      wasOpenRef.current = true;
+      if (modalIdRef.current === null) {
+        modalIdRef.current = Symbol("mobile-nav-popup");
+      }
+      const modalId = modalIdRef.current;
+      pushModal(modalId);
+      const frameId = requestAnimationFrame(() => {
+        if (isTopModal(modalId)) {
+          closeButtonRef.current?.focus();
+        }
+      });
+
+      function onKeyDown(e: KeyboardEvent) {
+        if (e.key === "Escape" && isTopModal(modalId)) {
+          e.preventDefault();
+          setIsOpen(false);
+        }
+      }
+
+      document.addEventListener("keydown", onKeyDown);
+      return () => {
+        cancelAnimationFrame(frameId);
+        document.removeEventListener("keydown", onKeyDown);
+        popModal(modalId);
+      };
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
-  const leftTabs: MainTab[] = [
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/transactions", label: "Transaksi", icon: ReceiptText },
-  ];
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [isOpen]);
 
-  const rightTabs: MainTab[] = isAdmin
-    ? [
-        { href: "/reports/matrix", label: "Matriks", icon: Table },
-        { href: "/surveys", label: "Survey", icon: ClipboardList },
-      ]
-    : [
-        { href: "/surveys", label: "Survey", icon: ClipboardList },
-        { href: "/tiktok", label: "TikTok", icon: Clapperboard },
-      ];
+  const admin = Boolean(isAdmin);
+  const { leftTabs, rightTabs, popupSections } = getMobileNavConfig(admin);
+  const isSubMenuRouteActive = isMobilePopupActive(pathname, admin);
+  const pendingBadge = admin ? formatBadgeCount(pendingStatementsCount) : null;
 
-  // Quick Action items inside popup
-  const quickItems: QuickItem[] = isAdmin
-    ? [
-        { href: "/tiktok", label: "TikTok", icon: Clapperboard },
-        { href: "/bundling", label: "Bundling", icon: Gift },
-        { href: "/statements", label: "Berita Acara", icon: FileSignature },
-        { href: "/ad-costs", label: "Iklan", icon: Megaphone },
-        { href: "/masters/products", label: "Produk", icon: Package },
-        { href: "/masters/outlets", label: "Outlet", icon: Store },
-        { href: "/masters/merchants", label: "Merchant", icon: UtensilsCrossed },
-        { href: "/masters/users", label: "Kasir", icon: Users },
-        { href: "/masters/user-presence", label: "Online", icon: Activity },
-        { href: "/masters/surveys", label: "Survey", icon: ClipboardList },
-      ]
-    : [
-        { href: "/bundling", label: "Bundling", icon: Gift },
-        { href: "/statements", label: "Berita Acara", icon: FileSignature },
-        { href: "/ad-costs", label: "Biaya Iklan", icon: Megaphone },
-      ];
-
-  const isSubMenuRouteActive =
-    pathname.startsWith("/ad-costs") ||
-    pathname.startsWith("/masters") ||
-    pathname.startsWith("/bundling") ||
-    pathname.startsWith("/statements") ||
-    (Boolean(isAdmin) && pathname.startsWith("/tiktok"));
-
-  function renderTab(tab: MainTab) {
-    const isActive =
-      pathname === tab.href ||
-      (tab.href !== "/" && pathname.startsWith(tab.href + "/"));
+  function renderTab(tab: NavItemDef) {
+    const Icon = ICON_MAP[tab.icon];
+    const isActive = isRouteActive(pathname, tab.href);
 
     return (
       <Link
@@ -114,14 +127,14 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
         prefetch={false}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "relative flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-full py-1.5 px-1 rounded-full transition-all duration-200 active:scale-90",
+          "relative flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-full py-1.5 px-1 rounded-full transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
           isActive
             ? "text-red-700 dark:text-red-300 font-semibold"
-            : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200",
+            : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200",
         )}
       >
-        <tab.icon
-          size={23}
+        <Icon
+          size={22}
           className={cn(
             "transition-transform duration-200",
             isActive && "scale-110",
@@ -156,9 +169,14 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
       >
         {/* Quick Hub Popup (Floating Capsule Above) */}
         {isOpen && (
-          <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-full max-w-[350px] sm:max-w-[420px] z-50 pointer-events-auto transition-all duration-200 ease-out origin-bottom">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={dialogTitleId}
+            className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-full max-w-[360px] sm:max-w-[420px] z-50 pointer-events-auto transition-all duration-200 ease-out origin-bottom"
+          >
             <div
-              className="rounded-3xl border p-4 shadow-2xl backdrop-blur-2xl"
+              className="rounded-3xl border p-4 max-h-[75dvh] overflow-y-auto shadow-2xl backdrop-blur-2xl"
               style={{
                 borderColor: "var(--border)",
                 backgroundColor:
@@ -168,67 +186,93 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
               }}
             >
               <div
-                className="flex items-center justify-between px-1 pb-2.5 mb-2.5 border-b"
+                className="flex items-center justify-between px-1 pb-2.5 mb-3 border-b"
                 style={{ borderColor: "var(--border)" }}
               >
                 <span
+                  id={dialogTitleId}
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: "var(--muted)" }}
                 >
-                  {isAdmin ? "Menu Lainnya" : "Pintasan Menu"}
+                  {admin ? "Semua Menu" : "Menu Lainnya"}
                 </span>
                 <button
+                  ref={closeButtonRef}
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-1 rounded-full text-[color:var(--muted)] hover:bg-[var(--hover)] hover:text-[color:var(--fg)] transition-colors"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[color:var(--muted)] hover:bg-[var(--hover)] hover:text-[color:var(--fg)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                   aria-label="Tutup menu"
                 >
-                  <X size={16} />
+                  <X size={18} />
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {quickItems.map((item) => {
-                  const isActive =
-                    pathname === item.href ||
-                    (item.href !== "/" && pathname.startsWith(item.href + "/"));
-
-                  return (
-                    <Link
-                      key={item.href}
-                      href={hrefWithCurrentOrPersistentParams(
-                        item.href,
-                        pathname,
-                        searchParams,
-                      )}
-                      prefetch={false}
-                      onClick={() => setIsOpen(false)}
-                      className={cn(
-                        "group flex flex-col items-center justify-center p-2 rounded-2xl transition-all duration-150 active:scale-90",
-                        isActive
-                          ? "bg-red-500/15 text-red-700 dark:text-red-300 font-semibold"
-                          : "hover:bg-[var(--hover)] text-slate-700 dark:text-slate-200",
-                      )}
+              <div className="space-y-4">
+                {popupSections.map((section) => (
+                  <div key={section.id}>
+                    <div
+                      className="px-1 mb-2 text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--muted)" }}
                     >
-                      <div
-                        className={cn(
-                          "h-11 w-11 rounded-2xl flex items-center justify-center mb-1 transition-transform group-hover:scale-105",
-                          isActive
-                            ? "bg-brand text-white shadow-md shadow-red-900/30"
-                            : "bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300",
-                        )}
-                      >
-                        <item.icon
-                          size={21}
-                          strokeWidth={isActive ? 2.5 : 1.85}
-                        />
-                      </div>
-                      <span className="text-[11px] leading-tight text-center truncate max-w-full font-medium">
-                        {item.label}
-                      </span>
-                    </Link>
-                  );
-                })}
+                      {section.label}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {section.items.map((item) => {
+                        const Icon = ICON_MAP[item.icon];
+                        const isActive = isRouteActive(pathname, item.href);
+                        const badge =
+                          item.badgeKey === "pendingStatements"
+                            ? pendingBadge
+                            : null;
+
+                        return (
+                          <Link
+                            key={item.href}
+                            href={hrefWithCurrentOrPersistentParams(
+                              item.href,
+                              pathname,
+                              searchParams,
+                            )}
+                            prefetch={false}
+                            onClick={() => setIsOpen(false)}
+                            aria-current={isActive ? "page" : undefined}
+                            className={cn(
+                              "group relative flex flex-col items-center justify-start p-2 rounded-2xl transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                              isActive
+                                ? "bg-red-500/15 text-red-700 dark:text-red-300 font-semibold"
+                                : "hover:bg-[var(--hover)] text-slate-700 dark:text-slate-200",
+                            )}
+                          >
+                            <div
+                              className={cn(
+                                "relative h-11 w-11 rounded-2xl flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105",
+                                isActive
+                                  ? "bg-brand text-white shadow-md shadow-red-900/30"
+                                  : "bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300",
+                              )}
+                            >
+                              <Icon
+                                size={21}
+                                strokeWidth={isActive ? 2.5 : 1.85}
+                              />
+                              {badge && (
+                                <span
+                                  aria-label={`${pendingStatementsCount} menunggu persetujuan`}
+                                  className="absolute -right-1.5 -top-1.5 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
+                                >
+                                  {badge}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] leading-tight text-center font-medium line-clamp-2">
+                              {item.label}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -250,29 +294,35 @@ export function MobileNavbar({ isAdmin }: { isAdmin?: boolean }) {
             {leftTabs.map(renderTab)}
           </div>
 
-          {/* Central Expandable Toggle Button (+) */}
+          {/* Central Menu Toggle Button */}
           <div className="flex items-center justify-center px-2">
             <button
+              ref={triggerRef}
               type="button"
               onClick={() => setIsOpen((prev) => !prev)}
-              aria-label={isOpen ? "Tutup menu lainnya" : "Buka menu lainnya"}
+              aria-label={isOpen ? "Tutup semua menu" : "Buka semua menu"}
               aria-expanded={isOpen}
               className={cn(
-                "relative flex items-center justify-center h-12 w-12 rounded-full bg-brand hover:bg-red-700 text-white shadow-lg shadow-red-900/35 transition-all duration-200 active:scale-90",
+                "relative flex flex-col items-center justify-center h-12 w-12 rounded-full bg-brand hover:bg-red-700 text-white shadow-lg shadow-red-900/35 transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)]",
                 isOpen && "bg-red-700 ring-2 ring-red-400/50",
                 isSubMenuRouteActive &&
                   !isOpen &&
                   "ring-2 ring-red-500 ring-offset-2 dark:ring-offset-slate-900",
               )}
             >
-              <Plus
-                size={25}
-                strokeWidth={2.5}
-                className={cn(
-                  "transition-transform duration-300 ease-in-out",
-                  isOpen && "rotate-45",
-                )}
-              />
+              {isOpen ? (
+                <X size={22} strokeWidth={2.5} aria-hidden="true" />
+              ) : (
+                <LayoutGrid size={21} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              {pendingBadge && !isOpen && (
+                <span
+                  aria-label={`${pendingStatementsCount} Berita Acara menunggu persetujuan`}
+                  className="absolute -right-1 -top-1 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
+                >
+                  {pendingBadge}
+                </span>
+              )}
             </button>
           </div>
 

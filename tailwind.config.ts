@@ -5,14 +5,23 @@ const config: Config = {
   darkMode: "class",
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          "var(--font-sans)",
+          "ui-sans-serif",
+          "system-ui",
+          "-apple-system",
+          "sans-serif",
+        ],
+      },
       colors: {
         brand: {
           DEFAULT: "#b91c1c",
-          foreground: "#ffffff"
-        }
-      }
-    }
+          foreground: "#ffffff",
+        },
+      },
+    },
   },
-  plugins: []
+  plugins: [],
 };
 export default config;

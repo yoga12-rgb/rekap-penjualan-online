@@ -1,6 +1,7 @@
 "use client";
 import { createClient } from "@/lib/supabase/client";
 import { useState } from "react";
+import { LogOut } from "lucide-react";
 
 export function LogoutButton() {
   const [loading, setLoading] = useState(false);
@@ -12,8 +13,14 @@ export function LogoutButton() {
     window.location.replace("/login");
   }
   return (
-    <button onClick={logout} disabled={loading} className="btn-outline">
-      {loading ? "Keluar..." : "Logout"}
+    <button
+      onClick={logout}
+      disabled={loading}
+      className="btn-outline"
+      aria-label="Keluar dari akun"
+    >
+      <LogOut size={15} aria-hidden="true" />
+      <span>{loading ? "Keluar..." : "Keluar"}</span>
     </button>
   );
 }

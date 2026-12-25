@@ -134,6 +134,32 @@ describe("POST /api/product-statements/google-review-preview", () => {
     expect(body.duplicate).toBeNull();
   });
 
+  it("treats Indonesian Google Maps boilerplate HTML as partial with null comment and manual source", async () => {
+    getProfileMock.mockResolvedValueOnce({ id: "u1", role: "kasir", outlet_id: "o1" });
+    resolveGoogleReviewUrlServerMock.mockResolvedValueOnce({
+      resolvedUrl: "https://www.google.com/maps/reviews/data=!1sCi9DQUlRQUNv",
+      html: `<meta content="Google Maps" property="og:title"><meta content="Mencari bisnis lokal, melihat peta, dan melihat rute di Google Maps." property="og:description">`,
+      blocked: false,
+    });
+    fromMock.mockReturnValueOnce(buildDupChain({ data: null, error: null }));
+
+    const { POST } = await import("./route");
+    const res = await POST(
+      new Request("http://localhost/api/product-statements/google-review-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://goo.gl/maps/5id1ciQpFaEz7EzKA" }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.partial).toBe(true);
+    expect(body.snapshot.comment).toBeNull();
+    expect(body.snapshot.place_name).toBeNull();
+    expect(body.snapshot.source).toBe("manual");
+  });
+
   it("returns duplicate metadata and honors excludeStatementId", async () => {
     getProfileMock.mockResolvedValueOnce({ id: "u1", role: "super_admin", outlet_id: null });
     resolveGoogleReviewUrlServerMock.mockResolvedValueOnce({

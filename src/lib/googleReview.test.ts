@@ -155,6 +155,48 @@ describe("googleReview helpers", () => {
       expect(meta.comment).toBeNull();
       expect(meta.reviewer_name).toBeNull();
       expect(meta.rating).toBeNull();
+      expect(meta.place_name).toBeNull();
+      expect(meta.source).toBe("manual");
+    });
+
+    it("ignores Indonesian Google Maps boilerplate tagline and parses mengenai/tentang titles", () => {
+      const boilerplateHtml = `
+        <html><head>
+          <meta content="Google Maps" property="og:title" />
+          <meta content="Mencari bisnis lokal, melihat peta, dan melihat rute di Google Maps." property="og:description" />
+        </head></html>
+      `;
+      const boilerplateMeta = parseGoogleReviewHtmlMetadata(boilerplateHtml, null);
+      expect(boilerplateMeta.comment).toBeNull();
+      expect(boilerplateMeta.reviewer_name).toBeNull();
+      expect(boilerplateMeta.place_name).toBeNull();
+      expect(boilerplateMeta.rating).toBeNull();
+      expect(boilerplateMeta.source).toBe("manual");
+
+      const placeOnlyHtml = `
+        <html><head>
+          <meta content="Ulasan Google mengenai Abon Gulung &amp; Bolu Susu Rajaklana" property="og:title" />
+          <meta content="★★★★★" property="og:description" />
+        </head></html>
+      `;
+      const placeOnlyMeta = parseGoogleReviewHtmlMetadata(placeOnlyHtml, null);
+      expect(placeOnlyMeta.place_name).toBe("Abon Gulung & Bolu Susu Rajaklana");
+      expect(placeOnlyMeta.reviewer_name).toBeNull();
+      expect(placeOnlyMeta.rating).toBe(5);
+      expect(placeOnlyMeta.comment).toBeNull();
+      expect(placeOnlyMeta.source).toBe("auto");
+
+      const withAuthorHtml = `
+        <html><head>
+          <meta content="Ulasan Google mengenai Rajaklana oleh Andi" property="og:title" />
+          <meta content="★★★★☆ · Mantap" property="og:description" />
+        </head></html>
+      `;
+      const withAuthorMeta = parseGoogleReviewHtmlMetadata(withAuthorHtml, null);
+      expect(withAuthorMeta.place_name).toBe("Rajaklana");
+      expect(withAuthorMeta.reviewer_name).toBe("Andi");
+      expect(withAuthorMeta.rating).toBe(4);
+      expect(withAuthorMeta.comment).toBe("Mantap");
     });
   });
 

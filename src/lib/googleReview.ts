@@ -226,6 +226,9 @@ function isGenericMapsBoilerplate(text: string): boolean {
     lower.includes("find local businesses, view maps") ||
     lower.includes("get driving directions in google maps") ||
     lower.includes("temukan bisnis lokal") ||
+    lower.includes("mencari bisnis lokal") ||
+    lower.includes("melihat rute di google maps") ||
+    (lower.includes("melihat peta") && lower.includes("google maps")) ||
     lower.includes("lihat peta dan dapatkan petunjuk arah") ||
     lower === "google maps" ||
     lower === "google review" ||
@@ -250,14 +253,26 @@ function parseTitleInfo(title: string | null): {
       reviewer_name: en[2].trim() || null,
     };
   }
-  // Indonesian: "Ulasan Google untuk <Place> oleh <Reviewer>"
-  const id = /^Ulasan Google untuk\s+(.+?)\s+oleh\s+(.+?)(?:\s*[-·|]\s*Google Maps)?$/i.exec(
-    title,
-  );
+  // Indonesian: "Ulasan Google untuk/mengenai/tentang <Place> oleh <Reviewer>"
+  const id =
+    /^Ulasan Google (?:untuk|mengenai|tentang)\s+(.+?)\s+oleh\s+(.+?)(?:\s*[-·|]\s*Google Maps)?$/i.exec(
+      title,
+    );
   if (id) {
     return {
       place_name: id[1].trim() || null,
       reviewer_name: id[2].trim() || null,
+    };
+  }
+  // Indonesian place-only: "Ulasan Google untuk/mengenai/tentang <Place>"
+  const idPlaceOnly =
+    /^Ulasan Google (?:untuk|mengenai|tentang)\s+(.+?)(?:\s*[-·|]\s*Google Maps)?$/i.exec(
+      title,
+    );
+  if (idPlaceOnly) {
+    return {
+      place_name: idPlaceOnly[1].trim() || null,
+      reviewer_name: null,
     };
   }
   // Generic fallback: "<Reviewer> review of <Place>"
@@ -314,6 +329,7 @@ export function parseGoogleReviewHtmlMetadata(
   const { place_name, reviewer_name } = parseTitleInfo(ogTitle);
   const { rating, comment } = parseRatingAndComment(ogDesc);
 
+  const hasMeta = Boolean(reviewer_name || rating !== null || comment || place_name);
   return {
     reviewer_name: reviewer_name
       ? reviewer_name.slice(0, MAX_GOOGLE_REVIEW_NAME_LENGTH)
@@ -326,7 +342,7 @@ export function parseGoogleReviewHtmlMetadata(
     resolved_url:
       resolvedUrl && isAllowedGoogleReviewUrl(resolvedUrl) ? resolvedUrl : null,
     fetched_at: new Date().toISOString(),
-    source: "auto",
+    source: hasMeta ? "auto" : "manual",
   };
 }
 

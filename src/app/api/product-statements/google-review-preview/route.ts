@@ -72,13 +72,13 @@ export async function POST(req: Request) {
         place_name: null,
         resolved_url: resolved.resolvedUrl,
         fetched_at: new Date().toISOString(),
-        source: "auto" as const,
+        source: "manual" as const,
       };
 
   const hasComment = Boolean(snapshot.comment);
   const partial = resolved.blocked || !hasComment;
   const message = partial
-    ? "Google membatasi pratinjau otomatis untuk link ini. Silakan tempel/lengkapi isi komentar dan rating secara manual di bawah."
+    ? "Link ulasan valid & terverifikasi (anti-duplikat aktif). Google Maps tidak menyediakan isi teks komentar secara otomatis — Anda dapat menempel komentar asli di bawah (opsional) atau melampirkan screenshot di Foto Bukti."
     : null;
 
   return NextResponse.json(

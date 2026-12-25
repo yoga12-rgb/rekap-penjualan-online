@@ -53,6 +53,9 @@ export function GoogleReviewCard({
     snapshot?.rating && snapshot.rating >= 1 && snapshot.rating <= 5
       ? Math.round(snapshot.rating)
       : null;
+  const hasDisplayableSnapshot = Boolean(
+    snapshot && (snapshot.reviewer_name || rating !== null || snapshot.comment),
+  );
 
   return (
     <div
@@ -69,7 +72,7 @@ export function GoogleReviewCard({
               <MapPin size={13} aria-hidden />
               Ulasan Google Maps
             </span>
-            {snapshot && (
+            {snapshot && hasDisplayableSnapshot && (
               <span className="rounded-full border border-blue-200 bg-white px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300">
                 {sourceBadgeLabel(snapshot.source)}
               </span>
@@ -264,9 +267,7 @@ export function GoogleReviewInputSection({
             ? snapshot?.comment && !fetchedSnap.comment
               ? "hybrid"
               : "auto"
-            : snapshot?.comment || snapshot?.reviewer_name || snapshot?.rating !== null
-              ? "manual"
-              : "auto",
+            : "manual",
         });
       }
 

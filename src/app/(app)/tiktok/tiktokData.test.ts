@@ -11,8 +11,11 @@ import {
 } from "./tiktokData";
 
 describe("normalizeTikTokTab", () => {
-  it("defaults based on user role when invalid or absent", () => {
-    expect(normalizeTikTokTab(undefined, "super_admin")).toBe("monitoring");
+  it("defaults based on user role and restricts recent tab to super_admin", () => {
+    expect(normalizeTikTokTab(undefined, "super_admin")).toBe("recent");
+    expect(normalizeTikTokTab("recent", "super_admin")).toBe("recent");
+    expect(normalizeTikTokTab("monitoring", "super_admin")).toBe("monitoring");
+    expect(normalizeTikTokTab("recent", "kasir")).toBe("logs");
     expect(normalizeTikTokTab(undefined, "kasir")).toBe("logs");
     expect(normalizeTikTokTab("invalid", "kasir")).toBe("logs");
     expect(normalizeTikTokTab("manage", "kasir")).toBe("manage");

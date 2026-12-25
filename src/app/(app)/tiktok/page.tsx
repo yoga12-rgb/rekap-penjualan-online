@@ -139,7 +139,7 @@ export default async function TikTokPage({
     rows: TikTokContentLog[];
     error: string | null;
   }> {
-    if (activeTab !== "logs") {
+    if (activeTab !== "logs" && activeTab !== "recent") {
       return { rows: [], error: null };
     }
     const collected: TikTokContentLog[] = [];
@@ -147,7 +147,7 @@ export default async function TikTokPage({
       let query = supabase
         .from("tiktok_content_logs")
         .select(
-          "id,outlet_id,tiktok_account_id,editor_id,video_url,title,note,uploaded_at,upload_date,created_at,outlets(name),tiktok_accounts(username,display_name,account_url),tiktok_editors(name)",
+          "id,outlet_id,tiktok_account_id,editor_id,video_url,tiktok_video_id,tiktok_media_type,title,note,uploaded_at,upload_date,created_at,outlets(name),tiktok_accounts(username,display_name,account_url),tiktok_editors(name)",
         )
         .gte("upload_date", from)
         .lte("upload_date", to)

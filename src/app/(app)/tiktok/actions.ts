@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireProfile, type Profile } from "@/lib/auth";
 import { isoToWIBDateKey, wibLocalToIso } from "@/lib/date";
 import { normalizeNameKey } from "@/app/(app)/statements/statementData";
+import { resolveTikTokMediaServer } from "@/lib/tiktokEmbed";
 import { createClient } from "@/lib/supabase/server";
 import {
   normalizeTikTokUsername,
@@ -578,12 +579,17 @@ export async function createTikTokContentLog(formData: FormData) {
     return { error: "Anggota tim/editor sedang nonaktif" };
   }
 
+  // Best-effort resolve agar video langsung siap diputar di Recent Update.
+  const media = await resolveTikTokMediaServer(urlRes.url);
+
   const { error } = await supabase.from("tiktok_content_logs").insert({
     outlet_id: parsed.data.outlet_id,
     tiktok_account_id: parsed.data.tiktok_account_id,
     editor_id: parsed.data.editor_id,
     video_url: urlRes.url,
     normalized_video_url: urlRes.normalized,
+    tiktok_video_id: media?.videoId ?? null,
+    tiktok_media_type: media?.mediaType ?? null,
     title: parsed.data.title || null,
     note: parsed.data.note || null,
     uploaded_at: uploadedRes.iso,
@@ -638,7 +644,9 @@ export async function updateTikTokContentLog(id: string, formData: FormData) {
   ] = await Promise.all([
     supabase
       .from("tiktok_content_logs")
-      .select("id, outlet_id, tiktok_account_id, editor_id")
+      .select(
+        "id, outlet_id, tiktok_account_id, editor_id, normalized_video_url, tiktok_video_id, tiktok_media_type",
+      )
       .eq("id", id)
       .maybeSingle(),
     supabase
@@ -671,6 +679,13 @@ export async function updateTikTokContentLog(id: string, formData: FormData) {
     return { error: "Anggota tim/editor sedang nonaktif" };
   }
 
+  const shouldResolveEmbed =
+    urlRes.normalized !== existing.normalized_video_url ||
+    !existing.tiktok_video_id;
+  const media = shouldResolveEmbed
+    ? await resolveTikTokMediaServer(urlRes.url)
+    : null;
+
   const { error } = await supabase
     .from("tiktok_content_logs")
     .update({
@@ -679,6 +694,12 @@ export async function updateTikTokContentLog(id: string, formData: FormData) {
       editor_id: parsed.data.editor_id,
       video_url: urlRes.url,
       normalized_video_url: urlRes.normalized,
+      tiktok_video_id: shouldResolveEmbed
+        ? (media?.videoId ?? null)
+        : existing.tiktok_video_id,
+      tiktok_media_type: shouldResolveEmbed
+        ? (media?.mediaType ?? null)
+        : existing.tiktok_media_type,
       title: parsed.data.title || null,
       note: parsed.data.note || null,
       uploaded_at: uploadedRes.iso,

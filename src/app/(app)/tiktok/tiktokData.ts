@@ -7,7 +7,7 @@ import {
   todayWIBKey,
 } from "@/lib/date";
 
-export type TikTokTab = "monitoring" | "logs" | "manage";
+export type TikTokTab = "recent" | "monitoring" | "logs" | "manage";
 export type UploadHealthStatus = "active" | "warning" | "stale";
 export type TikTokDatePreset =
   | "today"
@@ -43,6 +43,8 @@ export type TikTokContentLog = {
   tiktok_account_id: string;
   editor_id: string;
   video_url: string;
+  tiktok_video_id?: string | null;
+  tiktok_media_type?: "video" | "photo" | null;
   title: string | null;
   note: string | null;
   uploaded_at: string;
@@ -181,10 +183,13 @@ export function normalizeTikTokTab(
   raw?: string | null,
   role: "super_admin" | "kasir" = "super_admin",
 ): TikTokTab {
+  if (raw === "recent") {
+    return role === "super_admin" ? "recent" : "logs";
+  }
   if (raw === "monitoring" || raw === "logs" || raw === "manage") {
     return raw;
   }
-  return role === "kasir" ? "logs" : "monitoring";
+  return role === "super_admin" ? "recent" : "logs";
 }
 
 /**

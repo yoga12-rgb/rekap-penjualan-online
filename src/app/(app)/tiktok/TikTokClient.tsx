@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Activity, PlusCircle, Settings2 } from "lucide-react";
+import { Activity, PlayCircle, PlusCircle, Settings2 } from "lucide-react";
 import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
 import {
   clearScopedFilterParams,
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { TikTokLogsTab } from "./TikTokLogsTab";
 import { TikTokManageTab } from "./TikTokManageTab";
 import { TikTokMonitoringTab } from "./TikTokMonitoringTab";
+import { TikTokRecentTab } from "./TikTokRecentTab";
 import {
   getTikTokDefaultRange,
   getTikTokPresetRange,
@@ -32,7 +33,9 @@ const TABS: Array<{
   key: TikTokTab;
   label: string;
   icon: typeof Activity;
+  adminOnly?: boolean;
 }> = [
+  { key: "recent", label: "Recent Update", icon: PlayCircle, adminOnly: true },
   { key: "monitoring", label: "Monitoring", icon: Activity },
   { key: "logs", label: "Input & Riwayat", icon: PlusCircle },
   { key: "manage", label: "Akun & Tim", icon: Settings2 },
@@ -196,7 +199,7 @@ export function TikTokClient({
           role="tablist"
           aria-label="Menu Konten TikTok"
         >
-          {TABS.map((item) => {
+          {TABS.filter((item) => !item.adminOnly || role === "super_admin").map((item) => {
             const Icon = item.icon;
             const active = visibleTab === item.key;
             return (
@@ -223,6 +226,24 @@ export function TikTokClient({
 
       {isSwitchingTab ? (
         <MasterTableSkeleton title="Memuat halaman TikTok" rows={6} cols={4} />
+      ) : visibleTab === "recent" && role === "super_admin" ? (
+        <TikTokRecentTab
+          outlets={outlets}
+          accounts={accounts}
+          editors={editors}
+          logs={logs}
+          loadError={loadError}
+          filter={filter}
+          draftFilter={draftFilter}
+          filterPending={filterPending}
+          onDraftChange={setDraftParam}
+          onApplyFilter={() => applyFilter()}
+          onResetFilter={resetFilter}
+          onSelectPreset={selectPreset}
+          isPresetActive={isPresetActive}
+          onReload={() => router.refresh()}
+          onGoToLogs={() => setTab("logs")}
+        />
       ) : visibleTab === "monitoring" ? (
         <TikTokMonitoringTab
           role={role}

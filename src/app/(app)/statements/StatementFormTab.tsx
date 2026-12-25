@@ -19,9 +19,17 @@ import { Combobox } from "@/components/ui/Combobox";
 import { SignaturePad } from "@/components/ui/SignaturePad";
 import { toast } from "@/components/Toast";
 import { todayWIBKey } from "@/lib/date";
+import {
+  isGoogleReviewCategoryName,
+  type GoogleReviewSnapshot,
+} from "@/lib/googleReview";
 import { compressEvidenceImage } from "@/lib/imageCompress";
 import { cn } from "@/lib/utils";
 import { createProductStatement } from "./actions";
+import {
+  GoogleReviewInputSection,
+  type GoogleReviewDuplicate,
+} from "./GoogleReviewSection";
 import {
   MAX_STATEMENT_PHOTOS,
   defaultDivisionForOutlet,
@@ -105,6 +113,11 @@ export function StatementFormTab({
   const [divisionEdited, setDivisionEdited] = useState(false);
   const [categoryId, setCategoryId] = useState(activeCategories[0]?.id ?? "");
   const [description, setDescription] = useState("");
+  const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [googleReviewSnapshot, setGoogleReviewSnapshot] =
+    useState<GoogleReviewSnapshot | null>(null);
+  const [googleReviewDuplicate, setGoogleReviewDuplicate] =
+    useState<GoogleReviewDuplicate | null>(null);
   const [items, setItems] = useState<DraftItem[]>(() => [
     makeDraftItem(products.length > 0 ? "master" : "manual"),
   ]);
@@ -139,6 +152,13 @@ export function StatementFormTab({
     () => cashierSuggestions.filter((c) => !outletId || c.outlet_id === outletId),
     [cashierSuggestions, outletId],
   );
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.id === categoryId) ?? null,
+    [categories, categoryId],
+  );
+  const showGoogleReviewSection =
+    isGoogleReviewCategoryName(selectedCategory?.name) ||
+    Boolean(googleReviewUrl.trim());
 
   function updateItem(key: string, patch: Partial<DraftItem>) {
     setItems((prev) =>
@@ -225,6 +245,9 @@ export function StatementFormTab({
     const outletName = outlets.find((o) => o.id === outletId)?.name;
     setDivision(defaultDivisionForOutlet(outletName));
     setDescription("");
+    setGoogleReviewUrl("");
+    setGoogleReviewSnapshot(null);
+    setGoogleReviewDuplicate(null);
     setItems([makeDraftItem(products.length > 0 ? "master" : "manual")]);
     setCashierSignature(null);
     setSigResetKey((k) => k + 1);
@@ -258,7 +281,16 @@ export function StatementFormTab({
       return;
     }
 
+    if (googleReviewUrl.trim() && googleReviewDuplicate) {
+      toast(
+        `Link Google Review sudah dipakai pada ${googleReviewDuplicate.statementNumber}`,
+        "error",
+      );
+      return;
+    }
+
     startSubmit(async () => {
+      const cleanReviewUrl = googleReviewUrl.trim();
       const res = await createProductStatement({
         outlet_id: outletId,
         statement_date: statementDate,
@@ -269,6 +301,8 @@ export function StatementFormTab({
         description,
         items: cleanItems,
         cashier_signature_data: cashierSignature,
+        google_review_url: cleanReviewUrl || null,
+        google_review_snapshot: cleanReviewUrl ? googleReviewSnapshot : null,
       });
 
       if (res?.error || !res?.id) {
@@ -537,6 +571,17 @@ export function StatementFormTab({
           </select>
         </div>
       </div>
+
+      {showGoogleReviewSection && (
+        <GoogleReviewInputSection
+          idPrefix={baseId}
+          url={googleReviewUrl}
+          snapshot={googleReviewSnapshot}
+          onUrlChange={setGoogleReviewUrl}
+          onSnapshotChange={setGoogleReviewSnapshot}
+          onDuplicateChange={setGoogleReviewDuplicate}
+        />
+      )}
 
       {/* Multi-produk */}
       <div className="space-y-2.5">
@@ -850,7 +895,12 @@ export function StatementFormTab({
         <button
           type="submit"
           className="btn-primary w-full sm:w-auto"
-          disabled={submitPending || compressing || !outletId}
+          disabled={
+            submitPending ||
+            compressing ||
+            !outletId ||
+            Boolean(googleReviewUrl.trim() && googleReviewDuplicate)
+          }
         >
           {submitPending ? (
             <>

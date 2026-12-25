@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import { isoToWIBDisplay } from "@/lib/date";
+import { isAllowedGoogleReviewUrl } from "@/lib/googleReview";
 import {
   formatLongDateID,
   formatStatementProductLine,
@@ -24,9 +25,21 @@ export function PrintStatementClient({
     (a, b) => a.sort_order - b.sort_order,
   );
 
+  const hasGoogleReview =
+    Boolean(statement.google_review_url) &&
+    isAllowedGoogleReviewUrl(statement.google_review_url ?? "");
+  const reviewSnapshot = statement.google_review_snapshot ?? null;
+  const reviewRating =
+    reviewSnapshot?.rating &&
+    reviewSnapshot.rating >= 1 &&
+    reviewSnapshot.rating <= 5
+      ? Math.round(reviewSnapshot.rating)
+      : null;
+
   const [includeSpvSig, setIncludeSpvSig] = useState(isApprovedWithSig);
   const [includeAuditMeta, setIncludeAuditMeta] = useState(true);
   const [includePhotos, setIncludePhotos] = useState(photos.length > 0);
+  const [includeGoogleReview, setIncludeGoogleReview] = useState(hasGoogleReview);
 
   const showSpvSignature = isApprovedWithSig && includeSpvSig;
 
@@ -71,6 +84,16 @@ export function PrintStatementClient({
                   onChange={(e) => setIncludePhotos(e.target.checked)}
                 />
                 <span>Lampiran Foto ({photos.length})</span>
+              </label>
+            )}
+            {hasGoogleReview && (
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeGoogleReview}
+                  onChange={(e) => setIncludeGoogleReview(e.target.checked)}
+                />
+                <span>Sertakan Ulasan Google Maps</span>
               </label>
             )}
           </div>
@@ -173,6 +196,41 @@ export function PrintStatementClient({
             {statement.description}
           </div>
         </section>
+
+        {includeGoogleReview && hasGoogleReview && statement.google_review_url && (
+          <section className="mb-8 border border-black p-3.5 text-[13px] leading-relaxed break-inside-avoid">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5">
+              <h2 className="font-bold">Bukti Ulasan Google Maps</h2>
+              {reviewRating !== null && (
+                <span className="text-[13px]">
+                  {"★".repeat(reviewRating)}
+                  {"☆".repeat(5 - reviewRating)} ({reviewRating}/5)
+                </span>
+              )}
+            </div>
+            {reviewSnapshot?.reviewer_name && (
+              <p className="mb-1">
+                <strong>Pengulas:</strong> {reviewSnapshot.reviewer_name}
+              </p>
+            )}
+            {reviewSnapshot?.comment && (
+              <blockquote className="mb-2 italic whitespace-pre-wrap">
+                &ldquo;{reviewSnapshot.comment}&rdquo;
+              </blockquote>
+            )}
+            <p className="text-[11px] font-sans text-neutral-700 break-all">
+              <strong>Link:</strong>{" "}
+              <a
+                href={statement.google_review_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                {statement.google_review_url}
+              </a>
+            </p>
+          </section>
+        )}
 
         <p className="text-[15px] leading-relaxed mb-14">
           Demikian surat pernyataan ini dibuat dengan sebenarnya untuk dapat

@@ -4,6 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireProfile, type Profile } from "@/lib/auth";
 import { isValidDateKey } from "@/lib/date";
+import {
+  isShortGoogleReviewUrl,
+  normalizeGoogleReviewUrl,
+  resolveGoogleReviewUrlServer,
+  sanitizeGoogleReviewSnapshot,
+  validateGoogleReviewUrl,
+  type GoogleReviewSnapshot,
+} from "@/lib/googleReview";
 import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { normalizeNameKey, validateSignatureDataUrl } from "./statementData";
@@ -28,6 +36,19 @@ const ItemInputSchema = z.object({
     .min(1, "Jumlah produk minimal 1")
     .max(9999, "Jumlah produk maksimal 9999"),
 });
+
+const GoogleReviewSnapshotSchema = z
+  .object({
+    reviewer_name: z.string().nullable().optional(),
+    rating: z.coerce.number().nullable().optional(),
+    comment: z.string().nullable().optional(),
+    place_name: z.string().nullable().optional(),
+    resolved_url: z.string().nullable().optional(),
+    fetched_at: z.string().nullable().optional(),
+    source: z.enum(["auto", "hybrid", "manual"]).optional(),
+  })
+  .nullable()
+  .optional();
 
 const StatementInputSchema = z.object({
   outlet_id: z.string().uuid("Outlet wajib dipilih").optional().or(z.literal("")),
@@ -67,6 +88,8 @@ const StatementInputSchema = z.object({
     .min(1, "Tambahkan minimal 1 produk")
     .max(30, "Maksimal 30 item produk per surat"),
   cashier_signature_data: z.string().optional().nullable(),
+  google_review_url: z.string().optional().nullable(),
+  google_review_snapshot: GoogleReviewSnapshotSchema,
 });
 
 const ApproveInputSchema = z.object({
@@ -223,6 +246,78 @@ async function resolveStatementCashier(
   return { cashierId: null, cashierName: cleanName };
 }
 
+async function resolveStatementGoogleReview(
+  rawUrl: string | null | undefined,
+  rawSnapshot: Partial<GoogleReviewSnapshot> | null | undefined,
+  excludeStatementId?: string,
+): Promise<
+  | {
+      url: string | null;
+      normalizedUrl: string | null;
+      snapshot: GoogleReviewSnapshot | null;
+    }
+  | { error: string }
+> {
+  const trimmed = (rawUrl ?? "").trim();
+  if (!trimmed) {
+    return { url: null, normalizedUrl: null, snapshot: null };
+  }
+
+  const validated = validateGoogleReviewUrl(trimmed);
+  if (!validated.valid) {
+    return { error: validated.error };
+  }
+
+  let snapshot = sanitizeGoogleReviewSnapshot(rawSnapshot);
+  let resolvedUrl = snapshot?.resolved_url ?? null;
+
+  if (!resolvedUrl && isShortGoogleReviewUrl(validated.value)) {
+    const expanded = await resolveGoogleReviewUrlServer(validated.value, {
+      timeoutMs: 3000,
+      fetchHtml: false,
+    });
+    if (expanded.resolvedUrl) {
+      resolvedUrl = expanded.resolvedUrl;
+      if (snapshot) {
+        snapshot = sanitizeGoogleReviewSnapshot({
+          ...snapshot,
+          resolved_url: expanded.resolvedUrl,
+        });
+      }
+    }
+  }
+
+  const normalizedUrl = normalizeGoogleReviewUrl(validated.value, resolvedUrl);
+
+  const admin = createAdminClient();
+  let dupQuery = admin
+    .from("product_statements")
+    .select("id, statement_number")
+    .eq("google_review_normalized_url", normalizedUrl)
+    .neq("status", "rejected")
+    .limit(1);
+
+  if (excludeStatementId) {
+    dupQuery = dupQuery.neq("id", excludeStatementId);
+  }
+
+  const { data: dupRow, error: dupError } = await dupQuery.maybeSingle();
+  if (dupError) {
+    return { error: dupError.message };
+  }
+  if (dupRow) {
+    return {
+      error: `Link Google Review ini sudah pernah digunakan pada berita acara ${dupRow.statement_number}`,
+    };
+  }
+
+  return {
+    url: validated.value,
+    normalizedUrl,
+    snapshot,
+  };
+}
+
 export async function createProductStatement(rawInput: {
   outlet_id?: string;
   statement_date: string;
@@ -237,6 +332,8 @@ export async function createProductStatement(rawInput: {
     qty: number;
   }>;
   cashier_signature_data: string;
+  google_review_url?: string | null;
+  google_review_snapshot?: Partial<GoogleReviewSnapshot> | null;
 }) {
   const profile = await requireProfile();
   const parsed = StatementInputSchema.safeParse(rawInput);
@@ -255,7 +352,7 @@ export async function createProductStatement(rawInput: {
   }
 
   const supabase = await createClient();
-  const [itemSnapshots, resolvedCashier] = await Promise.all([
+  const [itemSnapshots, resolvedCashier, googleReview] = await Promise.all([
     resolveItemSnapshots(supabase, parsed.data.items),
     resolveStatementCashier(
       supabase,
@@ -263,9 +360,16 @@ export async function createProductStatement(rawInput: {
       parsed.data.cashier_id,
       parsed.data.cashier_name,
     ),
+    resolveStatementGoogleReview(
+      parsed.data.google_review_url,
+      parsed.data.google_review_snapshot,
+    ),
   ]);
   if ("error" in itemSnapshots) {
     return { error: itemSnapshots.error };
+  }
+  if ("error" in googleReview) {
+    return { error: googleReview.error };
   }
 
   const categoryId = parsed.data.category_id ? parsed.data.category_id : null;
@@ -283,12 +387,20 @@ export async function createProductStatement(rawInput: {
       status: "pending_spv",
       cashier_signature_data: sig.value,
       cashier_signed_at: new Date().toISOString(),
+      google_review_url: googleReview.url,
+      google_review_normalized_url: googleReview.normalizedUrl,
+      google_review_snapshot: googleReview.snapshot,
       created_by: profile.id,
     })
     .select("id, statement_number")
     .single();
 
   if (createError || !created) {
+    if (createError?.code === "23505" && googleReview.normalizedUrl) {
+      return {
+        error: "Link Google Review ini sudah pernah digunakan pada berita acara lain",
+      };
+    }
     return { error: createError?.message ?? "Gagal membuat surat pernyataan" };
   }
 
@@ -331,6 +443,8 @@ export async function updateProductStatement(
       qty: number;
     }>;
     cashier_signature_data?: string | null;
+    google_review_url?: string | null;
+    google_review_snapshot?: Partial<GoogleReviewSnapshot> | null;
   },
 ) {
   const profile = await requireProfile();
@@ -370,7 +484,7 @@ export async function updateProductStatement(
     return { error: outletResult.error };
   }
 
-  const [itemSnapshots, resolvedCashier] = await Promise.all([
+  const [itemSnapshots, resolvedCashier, googleReview] = await Promise.all([
     resolveItemSnapshots(supabase, parsed.data.items),
     resolveStatementCashier(
       supabase,
@@ -378,9 +492,17 @@ export async function updateProductStatement(
       parsed.data.cashier_id,
       parsed.data.cashier_name,
     ),
+    resolveStatementGoogleReview(
+      parsed.data.google_review_url,
+      parsed.data.google_review_snapshot,
+      id,
+    ),
   ]);
   if ("error" in itemSnapshots) {
     return { error: itemSnapshots.error };
+  }
+  if ("error" in googleReview) {
+    return { error: googleReview.error };
   }
 
   const updatePayload: Record<string, unknown> = {
@@ -391,6 +513,9 @@ export async function updateProductStatement(
     division: parsed.data.division,
     category_id: parsed.data.category_id ? parsed.data.category_id : null,
     description: parsed.data.description,
+    google_review_url: googleReview.url,
+    google_review_normalized_url: googleReview.normalizedUrl,
+    google_review_snapshot: googleReview.snapshot,
   };
 
   if (parsed.data.cashier_signature_data) {
@@ -406,7 +531,14 @@ export async function updateProductStatement(
     .from("product_statements")
     .update(updatePayload)
     .eq("id", id);
-  if (updateError) return { error: updateError.message };
+  if (updateError) {
+    if (updateError.code === "23505" && googleReview.normalizedUrl) {
+      return {
+        error: "Link Google Review ini sudah pernah digunakan pada berita acara lain",
+      };
+    }
+    return { error: updateError.message };
+  }
 
   const { error: deleteItemsError } = await supabase
     .from("product_statement_items")
@@ -663,7 +795,15 @@ export async function reopenProductStatement(id: string) {
     })
     .eq("id", id);
 
-  if (error) return { error: error.message };
+  if (error) {
+    if (error.code === "23505") {
+      return {
+        error:
+          "Tidak dapat membuka kembali surat karena link Google Review sudah digunakan pada berita acara aktif lain",
+      };
+    }
+    return { error: error.message };
+  }
 
   revalidatePath("/statements");
   revalidatePath(`/statements/${id}/print`);

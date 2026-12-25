@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ExternalLink,
   Eye,
   Filter,
   Loader2,
@@ -29,6 +30,11 @@ import { Modal } from "@/components/ui/Modal";
 import { SignaturePad } from "@/components/ui/SignaturePad";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
+import {
+  isAllowedGoogleReviewUrl,
+  isGoogleReviewCategoryName,
+  type GoogleReviewSnapshot,
+} from "@/lib/googleReview";
 import { compressEvidenceImage } from "@/lib/imageCompress";
 import { cn, formatIDR } from "@/lib/utils";
 import {
@@ -39,6 +45,11 @@ import {
   reopenProductStatement,
   updateProductStatement,
 } from "./actions";
+import {
+  GoogleReviewCard,
+  GoogleReviewInputSection,
+  type GoogleReviewDuplicate,
+} from "./GoogleReviewSection";
 import {
   MAX_STATEMENT_PHOTOS,
   calculateItemsTotalHpp,
@@ -351,6 +362,8 @@ export function StatementListTab({
         s.outlets?.name ?? "",
         s.product_statement_categories?.name ?? "",
         s.description,
+        s.google_review_snapshot?.reviewer_name ?? "",
+        s.google_review_snapshot?.comment ?? "",
         itemsText,
       ]
         .join(" ")
@@ -702,7 +715,7 @@ export function StatementListTab({
                         className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t"
                         style={{ borderColor: "var(--border)" }}
                       >
-                        <div className="text-[11px]" style={{ color: "var(--muted)" }}>
+                        <div className="text-[11px] flex flex-wrap items-center gap-2" style={{ color: "var(--muted)" }}>
                           {photoCount > 0 ? (
                             <span className="inline-flex items-center gap-1">
                               <Camera size={12} /> {photoCount} foto
@@ -710,6 +723,18 @@ export function StatementListTab({
                           ) : (
                             "Tanpa foto"
                           )}
+                          {s.google_review_url &&
+                            isAllowedGoogleReviewUrl(s.google_review_url) && (
+                              <a
+                                href={s.google_review_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline dark:text-blue-400"
+                              >
+                                <ExternalLink size={11} aria-hidden />
+                                Google Review
+                              </a>
+                            )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
@@ -826,7 +851,7 @@ export function StatementListTab({
                                 : "-"}
                             </div>
                             <div
-                              className="text-[11px] flex items-center gap-2 mt-0.5"
+                              className="text-[11px] flex flex-wrap items-center gap-2 mt-0.5"
                               style={{ color: "var(--muted)" }}
                             >
                               <span>Total {totalQty} pcs</span>
@@ -835,6 +860,18 @@ export function StatementListTab({
                                   <Camera size={11} /> {photoCount} foto
                                 </span>
                               )}
+                              {s.google_review_url &&
+                                isAllowedGoogleReviewUrl(s.google_review_url) && (
+                                  <a
+                                    href={s.google_review_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline dark:text-blue-400"
+                                  >
+                                    <ExternalLink size={11} aria-hidden />
+                                    Google Review
+                                  </a>
+                                )}
                             </div>
                           </td>
                           <td>
@@ -1261,6 +1298,14 @@ function StatementDetailModal({
           </div>
         </div>
 
+        {/* Link & Snapshot Google Review */}
+        {statement.google_review_url && (
+          <GoogleReviewCard
+            url={statement.google_review_url}
+            snapshot={statement.google_review_snapshot}
+          />
+        )}
+
         {/* Foto Bukti */}
         {photos.length > 0 && (
           <div className="space-y-1.5">
@@ -1686,6 +1731,15 @@ function StatementEditModal({
   const [division, setDivision] = useState(statement.division);
   const [categoryId, setCategoryId] = useState(statement.category_id ?? "");
   const [description, setDescription] = useState(statement.description);
+  const [googleReviewUrl, setGoogleReviewUrl] = useState(
+    statement.google_review_url ?? "",
+  );
+  const [googleReviewSnapshot, setGoogleReviewSnapshot] =
+    useState<GoogleReviewSnapshot | null>(
+      statement.google_review_snapshot ?? null,
+    );
+  const [googleReviewDuplicate, setGoogleReviewDuplicate] =
+    useState<GoogleReviewDuplicate | null>(null);
   const [items, setItems] = useState<EditItem[]>(() =>
     (statement.product_statement_items ?? []).length > 0
       ? (statement.product_statement_items ?? []).map((it) => ({
@@ -1725,6 +1779,13 @@ function StatementEditModal({
     () => cashierSuggestions.filter((c) => c.outlet_id === outletId),
     [cashierSuggestions, outletId],
   );
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.id === categoryId) ?? null,
+    [categories, categoryId],
+  );
+  const showGoogleReviewSection =
+    isGoogleReviewCategoryName(selectedCategory?.name) ||
+    Boolean(googleReviewUrl.trim());
 
   useEffect(() => {
     return () => {
@@ -1789,8 +1850,16 @@ function StatementEditModal({
       toast("Lengkapi nama produk pada semua baris item", "error");
       return;
     }
+    if (googleReviewUrl.trim() && googleReviewDuplicate) {
+      toast(
+        `Link Google Review sudah dipakai pada ${googleReviewDuplicate.statementNumber}`,
+        "error",
+      );
+      return;
+    }
 
     startTransition(async () => {
+      const cleanReviewUrl = googleReviewUrl.trim();
       const res = await updateProductStatement(statement.id, {
         outlet_id: isAdmin ? outletId : undefined,
         statement_date: statementDate,
@@ -1801,6 +1870,8 @@ function StatementEditModal({
         description,
         items: cleanItems,
         cashier_signature_data: newCashierSig || null,
+        google_review_url: cleanReviewUrl || null,
+        google_review_snapshot: cleanReviewUrl ? googleReviewSnapshot : null,
       });
       if (res?.error) {
         toast(res.error, "error");
@@ -1984,6 +2055,18 @@ function StatementEditModal({
             </select>
           </div>
         </div>
+
+        {showGoogleReviewSection && (
+          <GoogleReviewInputSection
+            idPrefix={`${baseId}-edit`}
+            url={googleReviewUrl}
+            snapshot={googleReviewSnapshot}
+            excludeStatementId={statement.id}
+            onUrlChange={setGoogleReviewUrl}
+            onSnapshotChange={setGoogleReviewSnapshot}
+            onDuplicateChange={setGoogleReviewDuplicate}
+          />
+        )}
 
         {/* Item Produk */}
         <div className="space-y-2">
@@ -2286,7 +2369,15 @@ function StatementEditModal({
           >
             Batal
           </button>
-          <button type="submit" className="btn-primary" disabled={pending || compressing}>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={
+              pending ||
+              compressing ||
+              Boolean(googleReviewUrl.trim() && googleReviewDuplicate)
+            }
+          >
             {pending ? (
               <>
                 <Loader2 size={15} className="animate-spin" />

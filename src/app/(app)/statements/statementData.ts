@@ -9,6 +9,9 @@ import {
   startOfPreviousMonthWIBKey,
   todayWIBKey,
 } from "@/lib/date";
+import type { GoogleReviewSnapshot } from "@/lib/googleReview";
+
+export type { GoogleReviewSnapshot };
 
 export type StatementTab = "list" | "input" | "report" | "manage";
 export type StatementStatus = "pending_spv" | "approved" | "rejected";
@@ -73,6 +76,9 @@ export type ProductStatement = {
   spv_signature_data?: string | null;
   spv_signed_at: string | null;
   spv_notes: string | null;
+  google_review_url?: string | null;
+  google_review_normalized_url?: string | null;
+  google_review_snapshot?: GoogleReviewSnapshot | null;
   created_by: string;
   created_at: string;
   updated_at: string;

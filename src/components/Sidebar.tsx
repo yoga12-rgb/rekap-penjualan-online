@@ -144,10 +144,10 @@ export function Sidebar({
       >
         <div className="app-sidebar-label min-w-0">
           <div className="font-bold text-lg leading-tight truncate">
-            Rajaklana
+            Rajaklana Ops
           </div>
           <div className="text-xs" style={{ color: "var(--muted)" }}>
-            Sales Recap
+            Outlet Operations
           </div>
         </div>
         <button

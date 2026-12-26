@@ -1,7 +1,7 @@
 {
-  "name": "Rekap Penjualan Rajaklana",
-  "short_name": "Rajaklana",
-  "description": "Sistem Rekapitulasi & Analisis Penjualan Abon Gulung Rajaklana",
+  "name": "Rajaklana Ops",
+  "short_name": "Rajaklana Ops",
+  "description": "Sistem Operasional, Penjualan & Monitoring Outlet Abon Gulung Rajaklana",
   "id": "/",
   "start_url": "/",
   "scope": "/",

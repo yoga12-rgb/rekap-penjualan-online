@@ -48,7 +48,7 @@ export function SplashScreen() {
         <div className="relative w-28 h-28 sm:w-36 sm:h-36 mb-6 drop-shadow-lg">
           <Image
             src="/icons/icon-512.png"
-            alt="Rajaklana"
+            alt="Rajaklana Ops"
             fill
             sizes="(max-width: 640px) 112px, 144px"
             priority
@@ -58,7 +58,7 @@ export function SplashScreen() {
 
         {/* Brand Subtitle Typography */}
         <p className="text-sm sm:text-base font-bold tracking-widest text-slate-800 dark:text-slate-100 uppercase">
-          REKAP PENJUALAN RAJAKLANA
+          RAJAKLANA OPS
         </p>
 
         {/* Subtle Loading Progress Bar */}

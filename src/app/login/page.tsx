@@ -13,8 +13,8 @@ export default function LoginPage() {
             </Suspense>
           </div>
           <div className="text-center">
-            <h1 className="text-2xl font-bold">Rajaklana</h1>
-            <p className="text-sm" style={{ color: "var(--muted)" }}>Sistem Rekap Penjualan Abon Gulung</p>
+            <h1 className="text-2xl font-bold">Rajaklana Ops</h1>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>Portal Operasional & Penjualan Outlet</p>
           </div>
         </div>
         <LoginForm />

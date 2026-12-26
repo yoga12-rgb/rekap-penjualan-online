@@ -14,14 +14,14 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Rekap Penjualan Rajaklana",
-  description: "Sistem Rekapitulasi & Analisis Penjualan Abon Gulung Rajaklana",
+  title: "Rajaklana Ops",
+  description: "Sistem Operasional, Penjualan & Monitoring Outlet Abon Gulung Rajaklana",
   manifest: "/manifest.json",
-  applicationName: "Rekap Penjualan Rajaklana",
+  applicationName: "Rajaklana Ops",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Rajaklana",
+    title: "Rajaklana Ops",
   },
   icons: {
     icon: [

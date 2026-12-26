@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       : "dashboard_export.xlsx";
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Rekap Penjualan Rajaklana";
+  workbook.creator = "Rajaklana Ops";
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet("Data", {

@@ -105,7 +105,7 @@ export function LoginForm() {
         {loading ? "Memproses..." : "Masuk"}
       </button>
       <a
-        href="https://wa.me/6285374748881?text=Halo%2C%20saya%20ingin%20buat%20akun%20Rajaklana%20Sales%20Recap."
+        href="https://wa.me/6285374748881?text=Halo%2C%20saya%20ingin%20buat%20akun%20Rajaklana%20Ops."
         target="_blank"
         rel="noreferrer"
         className="btn-outline w-full h-10"

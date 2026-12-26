@@ -160,7 +160,7 @@ export async function GET(request: Request) {
   );
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Rekap Penjualan Rajaklana";
+  workbook.creator = "Rajaklana Ops";
   workbook.created = new Date();
 
   if (format === "flat") {

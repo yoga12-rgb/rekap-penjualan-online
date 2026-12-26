@@ -32,6 +32,7 @@ import {
   type NavItemDef,
 } from "@/lib/navMenu";
 import { hrefWithCurrentOrPersistentParams } from "@/lib/urlParams";
+import { getRememberedHref, subscribeRouteMemory } from "@/lib/routeMemory";
 
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   layoutDashboard: LayoutDashboard,
@@ -59,7 +60,16 @@ export function MobileNavbar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isOpen, setIsOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [memoryTick, setMemoryTick] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+    return subscribeRouteMemory(() => {
+      setMemoryTick((t) => t + 1);
+    });
+  }, []);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
   const modalIdRef = useRef<symbol | null>(null);
@@ -113,17 +123,21 @@ export function MobileNavbar({
   const pendingBadge = admin ? formatBadgeCount(pendingStatementsCount) : null;
 
   function renderTab(tab: NavItemDef) {
+    void memoryTick;
     const Icon = ICON_MAP[tab.icon];
     const isActive = isRouteActive(pathname, tab.href);
+    const baseHref = hrefWithCurrentOrPersistentParams(
+      tab.href,
+      pathname,
+      searchParams,
+    );
+    const linkHref =
+      mounted && !isActive ? getRememberedHref(tab.href, baseHref) : baseHref;
 
     return (
       <Link
         key={tab.href}
-        href={hrefWithCurrentOrPersistentParams(
-          tab.href,
-          pathname,
-          searchParams,
-        )}
+        href={linkHref}
         prefetch={false}
         aria-current={isActive ? "page" : undefined}
         className={cn(
@@ -225,14 +239,20 @@ export function MobileNavbar({
                             ? pendingBadge
                             : null;
 
+                        const baseHref = hrefWithCurrentOrPersistentParams(
+                          item.href,
+                          pathname,
+                          searchParams,
+                        );
+                        const linkHref =
+                          mounted && !isActive
+                            ? getRememberedHref(item.href, baseHref)
+                            : baseHref;
+
                         return (
                           <Link
                             key={item.href}
-                            href={hrefWithCurrentOrPersistentParams(
-                              item.href,
-                              pathname,
-                              searchParams,
-                            )}
+                            href={linkHref}
                             prefetch={false}
                             onClick={() => setIsOpen(false)}
                             aria-current={isActive ? "page" : undefined}

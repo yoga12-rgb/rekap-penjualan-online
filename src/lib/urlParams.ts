@@ -40,31 +40,6 @@ const FILTER_KEYS: Record<FilterScope, string[]> = {
   statements: ["tab", "from", "to", "outlet", "category", "status"],
 };
 
-function scopeForPathname(pathname: string): FilterScope | null {
-  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
-    return "dashboard";
-  }
-  if (pathname === "/transactions" || pathname.startsWith("/transactions/")) {
-    return "transactions";
-  }
-  if (pathname === "/ad-costs" || pathname.startsWith("/ad-costs/")) {
-    return "adCosts";
-  }
-  if (pathname === "/surveys" || pathname.startsWith("/surveys/")) {
-    return "surveys";
-  }
-  if (pathname === "/tiktok" || pathname.startsWith("/tiktok/")) {
-    return "tiktok";
-  }
-  if (pathname === "/bundling" || pathname.startsWith("/bundling/")) {
-    return "bundling";
-  }
-  if (pathname === "/statements" || pathname.startsWith("/statements/")) {
-    return "statements";
-  }
-  return null;
-}
-
 function scopedName(scope: FilterScope, key: string) {
   return `${FILTER_PREFIX[scope]}_${key}`;
 }
@@ -77,6 +52,10 @@ export function themeParam(value: string | null | undefined): ThemeParam {
   return isThemeParam(value) ? value : "system";
 }
 
+/**
+ * Hanya menyalin preferensi UI global (`theme`, `sidebar`) agar URL setiap halaman
+ * tetap kanonis dan bisa dimanfaatkan maksimal oleh Client Router Cache Next.js.
+ */
 export function copyPersistentUrlParams(
   source: URLSearchParams,
   target: URLSearchParams,
@@ -87,27 +66,20 @@ export function copyPersistentUrlParams(
   if (source.get(SIDEBAR_PARAM) === "collapsed") {
     target.set(SIDEBAR_PARAM, "collapsed");
   }
-
-  for (const scope of Object.keys(FILTER_KEYS) as FilterScope[]) {
-    for (const key of FILTER_KEYS[scope]) {
-      const value = source.get(scopedName(scope, key));
-      if (value) target.set(scopedName(scope, key), value);
-    }
-  }
 }
 
+/**
+ * Membersihkan parameter legacy berawalan scope (`tx_*`, `dash_*`, dll.) sehingga
+ * filter hidup hanya di key kanonis (`from`, `to`, `outlet`, ...).
+ */
 export function setScopedFilterParams(
   scope: FilterScope,
   target: URLSearchParams,
-  values: Record<string, string>,
+  _values: Record<string, string>,
 ) {
+  void _values;
   for (const key of FILTER_KEYS[scope]) {
-    const value = values[key];
-    if (value) {
-      target.set(scopedName(scope, key), value);
-    } else {
-      target.delete(scopedName(scope, key));
-    }
+    target.delete(scopedName(scope, key));
   }
 }
 
@@ -117,19 +89,6 @@ export function clearScopedFilterParams(
 ) {
   for (const key of FILTER_KEYS[scope]) {
     target.delete(scopedName(scope, key));
-  }
-}
-
-function copyCurrentPageFilters(
-  currentPathname: string,
-  source: URLSearchParams,
-  target: URLSearchParams,
-) {
-  const scope = scopeForPathname(currentPathname);
-  if (!scope) return;
-  for (const key of FILTER_KEYS[scope]) {
-    const value = source.get(key);
-    if (value) target.set(scopedName(scope, key), value);
   }
 }
 
@@ -158,6 +117,5 @@ export function hrefWithCurrentOrPersistentParams(
 
   const params = new URLSearchParams();
   copyPersistentUrlParams(source, params);
-  copyCurrentPageFilters(currentPathname, source, params);
   return `${href}${queryString(params)}`;
 }

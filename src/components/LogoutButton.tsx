@@ -2,11 +2,13 @@
 import { createClient } from "@/lib/supabase/client";
 import { useState } from "react";
 import { Loader2, LogOut } from "lucide-react";
+import { clearRouteMemory } from "@/lib/routeMemory";
 
 export function LogoutButton() {
   const [loading, setLoading] = useState(false);
   async function logout() {
     setLoading(true);
+    clearRouteMemory();
     const supabase = createClient();
     await supabase.auth.signOut();
     // Full reload supaya semua Router Cache + Server Component cache hilang

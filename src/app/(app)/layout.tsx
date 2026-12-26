@@ -5,6 +5,7 @@ import { LogoutButton } from "@/components/LogoutButton";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NavProgress } from "@/components/NavProgress";
+import { RouteMemoryTracker } from "@/components/RouteMemoryTracker";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import { MobileNavbar } from "@/components/MobileNavbar";
 import { Suspense } from "react";
@@ -26,6 +27,7 @@ export default async function AppLayout({
     <div className="min-h-screen flex">
       <Suspense fallback={null}>
         <NavProgress />
+        <RouteMemoryTracker />
       </Suspense>
       <PresenceHeartbeat />
       <Sidebar

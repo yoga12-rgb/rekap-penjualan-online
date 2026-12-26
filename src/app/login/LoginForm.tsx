@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Eye, EyeOff, Lock, Mail, MessageCircle } from "lucide-react";
+import { clearRouteMemory } from "@/lib/routeMemory";
 
 function mapAuthError(message: string): string {
   const lower = message.toLowerCase();
@@ -38,6 +39,7 @@ export function LoginForm() {
       }
       // Full navigation supaya server component layout di-render ulang dengan profile baru,
       // bukan dari Router Cache user sebelumnya.
+      clearRouteMemory();
       window.location.replace("/dashboard");
     } catch (e: unknown) {
       setLoading(false);

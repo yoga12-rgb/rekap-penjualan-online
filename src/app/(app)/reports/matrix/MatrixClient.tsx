@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { MerchantBadge } from "@/components/MerchantBadge";
+import { copyPersistentUrlParams } from "@/lib/urlParams";
+import { recordVisitedHref } from "@/lib/routeMemory";
 import {
   computeMatrixRange,
   shiftMatrixDateKey,
@@ -17,6 +19,35 @@ import {
   type MetricType,
   type PeriodType,
 } from "./matrixUtils";
+
+const MATRIX_CACHE_TTL_MS = 60_000;
+const MATRIX_CACHE_MAX_ENTRIES = 20;
+const MATRIX_CLIENT_CACHE = new Map<
+  string,
+  { data: MerchantGroup[]; savedAt: number }
+>();
+
+function readMatrixCache(key: string): MerchantGroup[] | null {
+  const entry = MATRIX_CLIENT_CACHE.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.savedAt > MATRIX_CACHE_TTL_MS) {
+    MATRIX_CLIENT_CACHE.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function writeMatrixCache(key: string, data: MerchantGroup[]) {
+  if (MATRIX_CLIENT_CACHE.has(key)) {
+    MATRIX_CLIENT_CACHE.delete(key);
+  }
+  MATRIX_CLIENT_CACHE.set(key, { data, savedAt: Date.now() });
+  while (MATRIX_CLIENT_CACHE.size > MATRIX_CACHE_MAX_ENTRIES) {
+    const oldestKey = MATRIX_CLIENT_CACHE.keys().next().value;
+    if (oldestKey === undefined) break;
+    MATRIX_CLIENT_CACHE.delete(oldestKey);
+  }
+}
 
 export default function MatrixClient({
   initialData = [],
@@ -44,6 +75,7 @@ export default function MatrixClient({
   const [currentDateKey, setCurrentDateKey] = useState<string>(
     () => initialDateKey ?? todayWIBKey(),
   );
+  const initialDateValueRef = useRef<string>(initialDateKey ?? "");
 
   const [data, setData] = useState<MerchantGroup[]>(initialData);
   const [loading, setLoading] = useState(false);
@@ -56,28 +88,59 @@ export default function MatrixClient({
   );
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  // Simpan initialData SSR ke cache client agar navigasi kembali/ganti periode terasa instan.
+  useEffect(() => {
+    if (initialFrom && initialTo && initialError === null) {
+      writeMatrixCache(`${initialFrom}:${initialTo}`, initialData);
+    }
+  }, [initialData, initialFrom, initialTo, initialError]);
+
   const { from, to, columns, periodLabel } = useMemo(
     () => computeMatrixRange(currentDateKey, periodType),
     [currentDateKey, periodType],
   );
   const groupBy = "day";
 
-  // Sinkronisasi state ke URL secara client-only (tanpa memicu server re-render).
+  // Sinkronisasi URL hanya saat user mengubah filter atau URL sudah memakai query param,
+  // supaya URL default `/reports/matrix` tetap kanonis dan cache-hit di Client Router Cache.
   useEffect(() => {
     try {
+      const currentQuery = window.location.search.replace(/^\?/, "");
+      const isInitialUnchanged =
+        periodType === initialPeriod &&
+        metricType === initialMetric &&
+        (initialDateValueRef.current
+          ? currentDateKey === initialDateValueRef.current
+          : true);
+
+      if (!currentQuery && isInitialUnchanged) {
+        return;
+      }
+
       const params = new URLSearchParams(window.location.search);
       params.set("period", periodType);
       params.set("metric", metricType);
       params.set("date", currentDateKey);
       const nextQuery = params.toString();
-      const currentQuery = window.location.search.replace(/^\?/, "");
       if (nextQuery !== currentQuery) {
-        window.history.replaceState(window.history.state, "", `${pathname}?${nextQuery}`);
+        window.history.replaceState(
+          window.history.state,
+          "",
+          `${pathname}?${nextQuery}`,
+        );
+        recordVisitedHref(pathname, nextQuery);
       }
     } catch {
       // Abaikan jika history API tidak tersedia
     }
-  }, [periodType, metricType, currentDateKey, pathname]);
+  }, [
+    periodType,
+    metricType,
+    currentDateKey,
+    initialPeriod,
+    initialMetric,
+    pathname,
+  ]);
 
   function handleReset() {
     setPeriodType("weekly");
@@ -85,7 +148,19 @@ export default function MatrixClient({
     setCurrentDateKey(todayWIBKey());
   }
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (bypassCache = false) => {
+    const rangeKey = `${from}:${to}`;
+    if (!bypassCache) {
+      const cached = readMatrixCache(rangeKey);
+      if (cached) {
+        setData(cached);
+        setError(null);
+        setLoading(false);
+        loadedRangeRef.current = rangeKey;
+        return;
+      }
+    }
+
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -98,9 +173,10 @@ export default function MatrixClient({
         { signal: controller.signal },
       );
       if (!res.ok) throw new Error("Failed to fetch matrix data");
-      const json = await res.json();
-      setData(json || []);
-      loadedRangeRef.current = `${from}:${to}`;
+      const json = (await res.json()) || [];
+      writeMatrixCache(rangeKey, json);
+      setData(json);
+      loadedRangeRef.current = rangeKey;
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       loadedRangeRef.current = null;
@@ -188,10 +264,14 @@ export default function MatrixClient({
     }
 
     const params = new URLSearchParams();
-    if (merchantId !== "ALL") params.set("merchant", merchantId);
-    if (outletId !== "ALL") params.set("outlet", outletId);
+    copyPersistentUrlParams(
+      new URLSearchParams(window.location.search),
+      params,
+    );
     params.set("from", filterFrom);
     params.set("to", filterTo);
+    if (outletId !== "ALL") params.set("outlet", outletId);
+    if (merchantId !== "ALL") params.set("merchant", merchantId);
 
     router.push(`/transactions?${params.toString()}`);
   };
@@ -316,7 +396,7 @@ export default function MatrixClient({
           </div>
         ) : error ? (
           <div className="bg-red-50 dark:bg-red-900/10 p-4 rounded-none">
-            <ErrorState message={error} onRetry={() => void loadData()} />
+            <ErrorState message={error} onRetry={() => void loadData(true)} />
           </div>
         ) : data.length === 0 ? (
           <div className="p-4">

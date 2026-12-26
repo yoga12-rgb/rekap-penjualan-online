@@ -32,6 +32,7 @@ import {
   SIDEBAR_PARAM,
   hrefWithCurrentOrPersistentParams,
 } from "@/lib/urlParams";
+import { getRememberedHref, subscribeRouteMemory } from "@/lib/routeMemory";
 
 const SIDEBAR_STORAGE_KEY = "rajaklana_sidebar";
 
@@ -60,9 +61,13 @@ export function Sidebar({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [memoryTick, setMemoryTick] = useState(0);
 
   useEffect(() => {
     setMounted(true);
+    const unsubscribe = subscribeRouteMemory(() => {
+      setMemoryTick((t) => t + 1);
+    });
     try {
       const urlSidebar = new URLSearchParams(window.location.search).get(
         SIDEBAR_PARAM,
@@ -71,7 +76,7 @@ export function Sidebar({
         localStorage.setItem(SIDEBAR_STORAGE_KEY, "collapsed");
         document.documentElement.dataset.sidebar = "collapsed";
         setCollapsed(true);
-        return;
+        return unsubscribe;
       }
       const storedCollapsed =
         document.documentElement.dataset.sidebar === "collapsed" ||
@@ -85,6 +90,7 @@ export function Sidebar({
     } catch {
       // Abaikan jika storage tidak tersedia
     }
+    return unsubscribe;
   }, []);
 
   function toggleCollapsed() {
@@ -180,6 +186,8 @@ export function Sidebar({
                   key={item.href}
                   item={item}
                   collapsed={collapsed}
+                  mounted={mounted}
+                  memoryTick={memoryTick}
                   badge={
                     item.badgeKey === "pendingStatements" ? pendingBadge : null
                   }
@@ -203,26 +211,34 @@ export function Sidebar({
 function NavItem({
   item,
   collapsed,
+  mounted,
+  memoryTick,
   badge,
   pendingCount,
 }: {
   item: NavItemDef;
   collapsed: boolean;
+  mounted: boolean;
+  memoryTick: number;
   badge: string | null;
   pendingCount: number;
 }) {
+  void memoryTick;
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const Icon = ICON_MAP[item.icon];
   const active = isRouteActive(pathname, item.href);
+  const baseHref = hrefWithCurrentOrPersistentParams(
+    item.href,
+    pathname,
+    searchParams,
+  );
+  const linkHref =
+    mounted && !active ? getRememberedHref(item.href, baseHref) : baseHref;
 
   return (
     <Link
-      href={hrefWithCurrentOrPersistentParams(
-        item.href,
-        pathname,
-        searchParams,
-      )}
+      href={linkHref}
       prefetch={false}
       aria-label={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}

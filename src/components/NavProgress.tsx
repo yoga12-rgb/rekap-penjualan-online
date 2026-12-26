@@ -1,45 +1,48 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 /**
- * Top progress bar yang muncul setiap kali pathname / searchParams berubah.
- * Memberi feedback visual saat Server Component sedang re-render filter dsb.
+ * Top progress bar yang muncul saat navigasi / perubahan filter.
+ * Dilewati pada mount awal dan selesai cepat agar navigasi cache terasa instan.
  */
 export function NavProgress() {
   const pathname = usePathname();
   const params = useSearchParams();
+  const hasMountedRef = useRef(false);
   const [visible, setVisible] = useState(false);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     setVisible(true);
-    setProgress(15);
-    let t4: ReturnType<typeof setTimeout> | undefined;
-    const t1 = setTimeout(() => setProgress(60), 100);
-    const t2 = setTimeout(() => setProgress(90), 350);
-    const t3 = setTimeout(() => {
+    setProgress(25);
+    let t3: ReturnType<typeof setTimeout> | undefined;
+    const t1 = setTimeout(() => setProgress(75), 60);
+    const t2 = setTimeout(() => {
       setProgress(100);
-      t4 = setTimeout(() => {
+      t3 = setTimeout(() => {
         setVisible(false);
         setProgress(0);
-      }, 200);
-    }, 600);
+      }, 120);
+    }, 220);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
-      clearTimeout(t3);
-      if (t4) clearTimeout(t4);
+      if (t3) clearTimeout(t3);
     };
   }, [pathname, params]);
 
   return (
     <div
-      className="fixed left-0 top-0 z-[60] h-0.5 bg-red-600 transition-all duration-200"
+      className="fixed left-0 top-0 z-[60] h-0.5 bg-red-600 transition-all duration-150 pointer-events-none"
       style={{
         width: `${progress}%`,
         opacity: visible ? 1 : 0,
-        boxShadow: "0 0 8px rgba(220,38,38,.6)"
+        boxShadow: "0 0 8px rgba(220,38,38,.6)",
       }}
     />
   );

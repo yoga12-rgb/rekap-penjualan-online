@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -60,6 +60,7 @@ export function MobileNavbar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isOpen, setIsOpen] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [memoryTick, setMemoryTick] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -75,6 +76,32 @@ export function MobileNavbar({
   const modalIdRef = useRef<symbol | null>(null);
   const dialogTitleId = useId();
   useScrollLock(isOpen);
+
+  function openMenu() {
+    setIsMounted(true);
+    setIsOpen(true);
+  }
+
+  function closeMenu() {
+    setIsOpen(false);
+  }
+
+  function toggleMenu() {
+    if (isOpen) closeMenu();
+    else openMenu();
+  }
+
+  // Keep popup mounted during exit animation before unmounting
+  useEffect(() => {
+    if (isOpen || !isMounted) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      setIsMounted(false);
+    }, prefersReduced ? 0 : 200);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, isMounted]);
 
   // Close popup automatically whenever route/params change
   useEffect(() => {
@@ -118,7 +145,34 @@ export function MobileNavbar({
   }, [isOpen]);
 
   const admin = Boolean(isAdmin);
-  const { leftTabs, rightTabs, popupSections } = getMobileNavConfig(admin);
+  const { leftTabs, rightTabs, indexedSections } = useMemo(() => {
+    const config = getMobileNavConfig(admin);
+    const sections = config.popupSections.reduce<
+      Array<{
+        id: string;
+        label: string;
+        items: Array<{ item: NavItemDef; globalIndex: number }>;
+      }>
+    >((acc, section) => {
+      const startIndex = acc.reduce((sum, s) => sum + s.items.length, 0);
+      return [
+        ...acc,
+        {
+          id: section.id,
+          label: section.label,
+          items: section.items.map((item, idx) => ({
+            item,
+            globalIndex: startIndex + idx,
+          })),
+        },
+      ];
+    }, []);
+    return {
+      leftTabs: config.leftTabs,
+      rightTabs: config.rightTabs,
+      indexedSections: sections,
+    };
+  }, [admin]);
   const isSubMenuRouteActive = isMobilePopupActive(pathname, admin);
   const pendingBadge = admin ? formatBadgeCount(pendingStatementsCount) : null;
 
@@ -167,11 +221,16 @@ export function MobileNavbar({
 
   return (
     <>
-      {/* Backdrop overlay when sub-menu is open */}
-      {isOpen && (
+      {/* Backdrop overlay when sub-menu is open or animating out */}
+      {isMounted && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden transition-opacity"
-          onClick={() => setIsOpen(false)}
+          className={cn(
+            "fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden",
+            isOpen
+              ? "animate-macos-backdrop-in pointer-events-auto"
+              : "animate-macos-backdrop-out pointer-events-none",
+          )}
+          onClick={closeMenu}
           aria-hidden="true"
         />
       )}
@@ -182,15 +241,22 @@ export function MobileNavbar({
         style={{ bottom: "calc(0.875rem + env(safe-area-inset-bottom, 0px))" }}
       >
         {/* Quick Hub Popup (Floating Capsule Above) */}
-        {isOpen && (
+        {isMounted && (
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={dialogTitleId}
-            className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-full max-w-[360px] sm:max-w-[420px] z-50 pointer-events-auto transition-all duration-200 ease-out origin-bottom"
+            className={cn(
+              "absolute bottom-full mb-3 left-1/2 -translate-x-1/2 w-full max-w-[360px] sm:max-w-[420px] z-50",
+              isOpen ? "pointer-events-auto" : "pointer-events-none",
+            )}
           >
             <div
-              className="rounded-3xl border p-4 max-h-[75dvh] overflow-y-auto shadow-2xl backdrop-blur-2xl"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={dialogTitleId}
+              aria-hidden={!isOpen || undefined}
+              className={cn(
+                "origin-bottom will-change-transform rounded-3xl border p-4 max-h-[75dvh] overflow-y-auto shadow-2xl backdrop-blur-2xl",
+                isOpen ? "animate-macos-popup-in" : "animate-macos-popup-out",
+              )}
               style={{
                 borderColor: "var(--border)",
                 backgroundColor:
@@ -213,7 +279,7 @@ export function MobileNavbar({
                 <button
                   ref={closeButtonRef}
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={closeMenu}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[color:var(--muted)] hover:bg-[var(--hover)] hover:text-[color:var(--fg)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                   aria-label="Tutup menu"
                 >
@@ -222,7 +288,7 @@ export function MobileNavbar({
               </div>
 
               <div className="space-y-4">
-                {popupSections.map((section) => (
+                {indexedSections.map((section) => (
                   <div key={section.id}>
                     <div
                       className="px-1 mb-2 text-[11px] font-semibold uppercase tracking-wider"
@@ -231,7 +297,7 @@ export function MobileNavbar({
                       {section.label}
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      {section.items.map((item) => {
+                      {section.items.map(({ item, globalIndex }) => {
                         const Icon = ICON_MAP[item.icon];
                         const isActive = isRouteActive(pathname, item.href);
                         const badge =
@@ -254,14 +320,22 @@ export function MobileNavbar({
                             key={item.href}
                             href={linkHref}
                             prefetch={false}
-                            onClick={() => setIsOpen(false)}
+                            onClick={closeMenu}
                             aria-current={isActive ? "page" : undefined}
                             className={cn(
                               "group relative flex flex-col items-center justify-start p-2 rounded-2xl transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                              isOpen && "animate-macos-item-in",
                               isActive
                                 ? "bg-red-500/15 text-red-700 dark:text-red-300 font-semibold"
                                 : "hover:bg-[var(--hover)] text-slate-700 dark:text-slate-200",
                             )}
+                            style={
+                              isOpen
+                                ? {
+                                    animationDelay: `${Math.min(globalIndex, 10) * 20 + 40}ms`,
+                                  }
+                                : undefined
+                            }
                           >
                             <div
                               className={cn(
@@ -319,7 +393,7 @@ export function MobileNavbar({
             <button
               ref={triggerRef}
               type="button"
-              onClick={() => setIsOpen((prev) => !prev)}
+              onClick={toggleMenu}
               aria-label={isOpen ? "Tutup semua menu" : "Buka semua menu"}
               aria-expanded={isOpen}
               className={cn(
@@ -330,11 +404,28 @@ export function MobileNavbar({
                   "ring-2 ring-red-500 ring-offset-2 dark:ring-offset-slate-900",
               )}
             >
-              {isOpen ? (
-                <X size={22} strokeWidth={2.5} aria-hidden="true" />
-              ) : (
-                <LayoutGrid size={21} strokeWidth={2.2} aria-hidden="true" />
-              )}
+              <span className="relative flex h-6 w-6 items-center justify-center" aria-hidden="true">
+                <LayoutGrid
+                  size={21}
+                  strokeWidth={2.2}
+                  className={cn(
+                    "absolute transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+                    isOpen
+                      ? "opacity-0 rotate-90 scale-50"
+                      : "opacity-100 rotate-0 scale-100",
+                  )}
+                />
+                <X
+                  size={22}
+                  strokeWidth={2.5}
+                  className={cn(
+                    "absolute transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+                    isOpen
+                      ? "opacity-100 rotate-0 scale-100"
+                      : "opacity-0 -rotate-90 scale-50",
+                  )}
+                />
+              </span>
               {pendingBadge && !isOpen && (
                 <span
                   aria-label={`${pendingStatementsCount} Berita Acara menunggu persetujuan`}

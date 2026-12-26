@@ -5,6 +5,7 @@ import { LogoutButton } from "@/components/LogoutButton";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NavProgress } from "@/components/NavProgress";
+import { PageTransition } from "@/components/PageTransition";
 import { RouteMemoryTracker } from "@/components/RouteMemoryTracker";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
 import { MobileNavbar } from "@/components/MobileNavbar";
@@ -67,7 +68,9 @@ export default async function AppLayout({
             <LogoutButton />
           </div>
         </header>
-        <div className="p-4 sm:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">{children}</div>
+        <div className="p-4 sm:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
+          <PageTransition>{children}</PageTransition>
+        </div>
       </main>
       <MobileNavbar
         isAdmin={isAdmin}

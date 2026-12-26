@@ -179,17 +179,16 @@ export const EMPTY_TIKTOK_MONITORING: TikTokMonitoringData = {
 const TIKTOK_USERNAME_RE = /^[a-z0-9._]{2,24}$/;
 const TIKTOK_BARE_HOST_RE = /^(www\.|vt\.|vm\.|m\.)?tiktok\.com(\/|$)/i;
 
-export function normalizeTikTokTab(
-  raw?: string | null,
-  role: "super_admin" | "kasir" = "super_admin",
-): TikTokTab {
-  if (raw === "recent") {
-    return role === "super_admin" ? "recent" : "logs";
-  }
-  if (raw === "monitoring" || raw === "logs" || raw === "manage") {
+export function normalizeTikTokTab(raw?: string | null): TikTokTab {
+  if (
+    raw === "recent" ||
+    raw === "monitoring" ||
+    raw === "logs" ||
+    raw === "manage"
+  ) {
     return raw;
   }
-  return role === "super_admin" ? "recent" : "logs";
+  return "recent";
 }
 
 /**

@@ -11,14 +11,13 @@ import {
 } from "./tiktokData";
 
 describe("normalizeTikTokTab", () => {
-  it("defaults based on user role and restricts recent tab to super_admin", () => {
-    expect(normalizeTikTokTab(undefined, "super_admin")).toBe("recent");
-    expect(normalizeTikTokTab("recent", "super_admin")).toBe("recent");
-    expect(normalizeTikTokTab("monitoring", "super_admin")).toBe("monitoring");
-    expect(normalizeTikTokTab("recent", "kasir")).toBe("logs");
-    expect(normalizeTikTokTab(undefined, "kasir")).toBe("logs");
-    expect(normalizeTikTokTab("invalid", "kasir")).toBe("logs");
-    expect(normalizeTikTokTab("manage", "kasir")).toBe("manage");
+  it("defaults to recent for all roles and preserves valid tab names", () => {
+    expect(normalizeTikTokTab(undefined)).toBe("recent");
+    expect(normalizeTikTokTab("recent")).toBe("recent");
+    expect(normalizeTikTokTab("monitoring")).toBe("monitoring");
+    expect(normalizeTikTokTab("logs")).toBe("logs");
+    expect(normalizeTikTokTab("manage")).toBe("manage");
+    expect(normalizeTikTokTab("invalid")).toBe("recent");
   });
 });
 

@@ -33,9 +33,8 @@ const TABS: Array<{
   key: TikTokTab;
   label: string;
   icon: typeof Activity;
-  adminOnly?: boolean;
 }> = [
-  { key: "recent", label: "Recent Update", icon: PlayCircle, adminOnly: true },
+  { key: "recent", label: "Recent Update", icon: PlayCircle },
   { key: "monitoring", label: "Monitoring", icon: Activity },
   { key: "logs", label: "Input & Riwayat", icon: PlusCircle },
   { key: "manage", label: "Akun & Tim", icon: Settings2 },
@@ -113,11 +112,15 @@ export function TikTokClient({
 
   const setTab = useCallback(
     (tab: TikTokTab) => {
-      const nextFilter = { ...filter, tab };
+      const nextFilter: TikTokFilter = {
+        ...filter,
+        tab,
+        outlet: role === "kasir" && tab !== "recent" ? "" : filter.outlet,
+      };
       setDraftFilter(nextFilter);
       navigate(nextFilter);
     },
-    [filter, navigate],
+    [filter, navigate, role],
   );
 
   const setDraftParam = useCallback(
@@ -199,7 +202,7 @@ export function TikTokClient({
           role="tablist"
           aria-label="Menu Konten TikTok"
         >
-          {TABS.filter((item) => !item.adminOnly || role === "super_admin").map((item) => {
+          {TABS.map((item) => {
             const Icon = item.icon;
             const active = visibleTab === item.key;
             return (
@@ -231,7 +234,7 @@ export function TikTokClient({
           cols={4}
           showHeader={false}
         />
-      ) : visibleTab === "recent" && role === "super_admin" ? (
+      ) : visibleTab === "recent" ? (
         <TikTokRecentTab
           outlets={outlets}
           accounts={accounts}

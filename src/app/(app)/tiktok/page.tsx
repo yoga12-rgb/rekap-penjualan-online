@@ -1,7 +1,10 @@
 import { requireProfile } from "@/lib/auth";
 import { firstParam, isValidDateKey } from "@/lib/date";
-import { getCachedOutletsForProfile } from "@/lib/mastersCache";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getCachedOutlets,
+  getCachedOutletsForProfile,
+} from "@/lib/mastersCache";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { uuidParam } from "@/lib/utils";
 import { TikTokClient } from "./TikTokClient";
 import {
@@ -66,8 +69,8 @@ export default async function TikTokPage({
 
   const activeTab = normalizeTikTokTab(
     firstParam(params.tab) || firstParam(params.tt_tab),
-    profile.role,
   );
+  const isCrossOutletRecent = activeTab === "recent";
   const defaultRange = getTikTokDefaultRange();
   const rawFrom = firstParam(params.from) || firstParam(params.tt_from);
   const rawTo = firstParam(params.to) || firstParam(params.tt_to);
@@ -80,11 +83,16 @@ export default async function TikTokPage({
   }
 
   const outlet =
-    profile.role === "super_admin"
+    profile.role === "super_admin" || isCrossOutletRecent
       ? uuidParam(firstParam(params.outlet) || firstParam(params.tt_outlet))
       : "";
 
-  const outletsQuery = getCachedOutletsForProfile(profile);
+  const outletsQuery = isCrossOutletRecent
+    ? getCachedOutlets().then((res) => ({
+        data: res.data.map((o) => ({ id: o.id, name: o.name })),
+        error: res.error,
+      }))
+    : getCachedOutletsForProfile(profile);
 
   if (activeTab === "monitoring") {
     const [{ data: outlets, error: outletsError }, { data: rpcData, error: rpcError }] =
@@ -112,7 +120,10 @@ export default async function TikTokPage({
     );
   }
 
-  let accountsQuery = supabase
+  // Read-only lintas outlet khusus tab Recent Update; tab lain tetap scoped RLS user.
+  const readClient = isCrossOutletRecent ? createAdminClient() : supabase;
+
+  let accountsQuery = readClient
     .from("tiktok_accounts")
     .select(
       "id,outlet_id,username,display_name,account_url,is_active,created_at,outlets(name)",
@@ -120,13 +131,19 @@ export default async function TikTokPage({
     .order("is_active", { ascending: false })
     .order("username");
 
-  let editorsQuery = supabase
-    .from("tiktok_editors")
-    .select("id,outlet_id,name,profile_id,is_active,created_at,outlets(name)")
-    .order("is_active", { ascending: false })
-    .order("name");
+  let editorsQuery = isCrossOutletRecent
+    ? readClient
+        .from("tiktok_editors")
+        .select("id,outlet_id,name,is_active,created_at,outlets(name)")
+        .order("is_active", { ascending: false })
+        .order("name")
+    : readClient
+        .from("tiktok_editors")
+        .select("id,outlet_id,name,profile_id,is_active,created_at,outlets(name)")
+        .order("is_active", { ascending: false })
+        .order("name");
 
-  if (profile.role === "kasir") {
+  if (profile.role === "kasir" && !isCrossOutletRecent) {
     accountsQuery = profile.outlet_id
       ? accountsQuery.eq("outlet_id", profile.outlet_id)
       : accountsQuery.is("outlet_id", null);
@@ -144,7 +161,7 @@ export default async function TikTokPage({
     }
     const collected: TikTokContentLog[] = [];
     for (let offset = 0; offset < MAX_LOG_ROWS; offset += PAGE_SIZE) {
-      let query = supabase
+      let query = readClient
         .from("tiktok_content_logs")
         .select(
           "id,outlet_id,tiktok_account_id,editor_id,video_url,tiktok_video_id,tiktok_media_type,title,note,uploaded_at,upload_date,created_at,outlets(name),tiktok_accounts(username,display_name,account_url),tiktok_editors(name)",
@@ -155,7 +172,7 @@ export default async function TikTokPage({
         .order("created_at", { ascending: false })
         .range(offset, offset + PAGE_SIZE - 1);
 
-      if (profile.role === "kasir") {
+      if (profile.role === "kasir" && !isCrossOutletRecent) {
         query = profile.outlet_id
           ? query.eq("outlet_id", profile.outlet_id)
           : query.is("outlet_id", null);
@@ -200,7 +217,13 @@ export default async function TikTokPage({
       myOutletId={profile.outlet_id}
       outlets={(outlets ?? []) as OutletOption[]}
       accounts={(accounts ?? []) as unknown as TikTokAccount[]}
-      editors={(editors ?? []) as unknown as TikTokEditor[]}
+      editors={
+        isCrossOutletRecent
+          ? ((editors ?? []) as unknown as Array<Omit<TikTokEditor, "profile_id">>).map(
+              (editor) => ({ ...editor, profile_id: null }),
+            )
+          : ((editors ?? []) as unknown as TikTokEditor[])
+      }
       logs={logsResult.rows}
       monitoring={EMPTY_TIKTOK_MONITORING}
       loadError={loadError}

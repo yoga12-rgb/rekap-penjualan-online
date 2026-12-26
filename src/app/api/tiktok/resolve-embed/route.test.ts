@@ -43,12 +43,47 @@ describe("POST /api/tiktok/resolve-embed", () => {
     expect(adminFromMock).not.toHaveBeenCalled();
   });
 
-  it("returns 403 when user is kasir (non-admin)", async () => {
+  it("allows authenticated kasir to resolve cached embeds across outlets", async () => {
     getProfileMock.mockResolvedValueOnce({
       id: "user-kasir",
       full_name: "Kasir",
       role: "kasir",
       outlet_id: ID_1,
+    });
+
+    const selectChain = {
+      select: vi.fn(),
+      in: vi.fn(async () => ({
+        data: [
+          {
+            id: ID_2,
+            video_url: "https://vt.tiktok.com/ZKasirOk/",
+            tiktok_video_id: "7723238184062127378",
+            tiktok_media_type: "video",
+          },
+        ],
+        error: null,
+      })),
+    };
+    selectChain.select.mockReturnValue(selectChain);
+    adminFromMock.mockReturnValueOnce(selectChain);
+
+    const { POST } = await import("./route");
+    const res = await POST(makeRequest({ logIds: [ID_2] }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      results: {
+        [ID_2]: { videoId: "7723238184062127378", mediaType: "video" },
+      },
+    });
+  });
+
+  it("returns 403 when user has unrecognized role", async () => {
+    getProfileMock.mockResolvedValueOnce({
+      id: "u-other",
+      full_name: "Other",
+      role: "viewer",
+      outlet_id: null,
     });
     const { POST } = await import("./route");
     const res = await POST(makeRequest({ logIds: [ID_1] }));

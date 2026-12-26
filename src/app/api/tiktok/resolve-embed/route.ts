@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (profile.role !== "super_admin") {
+  if (profile.role !== "super_admin" && profile.role !== "kasir") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

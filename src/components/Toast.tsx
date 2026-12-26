@@ -153,7 +153,7 @@ export function ToastHost() {
   }
 
   return (
-    <div className="pointer-events-none fixed left-3 right-3 top-16 z-[100] flex flex-col gap-2 sm:left-auto sm:top-16 sm:right-4 sm:max-w-sm">
+    <div className="pointer-events-none fixed left-3 right-3 top-16 z-[100] flex flex-col gap-2 sm:left-auto sm:top-16 sm:right-4 lg:top-20 sm:max-w-sm">
       {items.map((i) => {
         const Icon = ICON_MAP[i.t];
         const isError = i.t === "error";

@@ -28,7 +28,14 @@
 
 html, body { background: var(--bg); color: var(--fg); }
 
+.app-header {
+  box-shadow: var(--shadow-control);
+}
+
 @media (min-width: 1024px) {
+  .app-header {
+    box-shadow: var(--shadow-card);
+  }
   .app-sidebar {
     width: 15rem;
   }

@@ -129,13 +129,13 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "app-sidebar hidden lg:flex sticky top-0 z-30 shrink-0 border-r flex-col h-screen",
+        "app-sidebar hidden lg:flex sticky top-0 z-30 shrink-0 border-y border-r rounded-r-2xl flex-col h-screen",
         mounted && "transition-[width] duration-200",
       )}
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",
-        boxShadow: "var(--shadow-control)",
+        boxShadow: "var(--shadow-card)",
       }}
     >
       <div
@@ -153,7 +153,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={toggleCollapsed}
-          className="inline-flex btn-ghost h-9 w-9 p-0 shrink-0"
+          className="inline-flex btn-ghost h-9 w-9 p-0 shrink-0 rounded-xl"
           aria-label={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
           title={collapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
         >
@@ -243,7 +243,7 @@ function NavItem({
       aria-label={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "app-sidebar-item group relative flex items-center gap-2.5 rounded-md px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+        "app-sidebar-item group relative flex items-center gap-2.5 rounded-xl px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
         active
           ? "bg-red-50 text-red-700 font-medium dark:bg-red-900/30 dark:text-red-300"
           : "hover:bg-[var(--hover)]",
@@ -278,7 +278,7 @@ function NavItem({
       {collapsed && (
         <span
           role="tooltip"
-          className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+          className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
           style={{
             backgroundColor: "var(--card)",
             borderColor: "var(--border)",

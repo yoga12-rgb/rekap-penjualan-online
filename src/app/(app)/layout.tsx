@@ -37,12 +37,11 @@ export default async function AppLayout({
       />
       <main className="flex-1 min-w-0 w-full">
         <header
-          className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b backdrop-blur px-3 sm:px-6 py-3"
+          className="app-header sticky top-0 z-20 flex items-center justify-between gap-2 border-b backdrop-blur-md px-3 sm:px-6 py-3 lg:top-3 lg:mx-6 lg:mt-3 lg:rounded-2xl lg:border lg:px-5"
           style={{
             borderColor: "var(--border)",
             backgroundColor:
-              "color-mix(in oklab, var(--card) 80%, transparent)",
-            boxShadow: "var(--shadow-control)",
+              "color-mix(in oklab, var(--card) 85%, transparent)",
           }}
         >
           <div className="min-w-0 flex items-center gap-1.5 sm:gap-2">
@@ -68,7 +67,7 @@ export default async function AppLayout({
             <LogoutButton />
           </div>
         </header>
-        <div className="p-4 sm:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
+        <div className="p-4 sm:p-6 lg:pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
           <PageTransition>{children}</PageTransition>
         </div>
       </main>

@@ -1,19 +1,14 @@
 # Instruksi untuk AI Agent
 
-## CodeGraph (Code Intelligence)
+> **Sumber Kebenaran Utama:** Lihat **[`AGENTS.md`](./AGENTS.md)** (panduan proyek, keamanan, database & verifikasi) dan **[`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)** (sistem desain minimalis Rajaklana Ops lengkap). File ini dipertahankan untuk kompatibilitas backward.
 
-Project ini menggunakan **CodeGraph** untuk code intelligence & knowledge graph.
+## Knowledge Graph (Graphify)
 
-- Database lokal tersimpan di `.codegraph/` (SQLite: `codegraph.db`). Direktori ini **di-ignore oleh git** (hanya `.codegraph/.gitignore` yang di-track) — jangan commit isinya.
-- Sebelum mengeksplorasi kode yang besar/kompleks, gunakan CodeGraph sebagai sumber konteks utama:
-  - `codegraph query <search>` — cari simbol/definisi
-  - `codegraph explore <query...>` — eksplorasi area: source simbol relevan + call paths
-  - `codegraph node <name>` — source satu simbol + caller/callee trail (atau baca file dengan nomor baris)
-  - `codegraph files` — struktur file dari index
-  - `codegraph status` — cek status & statistik index
-- Setelah melakukan perubahan kode yang signifikan, jalankan `codegraph sync` agar index tetap mutakhir.
-- Gunakan `codegraph index` untuk rebuild penuh dari nol jika index tidak sinkron.
-- Bila tersedia, gunakan MCP tools `codegraph_explore` / `codegraph_node` untuk mendapatkan hasil yang sama tanpa CLI.
+Project ini menggunakan **Graphify** untuk pemetaan arsitektur kode & dokumentasi (`graphify-out/graph.json` dan `graphify-out/GRAPH_REPORT.md`).
+
+- Untuk pertanyaan arsitektur/relasi modul, jalankan `graphify query "<topik>"`, `graphify path "<A>" "<B>"`, atau `graphify explain "<node>"`.
+- Setelah perubahan kode signifikan, jalankan `/graphify . --update` atau `graphify update`.
+- Folder `.codegraph/` adalah peninggalan lama (*legacy*) dan tidak lagi digunakan.
 
 ## Panduan Umum
 
@@ -25,7 +20,8 @@ Project ini menggunakan **CodeGraph** untuk code intelligence & knowledge graph.
 ## Konvensi Komponen & UI
 
 ### Heading
-- Hanya **satu `<h1>` per halaman**, menggunakan `text-xl font-bold` (konsisten di semua halaman terautentikasi).
+- Hanya **satu `<h1>` per halaman**, menggunakan `text-xl sm:text-2xl font-bold tracking-tight` (header `flex flex-wrap items-start justify-between gap-3` dengan subjudul singkat 1 baris bila perlu).
+- Rincian token warna, radius konsentris, *no nested borders*, dot indicator, responsivitas `lg:`, animasi, dan kontras WCAG AA mengikuti **[`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)**.
 
 ### Modal
 - Semua dialog memakai `Modal` dari `src/components/ui/Modal.tsx`.
@@ -51,4 +47,4 @@ Project ini menggunakan **CodeGraph** untuk code intelligence & knowledge graph.
 
 ### Filter
 - Filter antar halaman diutamakan **URL-first** (query params + `router.push`).
-- Pengecualian: **Matriks Omset** memakai auto-sync `router.replace` + parameter `period`/`metric`/`date`; alihenkan ke pola URL-first jika/ketika dilakukan perombakan besar.
+- Pengecualian: **Matriks Omset** menyinkronkan parameter `period`/`metric`/`date` ke URL secara *in-place* via `window.history.replaceState` dan mengambil data lewat `GET /api/reports/matrix` tanpa reload penuh Server Component.

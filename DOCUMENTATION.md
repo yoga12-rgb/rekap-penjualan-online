@@ -1,6 +1,8 @@
-# 📘 Dokumentasi Aplikasi — Rekap Penjualan Rajaklana
+# 📘 Dokumentasi Aplikasi — Rajaklana Ops
 
-**Sistem Rekapitulasi & Analisis Penjualan Multi-Outlet untuk Abon Gulung Rajaklana**
+**Outlet Operations — Sistem Operasional, Rekapitulasi & Analisis Penjualan, Monitoring Konten, Berita Acara, dan Administrasi Multi-Outlet untuk Abon Gulung Rajaklana**
+
+> **Panduan terkait:** Lihat **[`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)** untuk aturan desain & UI wajib, **[`AGENTS.md`](./AGENTS.md)** untuk konvensi keamanan/database/AI agent, dan **[`UI_UX_AUDIT.md`](./UI_UX_AUDIT.md)** untuk riwayat perbaikan UI/UX. Peta relasi kode & dokumentasi tersedia melalui **Graphify** (`graphify-out/graph.json` dan `graphify-out/GRAPH_REPORT.md`).
 
 ---
 
@@ -12,7 +14,7 @@
 4. [Struktur Database](#4-struktur-database)
 5. [Hak Akses & Role](#5-hak-akses--role)
 6. [Panduan Penggunaan](#6-panduan-penggunaan)
-7. [API Endpoints](#7-api-endpoints)
+7. [API Endpoints & Supabase RPC](#7-api-endpoints--supabase-rpc)
 8. [Maintenance & Troubleshooting](#8-maintenance--troubleshooting)
 9. [Deploy ke Production](#9-deploy-ke-production)
 10. [Pengembangan Lanjutan](#10-pengembangan-lanjutan)
@@ -23,28 +25,30 @@
 
 ### Tujuan
 
-Aplikasi ini dibuat untuk merekap dan menganalisis penjualan **Abon Gulung Rajaklana** yang dijual melalui berbagai platform **food merchant** (GoFood, GrabFood, ShopeeFood) di berbagai **outlet** cabang.
+**Rajaklana Ops** adalah aplikasi operasional terpadu untuk merekap, menganalisis, dan mengelola aktivitas harian **Abon Gulung Rajaklana** di seluruh cabang outlet — mulai dari penjualan lintas platform food merchant (GoFood, GrabFood, ShopeeFood, dll.), biaya iklan, survey pelanggan, konten TikTok, promo bundling, berita acara produk, hingga administrasi alamat/geofence dan kredensial akun merchant outlet.
 
 ### Fitur Utama
 
-- 📊 **Dashboard Analitik** — 8 tab visualisasi data (tren harian, produk terlaris, profit merchant, performa outlet, jam ramai, performa hari, insight otomatis, detail transaksi)
-- 📈 **Matriks Omset Harian** — Laporan Pivot/Crosstab dinamis per merchant dan outlet (mingguan, bulanan, tahunan)
-- 📝 **Manajemen Transaksi** — Input multi-varian dengan perhitungan komisi otomatis, pencatatan HPP, margin profit, dan flag pesanan fiktif
+- 📊 **Dashboard Analitik** — 8 tab visualisasi data (Tren Harian, Produk Terlaris, Profit Merchant, Outlet, Jam Ramai, Hari, Insight Otomatis, Detail Transaksi) + Export Excel (`.xlsx`)
+- 📈 **Matriks Omset Harian** — Laporan pivot/crosstab dinamis per merchant dan outlet (mingguan, bulanan, tahunan), toggle Omset vs Net Profit, tampilan kartu mobile
+- 📝 **Manajemen Transaksi** — Input multi-varian dengan komisi otomatis, HPP, beban perusahaan (`company_expense`), flag pesanan fiktif (`is_fake`), dan Export Excel (`.xlsx`)
 - 📣 **Biaya Iklan Harian** — Catat biaya iklan per outlet + merchant, terpisah dari potongan admin transaksi
-- 🗳️ **Survey Customer** — Kumpulkan sumber informasi konsumen (misal: dari Instagram, Teman, dll) beserta visualisasi laporannya
-- 🟢 **User Online** — Super Admin dapat melihat status online, IP tersamarkan, lokasi perkiraan, dan last seen user
-- 🏪 **Master Data** — CRUD untuk outlet, food merchant, varian produk, template survey, dan akun kasir
-- 🔐 **Role-based Access** — Super Admin vs Kasir dengan RLS database
-- 🌙 **Dark/Light Mode** — Toggle tema
-- 📥 **Export CSV** — Semua tab analitik bisa diexport
-- 📱 **Responsive** — Mobile-friendly dengan sidebar drawer
+- 🗳️ **Survey Customer** — Pengumpulan sumber informasi konsumen beserta laporan distribusi grafik
+- 🎬 **Konten TikTok** — Tab *Recent Update* (feed & video player lintas outlet untuk Super Admin & Kasir), log upload konten, performa akun TikTok, dan editor
+- 🎁 **Promo Bundling** — Pencatatan paket promo bundling & laporan performa kasir/outlet
+- 📝 **Berita Acara & Surat Pernyataan** — Pengajuan oleh kasir dengan tanda tangan digital canvas, foto bukti di storage privat, verifikasi link Google Review anti-duplikat, approval SPV (dengan badge *pending*), dan cetak A4
+- 🏢 **Administrasi Outlet** — Profil alamat manual + peta geofence interaktif (Leaflet / OpenStreetMap) & pendataan akun merchant dinamis dengan password terenkripsi AES-256-GCM (reveal on-demand)
+- 🟢 **User Online** — Monitoring status online, IP tersamarkan, lokasi perkiraan, dan last seen user (Super Admin)
+- 🏪 **Master Data** — CRUD Outlet, Food Merchant (dinamis + warna badge), Produk & Varian (bulk inline edit harga & HPP + penyesuaian massal), Master Survey, dan Akun Kasir
+- 🔐 **Role-based Access** — Super Admin vs Kasir diamankan RLS PostgreSQL (`private.*` helpers)
+- 🌙 **Dark/Light Mode & PWA Minimalis** — `Sidebar` docked rounded (`>= 1024px`), `MobileNavbar` kapsul mengambang + popup menu animasi ala macOS (`< 1024px`), `PageTransition`, dan `OfflineIndicator`
 
 ### Target Pengguna
 
-| Role            | Kemampuan                                                                    |
-| --------------- | ---------------------------------------------------------------------------- |
-| **Super Admin** | Akses penuh: melihat semua data, analisis, mengelola master data & user      |
-| **Kasir**       | Terbatas: input transaksi dan biaya iklan hanya untuk outlet yang ditugaskan |
+| Role            | Kemampuan                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Super Admin** | Akses penuh: semua outlet, Dashboard, Matriks Omset, seluruh modul operasional, approval SPV Berita Acara, User Online, dan seluruh Master Data |
+| **Kasir**       | Operasional outlet sendiri: Dashboard, Transaksi, Biaya Iklan, Survey, Konten TikTok (*Recent Update* lintas outlet read-only), Promo Bundling, Admin Outlet, dan pengajuan Berita Acara |
 
 ---
 
@@ -52,120 +56,118 @@ Aplikasi ini dibuat untuk merekap dan menganalisis penjualan **Abon Gulung Rajak
 
 ### Tech Stack
 
-| Layer          | Teknologi             | Versi      |
-| -------------- | --------------------- | ---------- |
-| **Framework**  | Next.js (App Router)  | 16.2+      |
-| **Frontend**   | React + TypeScript    | 19.x / 5.x |
-| **Styling**    | Tailwind CSS          | 3.4+       |
-| **Database**   | Supabase (PostgreSQL) | -          |
-| **Auth**       | Supabase Auth + RLS   | -          |
-| **Charting**   | Recharts              | 2.12+      |
-| **Icons**      | lucide-react          | 0.439+     |
-| **Validation** | zod                   | 3.23+      |
-| **Formatting** | ESLint                | 9.x        |
+| Layer          | Teknologi                                      | Versi      |
+| -------------- | ---------------------------------------------- | ---------- |
+| **Framework**  | Next.js (App Router + Turbopack)               | 16.2+      |
+| **Frontend**   | React + TypeScript                             | 19.x / 5.x |
+| **Styling**    | Tailwind CSS                                   | 3.4+       |
+| **Database**   | Supabase (PostgreSQL + Storage)                | -          |
+| **Auth**       | Supabase Auth + RLS (`private.*` helpers)      | -          |
+| **Charting**   | Recharts                                       | 2.12+      |
+| **Excel**      | exceljs                                        | 4.4+       |
+| **Maps**       | Leaflet (OpenStreetMap, dynamic `ssr: false`)  | 1.9+       |
+| **Icons**      | lucide-react                                   | 0.439+     |
+| **Validation** | zod                                            | 3.23+      |
+| **Date**       | date-fns + `Intl.DateTimeFormat`               | 3.6+       |
+| **Testing**    | Vitest                                         | 4.1+       |
+| **Linting**    | ESLint                                         | 9.x        |
 
 ### Arsitektur Folder
 
-```
+```text
 📁 rekap-penjualan-online/
 ├── 📁 src/
-│   ├── 📁 app/                          # Next.js App Router pages
-│   │   ├── layout.tsx                   # Root layout (global styles, theme script)
-│   │   ├── page.tsx                     # Root → redirect /dashboard
-│   │   ├── globals.css                  # CSS variables & Tailwind base
-│   │   ├── 📁 login/                    # Halaman login
-│   │   │   ├── page.tsx                 # Server component
-│   │   │   └── LoginForm.tsx            # Client component (form + supabase auth)
-│   │   ├── 📁 (app)/                    # Layout group (protected routes)
-│   │   │   ├── layout.tsx               # Authenticated layout (sidebar, header, toast)
-│   │   │   ├── 📁 dashboard/            # Dashboard analitik
-│   │   │   │   ├── page.tsx             # Server component (fetching data)
-│   │   │   │   ├── DashboardClient.tsx  # Client component (visualisasi, filter, chart)
-│   │   │   │   └── loading.tsx          # Loading skeleton
-│   │   │   ├── 📁 transactions/         # Manajemen transaksi
-│   │   │   │   ├── page.tsx             # Server component
-│   │   │   │   ├── TransactionsClient.tsx # Client component (CRUD + filter)
-│   │   │   │   ├── actions.ts           # Server Actions (create/update/delete)
-│   │   │   │   └── loading.tsx
-│   │   │   ├── 📁 ad-costs/             # Biaya iklan harian
-│   │   │   ├── 📁 surveys/              # Survey customer (input & laporan)
-│   │   │   └── 📁 masters/              # Master data CRUD
-│   │   │       ├── 📁 merchants/        # Food merchant
-│   │   │       ├── 📁 outlets/          # Outlet cabang
-│   │   │       ├── 📁 products/         # Varian produk + pricing
-│   │   │       ├── 📁 surveys/          # Template pertanyaan & jawaban survey
-│   │   │       ├── 📁 user-presence/    # Monitor kasir online
-│   │   │       └── 📁 users/            # Akun kasir
-│   │   └── 📁 api/                      # API Route Handlers
-│   │       └── 📁 dashboard/
-│   │           └── 📁 transactions/     # Infinite scroll pagination endpoint
-│   │               └── route.ts
-│   ├── 📁 components/                   # Komponen reusable
-│   │   ├── Sidebar.tsx                  # Navigasi sidebar (collapsible, mobile drawer)
-│   │   ├── LogoutButton.tsx             # Tombol logout
-│   │   ├── ThemeToggle.tsx              # Dark/light toggle
-│   │   ├── ThemeScript.tsx              # Script tema (cegah flash)
-│   │   ├── MerchantBadge.tsx            # Badge merchant dengan warna
-│   │   ├── NavProgress.tsx              # Progress bar navigasi
-│   │   ├── Toast.tsx                    # Notifikasi toast
-│   │   └── 📁 ui/                       # UI primitives
-│   │       ├── Combobox.tsx             # Searchable dropdown
-│   │       ├── Modal.tsx                # Modal dialog
-│   │       ├── ColorPicker.tsx          # Color picker
-│   │       ├── Skeleton.tsx             # Loading skeleton
-│   │       └── MasterTableSkeleton.tsx  # Skeleton khusus master table
-│   ├── 📁 lib/                          # Utility & library code
-│   │   ├── auth.ts                      # Auth helpers (getProfile, requireProfile, requireAdmin)
-│   │   ├── date.ts                      # Date helpers (WIB/Jakarta timezone)
-│   │   ├── utils.ts                     # cn(), formatIDR(), generateUUID()
-│   │   ├── merchantColors.ts            # Warna merchant (presets + fallback palette)
-│   │   └── 📁 supabase/                 # Supabase clients
-│   │       ├── client.ts               # Browser client
-│   │       ├── server.ts               # Server component client + admin client
-│   │       ├── filterCookies.ts         # Helper set/get/clear filter cookie
-│   │       └── middleware.ts            # Proxy middleware (session refresh + filter restore)
-│   └── proxy.ts                         # Middleware entry point
+│   ├── 📁 app/                                  # Next.js App Router pages
+│   │   ├── layout.tsx                           # Root layout (font, ThemeScript, PWA, viewport themeColor)
+│   │   ├── page.tsx                             # Root → redirect /dashboard
+│   │   ├── globals.css                          # Design tokens, shadows, keyframe animasi
+│   │   ├── 📁 login/                            # Halaman login
+│   │   │   ├── page.tsx
+│   │   │   └── LoginForm.tsx
+│   │   ├── 📁 (app)/                            # Protected layout group
+│   │   │   ├── layout.tsx                       # Sidebar (>=1024px), header floating, MobileNavbar (<1024px)
+│   │   │   ├── 📁 dashboard/                    # Dashboard analitik (8 tab)
+│   │   │   ├── 📁 reports/matrix/               # Matriks Omset Harian (Super Admin)
+│   │   │   ├── 📁 transactions/                 # CRUD transaksi, HPP, company_expense, is_fake
+│   │   │   ├── 📁 ad-costs/                     # Biaya iklan harian
+│   │   │   ├── 📁 surveys/                      # Survey customer (input & laporan)
+│   │   │   ├── 📁 tiktok/                       # Monitoring konten TikTok & Recent Update
+│   │   │   ├── 📁 bundling/                     # Pencatatan & laporan promo bundling
+│   │   │   ├── 📁 outlet-admin/                 # Profil geofence Leaflet & akun merchant terenkripsi
+│   │   │   ├── 📁 statements/                   # Berita acara & surat pernyataan produk
+│   │   │   └── 📁 masters/                      # Master data (Super Admin)
+│   │   │       ├── 📁 outlets/
+│   │   │       ├── 📁 merchants/
+│   │   │       ├── 📁 products/                 # Bulk inline edit harga & HPP
+│   │   │       ├── 📁 surveys/
+│   │   │       ├── 📁 users/
+│   │   │       └── 📁 user-presence/
+│   │   └── 📁 api/                              # 12 API Route Handlers
+│   │       ├── 📁 dashboard/
+│   │       │   ├── 📁 transactions/route.ts     # GET infinite scroll detail transaksi
+│   │       │   └── 📁 export/route.ts           # POST export Excel (.xlsx) dashboard
+│   │       ├── 📁 transactions/
+│   │       │   ├── 📁 orders/route.ts           # GET batch order transaksi
+│   │       │   └── 📁 export/route.ts           # GET export Excel (.xlsx) transaksi
+│   │       ├── 📁 reports/matrix/route.ts       # GET pivot matriks omset
+│   │       ├── 📁 presence/route.ts             # POST heartbeat user online
+│   │       ├── 📁 tiktok/resolve-embed/route.ts # POST resolve metadata/video ID TikTok
+│   │       ├── 📁 outlet-admin/reveal-password/route.ts # POST dekripsi password on-demand
+│   │       └── 📁 product-statements/
+│   │           ├── 📁 evidence/route.ts         # POST upload foto bukti (private bucket)
+│   │           ├── 📁 evidence/[photoId]/route.ts # GET unduh/tampil foto bukti
+│   │           ├── 📁 [id]/signatures/route.ts  # GET data tanda tangan digital
+│   │           └── 📁 google-review-preview/route.ts # POST validasi & preview link Google Review
+│   ├── 📁 components/                           # Komponen reusable
+│   │   ├── Sidebar.tsx                          # Docked rounded sidebar (>=1024px)
+│   │   ├── MobileNavbar.tsx                     # Kapsul bottom nav + macOS spring popup (<1024px)
+│   │   ├── OfflineIndicator.tsx                 # Banner/indikator offline PWA
+│   │   ├── PageTransition.tsx                   # Transisi masuk halaman (.animate-page-enter)
+│   │   ├── SplashScreen.tsx                     # Splash screen PWA Rajaklana Ops
+│   │   ├── LogoutButton.tsx / ThemeToggle.tsx / ThemeScript.tsx
+│   │   ├── MerchantBadge.tsx / NavProgress.tsx / Toast.tsx
+│   │   └── 📁 ui/                               # UI primitives
+│   │       ├── Combobox.tsx                     # Searchable dropdown (ARIA lengkap)
+│   │       ├── Modal.tsx                        # Modal dialog (focus trap + stack)
+│   │       ├── ConfirmDialog.tsx                # Konfirmasi aksi destruktif
+│   │       ├── EmptyState.tsx / ErrorState.tsx  # State kosong & error + retry
+│   │       ├── MobileFilterToggle.tsx           # Toggle filter collapsible mobile
+│   │       ├── ColorPicker.tsx
+│   │       └── Skeleton.tsx / MasterTableSkeleton.tsx
+│   ├── 📁 lib/                                  # Utility & library inti
+│   │   ├── auth.ts                              # getProfile, requireProfile, requireAdmin, getVerifiedUserId
+│   │   ├── navMenu.ts                           # Registrasi menu Sidebar & MobileNavbar terpusat
+│   │   ├── routeMemory.ts                       # Ingatan query filter per route (sessionStorage)
+│   │   ├── mastersCache.ts                      # unstable_cache data master + invalidateMasterTags
+│   │   ├── secretCrypto.ts                      # Enkripsi/dekripsi AES-256-GCM + HKDF
+│   │   ├── googleReview.ts                      # Validasi/normalisasi link Google Review
+│   │   ├── tiktokEmbed.ts                       # Ekstraksi & cache embed video TikTok
+│   │   ├── date.ts / utils.ts / merchantColors.ts / urlParams.ts / formDraft.ts
+│   │   ├── imageCompress.ts / modalStack.ts / presence.ts / useScrollLock.ts
+│   │   └── 📁 supabase/
+│   │       ├── client.ts                        # Browser client
+│   │       ├── server.ts                        # Server client + createAdminClient()
+│   │       ├── jwks.ts                          # Verifikasi JWT via JWKS
+│   │       └── middleware.ts                    # Proxy session refresh
+│   └── proxy.ts                                 # Middleware entry point (dilindungi src/proxy.test.ts)
 ├── 📁 supabase/
-│   ├── schema.sql                       # Full database schema + RLS policies
-│   ├── seed.sql                         # Data awal (opsional)
-│   └── 📁 migrations/                   # Migrasi database
-├── .env.example                         # Template environment variables
-├── package.json
-├── next.config.mjs
-├── tailwind.config.ts
-├── tsconfig.json
-├── postcss.config.js
-└── eslint.config.mjs
+│   ├── schema.sql                               # Skema dasar database
+│   ├── seed.sql                                 # Data awal opsional
+│   └── 📁 migrations/                           # 002_order_id.sql – 031_outlet_administration.sql
+├── 📁 graphify-out/                             # Knowledge graph (graph.json, GRAPH_REPORT.md)
+├── 📄 AGENTS.md                                 # Panduan utama AI Agent & developer
+├── 📄 DESIGN_SYSTEM.md                          # Sistem desain minimalis resmi
+├── 📄 UI_UX_AUDIT.md                            # Riwayat audit & milestone UI/UX
+├── 📄 .env.example                              # Template environment variables
+├── next.config.mjs / tailwind.config.ts / tsconfig.json / eslint.config.mjs
 ```
 
-### Pola Arsitektur
+### Pola Caching & Navigasi
 
-```
-                           ┌──────────────────┐
-                           │  Next.js 16 App   │
-                           │  Router (RSC)     │
-                           └──────┬───────────┘
-                                  │
-              ┌───────────────────┼───────────────────┐
-              ▼                   ▼                   ▼
-     ┌─────────────┐    ┌──────────────┐    ┌──────────────┐
-     │ Server      │    │ Server       │    │ API Route    │
-     │ Components  │    │ Actions      │    │ Handlers     │
-     │ (fetching)  │    │ (mutations)  │    │ (pagination) │
-     └──────┬──────┘    └──────┬───────┘    └──────┬───────┘
-            │                  │                    │
-            ▼                  ▼                    ▼
-     ┌─────────────────────────────────────────────────┐
-     │              Supabase Client                     │
-     │  (Server: createClient / Admin: createAdminClient)│
-     └─────────────────────┬───────────────────────────┘
-                           │
-                           ▼
-     ┌─────────────────────────────────────────────────┐
-     │            Supabase (PostgreSQL)                 │
-     │  + Auth + RLS Policies + Generated Columns       │
-     └─────────────────────────────────────────────────┘
-```
+- **Router Cache (`experimental.staleTimes`):** Menjaga perpindahan bolak-balik antar menu terasa instan tanpa memunculkan skeleton berulang.
+- **Filter URL-first + `routeMemory.ts`:** Query params aktif disimpan di `sessionStorage` per route (menggantikan pendekatan cookie filter lama `filterCookies.ts` yang sudah dihapus). Khusus `/reports/matrix`, perubahan `period`/`metric`/`date` disinkronkan via `window.history.replaceState` + fetch `GET /api/reports/matrix`.
+- **Master Cache (`mastersCache.ts`):** Data master (`outlets`, `merchants`, `products`, `productPrices`, `statementCategories`, `pendingStatements`) di-cache dengan tag; setiap mutasi wajib memanggil `invalidateMasterTags(...)`.
+- **Knowledge Graph (Graphify):** Gunakan `graphify query "<topik>"`, `graphify path "<A>" "<B>"`, atau `graphify explain "<node>"` untuk menelusuri arsitektur sebelum membaca banyak file satu per satu.
 
 ---
 
@@ -173,9 +175,9 @@ Aplikasi ini dibuat untuk merekap dan menganalisis penjualan **Abon Gulung Rajak
 
 ### Prasyarat
 
-- Node.js 18+ (recommended: 20+)
-- npm atau yarn
-- Akun Supabase (free tier cukup)
+- Node.js 20+ (direkomendasikan LTS)
+- npm
+- Akun Supabase
 
 ### Langkah 1: Clone & Install
 
@@ -185,13 +187,24 @@ cd rekap-penjualan-online
 npm install
 ```
 
-### Langkah 2: Setup Supabase
+### Langkah 2: Setup Supabase & Migrasi (`002`–`031`)
 
 1. Buka [supabase.com](https://supabase.com) → **New Project**
 2. Catat **Project URL**, **anon key**, dan **service_role key** dari Settings → API
-3. Buka SQL Editor → paste isi `supabase/schema.sql` → **Run**
-4. Jika database sudah ada, jalankan migrasi bertahap di `supabase/migrations/` sesuai nomor versi, termasuk `007_daily_ad_costs.sql`, `008_user_presence.sql`, `009_surveys.sql`, `010_survey_question_answers.sql`, `011_dashboard_summary_rpc.sql`, `012_transactions_summary_rpc.sql`, dan `013_add_merchant_increases_to_dashboard_summary.sql`
-5. (Opsional) Paste `supabase/seed.sql` untuk data contoh
+3. Untuk database baru, jalankan `supabase/schema.sql` di SQL Editor, lalu terapkan migrasi yang lebih baru sesuai urutan versi.
+4. Untuk database existing, terapkan migrasi via CLI aman (**jangan** jalankan `supabase db push` langsung tanpa izin eksplisit):
+   ```bash
+   npx supabase db query --linked -f supabase/migrations/<nama_file>.sql
+   ```
+   Ringkasan kelompok migrasi di `supabase/migrations/`:
+   - **`002`–`013`:** Order ID, warna merchant, timezone legacy, order number, pricing matrix per merchant, biaya iklan harian, user presence, survey Q&A, serta RPC awal dashboard/transaksi.
+   - **`014`–`022`:** Flag pesanan fiktif (`is_fake`), beban perusahaan (`company_expense`), HPP, RPC Matriks Omset (`021_add_daily_matrix.sql`), dan optimasi performa awal (`022_performance_optimizations.sql`).
+   - **`023`–`024` & `030`:** Modul Konten TikTok (`tiktok_accounts`, `tiktok_editors`, `tiktok_content_logs`), URL akun, dan cache metadata embed video (`tiktok_video_id`, `tiktok_media_type`).
+   - **`025`:** Modul Promo Bundling (`bundling_packages`, `bundling_cashiers`, `bundling_sales`, RPC `get_bundling_report`).
+   - **`026` & `028`–`029`:** Modul Berita Acara & Surat Pernyataan (`product_statement_categories`, `spv_signature_profiles`, `product_statements`, `product_statement_items`, `product_statement_photos`, private bucket `product-statement-evidence`), sinkronisasi nama staff/kasir/SPV, dan dukungan link Google Review anti-duplikat.
+   - **`027_perf_and_security_hardening.sql`:** Hardening keamanan DB (mengunci `search_path`, memindahkan `pg_trgm` ke schema `extensions`, memindahkan helper RLS `is_super_admin()` & `my_outlet_id()` ke schema **`private`**) serta optimasi RPC anti-disk spill.
+   - **`031_outlet_administration.sql`:** Modul Administrasi Outlet (`outlet_profiles`, `outlet_merchant_accounts` dengan RLS memakai `private.is_super_admin()` & `private.my_outlet_id()`).
+5. (Opsional) Jalankan `supabase/seed.sql` untuk data contoh.
 
 ### Langkah 3: Konfigurasi Environment
 
@@ -205,6 +218,11 @@ Isi `.env.local`:
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
+
+# Opsional (direkomendasikan di production): kunci enkripsi AES-256-GCM (>= 32 karakter acak)
+# untuk password akun merchant di fitur Administrasi Outlet (/outlet-admin).
+# Jika kosong, sistem fallback via HKDF dari SUPABASE_SERVICE_ROLE_KEY.
+# OUTLET_SECRET_ENCRYPTION_KEY=
 ```
 
 ### Langkah 4: Buat Super Admin Pertama
@@ -219,638 +237,220 @@ values ('USER-UID-DI-SINI', 'Super Admin', 'super_admin')
 on conflict (id) do update set role = 'super_admin';
 ```
 
-### Langkah 5: Jalankan Development
+### Langkah 5: Jalankan Development & Verifikasi
 
 ```bash
 npm run dev
+# Sebelum commit / deploy:
+npx tsc --noEmit
+npm test
+npm run lint
+npm run build
 ```
-
-Buka `http://localhost:3000` dan login dengan email yang didaftarkan.
 
 ---
 
 ## 4. Struktur Database
 
-### Entity Relationship
+### Tabel Inti & Operasional
 
-```
-┌──────────┐     ┌──────────────────┐     ┌──────────────────┐
-│ outlets  │     │  food_merchants  │     │product_variants  │
-├──────────┤     ├──────────────────┤     ├──────────────────┤
-│ id (PK)  │     │ id (PK)          │     │ id (PK)          │
-│ name     │     │ name             │     │ name             │
-│ created  │     │ color (nullable) │     │ base_price       │
-└────┬─────┘     │ created          │     │ created          │
-     │           └────────┬─────────┘     └────────┬─────────┘
-     │                    │                        │
-     │                    │    ┌───────────────────┼──────────┐
-     │                    │    │                   │          │
-     ▼                    ▼    ▼                   ▼          ▼
-┌────────────────────────────────────────────────────────────┐
-│                     transactions                            │
-├────────────────────────────────────────────────────────────┤
-│ id (PK) │ order_id (UUID) │ order_number (nullable)        │
-│ created_by (FK→profiles) │ outlet_id (FK→outlets)          │
-│ food_merchant_id (FK→food_merchants)                       │
-│ product_variant_id (FK→product_variants)                   │
-│ transaction_date (timestamptz) │ qty │ initial_price       │
-│ deduction_fee │ net_profit (GENERATED)                     │
-└────────────────────────────────────────────────────────────┘
+#### Master & Transaksi (`schema.sql`, `002`–`022`)
+- **`outlets`**, **`food_merchants`** (kolom `color` hex), **`product_variants`** (`base_price`, `hpp`), **`product_variant_prices`** (harga khusus per merchant), **`profiles`** (`full_name`, `role`: `'super_admin' | 'kasir'`, `outlet_id`).
+- **`transactions`**: `order_id`, `order_number`, `created_by`, `outlet_id`, `food_merchant_id`, `product_variant_id`, `transaction_date`, `qty`, `initial_price`, `deduction_fee`, **`net_profit`** (`GENERATED ALWAYS AS (qty * initial_price) - deduction_fee`), `total_hpp`, `company_expense`, `is_fake`.
+- **`daily_ad_costs`**: `cost_date`, `outlet_id`, `food_merchant_id`, `amount`, `note`, `created_by` — unique `(cost_date, outlet_id, food_merchant_id)`.
+- **`user_presence`**: `user_id` (PK), `last_seen_at`, `ip_address` (masked), `country`, `region`, `city`, `timezone`, `user_agent`, `path`.
+- **Survey:** `survey_questions`, `survey_answers`, `survey_question_answers`, `survey_responses` (`other_text`, `response_date`).
 
-┌──────────────────────────────────┐     ┌──────────────────────┐
-│     product_variant_prices       │     │      profiles        │
-├──────────────────────────────────┤     ├──────────────────────┤
-│ id (PK) │ product_variant_id(FK) │     │ id (PK, FK→auth)    │
-│ food_merchant_id (FK)            │     │ full_name (nullable) │
-│ price │ created │ updated         │     │ role (enum)          │
-│ UNIQUE(variant_id, merchant_id)  │     │ outlet_id (FK→outlets)│
-└──────────────────────────────────┘     └──────────────────────┘
-```
+#### Konten TikTok (`023`, `024`, `030`)
+- **`tiktok_accounts`**: `outlet_id`, `username`, `display_name`, URL akun, `is_active`, `created_by`.
+- **`tiktok_editors`**: `outlet_id`, `name`, `profile_id` (opsional relasi ke `profiles`), `is_active`, `created_by`.
+- **`tiktok_content_logs`**: `outlet_id`, `tiktok_account_id`, `editor_id`, `video_url`, `normalized_video_url` (unique), `title`, `note`, `uploaded_at`, `upload_date`, `tiktok_video_id`, `tiktok_media_type` (`'video' | 'photo'`), `created_by`.
 
-### Detail Tabel
+#### Promo Bundling (`025`)
+- **`bundling_packages`**: `name` (unique case-insensitive), `description`, `discount_amount`, `is_active`, `sort_order`.
+- **`bundling_cashiers`**: `outlet_id`, `name`, `profile_id` (opsional), `is_active`, `created_by`.
+- **`bundling_sales`**: `outlet_id`, `cashier_id`, `package_id`, `qty`, `discount_per_package`, **`total_discount`** (`GENERATED ALWAYS AS (qty * discount_per_package)`), `note`, `sold_at`, `sale_date`, `created_by`.
 
-#### `outlets`
+#### Berita Acara & Surat Pernyataan (`026`, `028`, `029`)
+- **`product_statement_categories`**: `name`, `description`, `color`, `is_active`, `sort_order`.
+- **`spv_signature_profiles`**: `user_id` (PK → `profiles`), `signer_name`, `signature_data` (PNG base64 ≤ 200 KB).
+- **`product_statements`**: `statement_number` (otomatis format `BA/YYYY/MM/0001`), `outlet_id`, `statement_date`, `cashier_name`, `division`, `category_id`, `description`, `status` (`'pending_spv' | 'approved' | 'rejected'`), `cashier_signature_data`, `cashier_signed_at`, `spv_user_id`, `spv_name`, `spv_signature_data`, `spv_signed_at`, `spv_notes`, `google_review_url`, `google_review_normalized_url` (partial unique index untuk `status <> 'rejected'`), `google_review_snapshot` (jsonb), `created_by`.
+- **`product_statement_items`**: `statement_id`, `product_variant_id` (nullable untuk input manual), `product_name`, `qty`, `unit_hpp`, **`total_hpp`** (generated), `sort_order`.
+- **`product_statement_photos`**: `statement_id`, `storage_path`, `file_name`, `mime_type`, `file_size`, `caption`, `uploaded_by`. File gambar disimpan di private storage bucket **`product-statement-evidence`** (limit 5 MB; JPEG/PNG/WebP) dan hanya diakses via route handler server.
 
-| Kolom      | Tipe        | Keterangan         |
-| ---------- | ----------- | ------------------ |
-| id         | UUID (PK)   | Auto-generate      |
-| name       | TEXT UNIQUE | Nama outlet/cabang |
-| created_at | TIMESTAMPTZ | Default now()      |
-
-#### `food_merchants`
-
-| Kolom      | Tipe        | Keterangan                              |
-| ---------- | ----------- | --------------------------------------- |
-| id         | UUID (PK)   | Auto-generate                           |
-| name       | TEXT UNIQUE | Nama merchant (GoFood, GrabFood, dll)   |
-| color      | TEXT        | Warna hex (#rrggbb) untuk badge & chart |
-| created_at | TIMESTAMPTZ | Default now()                           |
-
-#### `product_variants`
-
-| Kolom      | Tipe          | Keterangan         |
-| ---------- | ------------- | ------------------ |
-| id         | UUID (PK)     | Auto-generate      |
-| name       | TEXT UNIQUE   | Nama varian produk |
-| base_price | NUMERIC(12,2) | Harga dasar (≥0)   |
-| hpp        | NUMERIC(12,2) | Harga Pokok Penjualan (HPP) (≥0) |
-| created_at | TIMESTAMPTZ   | Default now()      |
-
-#### `product_variant_prices`
-
-| Kolom                   | Tipe                      | Keterangan                         |
-| ----------------------- | ------------------------- | ---------------------------------- |
-| id                      | UUID (PK)                 | Auto-generate                      |
-| product_variant_id      | UUID (FK)                 | Ref → product_variants(id) CASCADE |
-| food_merchant_id        | UUID (FK)                 | Ref → food_merchants(id) CASCADE   |
-| price                   | NUMERIC(12,2)             | Harga khusus merchant (≥0)         |
-| created_at / updated_at | TIMESTAMPTZ               | Auto                               |
-| UNIQUE                  | (variant_id, merchant_id) |                                    |
-
-#### `profiles`
-
-| Kolom      | Tipe          | Keterangan                     |
-| ---------- | ------------- | ------------------------------ |
-| id         | UUID (PK, FK) | Ref → auth.users(id) CASCADE   |
-| full_name  | TEXT          | Nama lengkap (nullable)        |
-| role       | TEXT          | `'super_admin'` atau `'kasir'` |
-| outlet_id  | UUID (FK)     | Ref → outlets(id) SET NULL     |
-| created_at | TIMESTAMPTZ   | Default now()                  |
-
-#### `transactions`
-
-| Kolom                   | Tipe              | Keterangan                                                      |
-| ----------------------- | ----------------- | --------------------------------------------------------------- |
-| id                      | UUID (PK)         | Auto-generate                                                   |
-| order_id                | UUID              | Satu ID untuk multi-item order                                  |
-| order_number            | TEXT              | Nomor pesanan dari merchant (nullable)                          |
-| created_by              | UUID (FK)         | Ref → profiles(id) RESTRICT                                     |
-| outlet_id               | UUID (FK)         | Ref → outlets(id) RESTRICT                                      |
-| food_merchant_id        | UUID (FK)         | Ref → food_merchants(id) RESTRICT                               |
-| product_variant_id      | UUID (FK)         | Ref → product_variants(id) RESTRICT                             |
-| transaction_date        | TIMESTAMPTZ       | Waktu transaksi (WIB)                                           |
-| qty                     | INTEGER           | Quantity (>0)                                                   |
-| initial_price           | NUMERIC(12,2)     | Harga statis saat transaksi (≥0)                                |
-| deduction_fee           | NUMERIC(12,2)     | Potongan/komisi (≥0)                                            |
-| **net_profit**          | **NUMERIC(14,2)** | **GENERATED ALWAYS AS** `(qty * initial_price) - deduction_fee` |
-| total_hpp               | NUMERIC(12,2)     | Total HPP (qty * hpp varian) (≥0)                               |
-| company_expense         | NUMERIC(12,2)     | Beban perusahaan tambahan (≥0)                                  |
-| is_fake                 | BOOLEAN           | Penanda pesanan fiktif (tidak dihitung sebagai revenue)         |
-| created_at / updated_at | TIMESTAMPTZ       | Auto                                                            |
-
-#### `daily_ad_costs`
-
-| Kolom                   | Tipe          | Keterangan                                 |
-| ----------------------- | ------------- | ------------------------------------------ |
-| id                      | UUID (PK)     | Auto-generate                              |
-| cost_date               | DATE          | Tanggal biaya iklan                        |
-| outlet_id               | UUID (FK)     | Ref → outlets(id) RESTRICT                 |
-| food_merchant_id        | UUID (FK)     | Ref → food_merchants(id) RESTRICT          |
-| amount                  | NUMERIC(12,2) | Nominal biaya iklan harian (≥0)            |
-| note                    | TEXT          | Catatan opsional                           |
-| created_by              | UUID (FK)     | Ref → profiles(id) RESTRICT                |
-| created_at / updated_at | TIMESTAMPTZ   | Auto                                       |
-| UNIQUE                  | -             | `(cost_date, outlet_id, food_merchant_id)` |
-
-#### `user_presence`
-
-| Kolom        | Tipe          | Keterangan                           |
-| ------------ | ------------- | ------------------------------------ |
-| user_id      | UUID (PK, FK) | Ref → profiles(id) ON DELETE CASCADE |
-| last_seen_at | TIMESTAMPTZ   | Waktu heartbeat terakhir             |
-| ip_address   | TEXT          | IP Address tersamarkan               |
-| country      | TEXT          | Lokasi perkiraan negara              |
-| region       | TEXT          | Lokasi perkiraan wilayah/provinsi    |
-| city         | TEXT          | Lokasi perkiraan kota                |
-| timezone     | TEXT          | Zona waktu perangkat                 |
-| user_agent   | TEXT          | Ringkasan user agent browser/device  |
-| path         | TEXT          | Halaman terakhir yang diakses        |
-| created_at   | TIMESTAMPTZ   | Default now()                        |
-| updated_at   | TIMESTAMPTZ   | Default now()                        |
-
-#### `survey_questions`
-
-| Kolom         | Tipe        | Keterangan                             |
-| ------------- | ----------- | -------------------------------------- |
-| id            | UUID (PK)   | Auto-generate                          |
-| question_text | TEXT        | Teks pertanyaan survey                 |
-| is_active     | BOOLEAN     | Menandakan status aktif                |
-| sort_order    | INTEGER     | Urutan pengurutan                      |
-| created_at    | TIMESTAMPTZ | Default now()                          |
-| updated_at    | TIMESTAMPTZ | Default now()                          |
-
-#### `survey_answers`
-
-| Kolom      | Tipe        | Keterangan                             |
-| ---------- | ----------- | -------------------------------------- |
-| id         | UUID (PK)   | Auto-generate                          |
-| label      | TEXT UNIQUE | Opsi label jawaban                     |
-| is_active  | BOOLEAN     | Menandakan status aktif                |
-| sort_order | INTEGER     | Urutan pengurutan                      |
-| created_at | TIMESTAMPTZ | Default now()                          |
-| updated_at | TIMESTAMPTZ | Default now()                          |
-
-#### `survey_responses`
-
-| Kolom         | Tipe        | Keterangan                             |
-| ------------- | ----------- | -------------------------------------- |
-| id            | UUID (PK)   | Auto-generate                          |
-| question_id   | UUID (FK)   | Ref → survey_questions(id)             |
-| answer_id     | UUID (FK)   | Ref → survey_answers(id) (nullable)    |
-| outlet_id     | UUID (FK)   | Ref → outlets(id)                      |
-| created_by    | UUID (FK)   | Ref → profiles(id)                     |
-| other_text    | TEXT        | Jawaban kustom jika opsi "Lainnya"     |
-| response_date | DATE        | Tanggal respon (Default WIB)           |
-| created_at    | TIMESTAMPTZ | Default now()                          |
-
-#### `survey_question_answers`
-
-| Kolom       | Tipe         | Keterangan                  |
-| ----------- | ------------ | --------------------------- |
-| question_id | UUID (PK, FK)| Ref → survey_questions(id)  |
-| answer_id   | UUID (PK, FK)| Ref → survey_answers(id)    |
-| is_active   | BOOLEAN      | Status aktif                |
-| sort_order  | INTEGER      | Urutan opsi per pertanyaan  |
-| created_at  | TIMESTAMPTZ  | Default now()               |
-| updated_at  | TIMESTAMPTZ  | Default now()               |
-
-### Indexes
-
-```sql
-idx_tx_date (transaction_date DESC)
-idx_tx_order (order_id)
-idx_tx_order_number (order_number)
-idx_tx_outlet (outlet_id)
-idx_tx_merchant (food_merchant_id)
-idx_tx_variant (product_variant_id)
-idx_variant_prices_product (product_variant_id)
-idx_variant_prices_merchant (food_merchant_id)
-idx_ad_costs_date (cost_date DESC)
-idx_ad_costs_outlet (outlet_id)
-idx_ad_costs_merchant (food_merchant_id)
-idx_user_presence_last_seen (last_seen_at DESC)
-idx_survey_questions_order (is_active, sort_order, question_text)
-idx_survey_answers_order (is_active, sort_order, label)
-idx_survey_responses_date (response_date DESC)
-idx_survey_responses_outlet (outlet_id)
-idx_survey_responses_question (question_id)
-idx_survey_responses_answer (answer_id)
-idx_survey_question_answers_question (question_id, is_active, sort_order)
-idx_survey_question_answers_answer (answer_id)
-```
+#### Administrasi Outlet (`031`)
+- **`outlet_profiles`**: `outlet_id` (PK → `outlets`), `address`, `city`, `postal_code`, `google_maps_url`, `latitude`, `longitude` (check pair null/non-null), `geofence_radius_m` (10–5000, default 100), `notes`, `updated_by`.
+- **`outlet_merchant_accounts`**: `outlet_id`, `food_merchant_id` (dinamis ke `food_merchants`), `merchant_store_name`, `merchant_store_id`, `account_email`, **`account_password_encrypted`** (ciphertext AES-256-GCM — **tidak pernah dikirim ke payload klien**, diganti `has_password: boolean`), `registered_phone`, `owner_name`, `bank_name`, `bank_account_number`, `bank_account_holder`, `store_url`, `status` (`'active' | 'pending' | 'suspended' | 'inactive'`), `notes`, `created_by`, `updated_by`.
 
 ### Row Level Security (RLS)
 
-Helper functions:
+> **PENTING (sejak migrasi `027_perf_and_security_hardening.sql`):**  
+> Helper functions RLS berada di schema **`private`**, bukan `public`. Akses dicabut dari `public`/`anon` dan hanya diberikan ke `authenticated` & `service_role`. Selalu bungkus dengan `(select ...)` untuk optimasi InitPlan PostgreSQL:
+>
+> - `(select private.is_super_admin())` — cek apakah user saat ini `super_admin`
+> - `(select private.my_outlet_id())` — ambil `outlet_id` dari user saat ini
 
-- `is_super_admin()` — cek apakah user saat ini super_admin
-- `my_outlet_id()` — dapatkan outlet_id dari user saat ini
+Ringkasan kebijakan per kelompok tabel:
+- **Master tables** (`outlets`, `food_merchants`, `product_variants`, `product_variant_prices`, `survey_questions`, `survey_answers`, `survey_question_answers`, `bundling_packages`, `product_statement_categories`): semua user login dapat `SELECT`, hanya `super_admin` yang `INSERT`/`UPDATE`/`DELETE`.
+- **`profiles`**: user `SELECT` profil sendiri; `super_admin` `SELECT` semua & menulis.
+- **`transactions`, `daily_ad_costs`, `survey_responses`, `tiktok_accounts`, `tiktok_editors`, `tiktok_content_logs`, `bundling_cashiers`, `bundling_sales`, `outlet_merchant_accounts`**: `super_admin` semua outlet; kasir dibatasi ke `outlet_id = (select private.my_outlet_id())` (dan `created_by = (select auth.uid())` pada `INSERT`).
+  - *Pengecualian read-only di server:* tab *Recent Update* pada `/tiktok` menampilkan log lintas outlet bagi kasir via `createAdminClient()` secara read-only tanpa mengekspos `profile_id`.
+- **`outlet_profiles`**: `super_admin` akses penuh; kasir dapat `SELECT`/`INSERT`/`UPDATE` untuk outletnya sendiri; `DELETE` hanya `super_admin`.
+- **`product_statements`, `product_statement_items`, `product_statement_photos`**: `super_admin` akses penuh & approval SPV; kasir hanya mengakses/mengubah miliknya selama status `pending_spv`.
+- **`spv_signature_profiles`**: khusus `super_admin`.
+- **`user_presence`**: `super_admin` `SELECT` semua & `DELETE`; user hanya record heartbeat sendiri.
 
-Kebijakan per tabel:
+### Database RPC (Ringkasan)
 
-- **Master tables** (outlets, food_merchants, product_variants, product_variant_prices): semua login bisa SELECT, hanya super_admin yang INSERT/UPDATE/DELETE
-- **Profiles**: user bisa SELECT profil sendiri, super_admin bisa SELECT semua; hanya super_admin yang bisa menulis
-- **Transactions**:
-  - **SELECT**: super_admin semua, kasir hanya outlet sendiri
-  - **INSERT**: super_admin semua, kasir hanya untuk outlet sendiri & `created_by = auth.uid()`
-  - **UPDATE**: super_admin semua, kasir hanya outlet sendiri
-  - **DELETE**: super_admin semua, kasir hanya outlet sendiri
-- **Daily ad costs**:
-  - **SELECT**: super_admin semua, kasir hanya outlet sendiri
-  - **INSERT**: super_admin semua, kasir hanya untuk outlet sendiri & `created_by = auth.uid()`
-  - **UPDATE**: super_admin semua, kasir hanya outlet sendiri
-  - **DELETE**: super_admin semua, kasir hanya outlet sendiri
-- **User presence**:
-  - **SELECT**: super_admin semua, user hanya record sendiri
-  - **INSERT/UPDATE**: user hanya heartbeat sendiri
-  - **DELETE**: hanya super_admin
-
-### Database RPC
-
-- `get_dashboard_summary(p_from, p_to, p_previous_from, p_previous_to, p_outlet, p_merchant, p_variant)` mengembalikan ringkasan dashboard dalam satu payload JSON.
-- RPC ini dipakai oleh halaman Dashboard untuk mengurangi transfer data transaksi mentah dari Supabase ke server Next.js.
-- Jika RPC belum tersedia atau gagal, aplikasi masih punya fallback ke fetch transaksi bertahap.
-- `get_transactions_summary(p_from, p_to, p_outlet, p_merchant, p_variant, p_q)` menghitung total card halaman Transaksi tanpa mengirim semua baris transaksi ke Next.js.
-- `get_transaction_order_page(p_from, p_to, p_outlet, p_merchant, p_variant, p_q, p_offset, p_limit, p_is_fake)` mengembalikan batch order transaksi beserta item-itemnya untuk infinite scroll.
-- `get_revenue_matrix(p_from, p_to, p_group_by, p_outlet, p_merchant)` menghasilkan data pivot (Crosstab) yang mengelompokkan omset dan net profit per merchant, per outlet, dan per rentang waktu (harian, bulanan, tahunan).
-- Function dibuat sebagai SQL `stable` dengan `search_path = public`; akses data tetap mengikuti RLS user yang sedang login.
+Semua RPC berada di schema `public` dan telah diperkeras pada migrasi `027_perf_and_security_hardening.sql` (menghindari temp disk spill & merujuk helper `private.*`):
+- `public.get_dashboard_summary(...)` — agregasi seluruh KPI, chart, perbandingan periode, dan insight dashboard.
+- `public.get_transactions_summary(...)` — ringkasan total card halaman Transaksi.
+- `public.get_transaction_order_page(...)` — pagination batch card order beserta item & flag `is_fake`.
+- `public.get_revenue_matrix(...)` — pivot crosstab Omset & Net Profit harian/bulanan/tahunan.
+- `public.get_survey_report(...)` — agregasi laporan survey single-pass.
+- `public.get_tiktok_monitoring(...)` — statistik konten, akun, editor, dan feed terbaru TikTok.
+- `public.get_bundling_report(...)` — laporan performa penjualan promo bundling per kasir/outlet/paket.
+- `public.get_product_statement_report(...)` — rekapitulasi berita acara & total HPP per kategori/status.
 
 ---
 
 ## 5. Hak Akses & Role
 
-### Matrix Akses
+### Matrix Akses Menu
 
-| Menu                     |   Super Admin   |        Kasir         |
-| ------------------------ | :-------------: | :------------------: |
-| Dashboard (semua outlet) |       ✅        | ❌ (hanya outletnya) |
-| Dashboard (filter)       |  Semua filter   | Tanpa filter outlet  |
-| Transaksi — Lihat        |    ✅ Semua     |  ✅ Outlet sendiri   |
-| Transaksi — Tambah       | ✅ Semua outlet | ✅ Outlet ditugaskan |
-| Transaksi — Edit         |       ✅        |  ✅ Outlet sendiri   |
-| Transaksi — Hapus        |       ✅        |  ✅ Outlet sendiri   |
-| Biaya Iklan — Lihat      |    ✅ Semua     |  ✅ Outlet sendiri   |
-| Biaya Iklan — Tambah     | ✅ Semua outlet | ✅ Outlet ditugaskan |
-| Biaya Iklan — Edit       |       ✅        |  ✅ Outlet sendiri   |
-| Biaya Iklan — Hapus      |       ✅        |  ✅ Outlet sendiri   |
-| Survey — Input           | ✅ Semua outlet | ✅ Outlet ditugaskan |
-| Survey — Laporan         |    ✅ Semua     |  ✅ Outlet sendiri   |
-| User Online              |       ✅        |          ❌          |
-| Master Outlet            |       ✅        |          ❌          |
-| Master Merchant          |       ✅        |          ❌          |
-| Master Produk            |       ✅        |          ❌          |
-| Master User/Akun         |       ✅        |          ❌          |
-| Master Survey (Q&A)      |       ✅        |          ❌          |
-| Laporan Matriks Omset    |       ✅        |          ❌          |
+| Menu                         |   Super Admin   |                  Kasir                  |
+| ---------------------------- | :-------------: | :-------------------------------------: |
+| Dashboard                    | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Matriks Omset                |       ✅        |                   ❌                    |
+| Transaksi (CRUD + Export)    | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Biaya Iklan Harian (CRUD)    | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Survey — Input & Laporan     | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Konten TikTok — Log & Kelola | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Konten TikTok — Recent Update| ✅ Semua outlet |     ✅ Semua outlet (read-only)         |
+| Promo Bundling               | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Admin Outlet (CRUD)          | ✅ Semua outlet |         ✅ Hanya outlet sendiri         |
+| Berita Acara                 | ✅ Semua & SPV  |   ✅ Ajukan & lihat outlet sendiri      |
+| Master Outlet                |       ✅        |                   ❌                    |
+| Master Food Merchant         |       ✅        |                   ❌                    |
+| Master Produk & Varian       |       ✅        |                   ❌                    |
+| Master Survey                |       ✅        |                   ❌                    |
+| Akun Kasir                   |       ✅        |                   ❌                    |
+| User Online                  |       ✅        |                   ❌                    |
 
-### Alur Autentikasi
+### Alur Autentikasi & API Auth Invariant
 
-```
+```text
 User → Login (/login) → Supabase Auth
   ↓
-Middleware (proxy.ts) → Refresh session via Supabase SSR
+Middleware (src/proxy.ts) → Refresh session via Supabase SSR / JWKS
   ↓
 Authenticated? → No → Redirect /login
   ↓ Yes
-requireProfile() → Ambil profile dari tabel profiles
+requireProfile() / getProfile() → Ambil profile dari tabel profiles
   ↓
-Role check: requireAdmin() untuk halaman master
+Role check: requireAdmin() untuk halaman master & Matriks Omset
   ↓
-Tampilkan UI sesuai role
+RLS PostgreSQL (private.is_super_admin() & private.my_outlet_id())
 ```
+
+> **API Route Auth Invariant:** Setiap file `src/app/api/**/route.ts` **wajib** mengimpor dan memanggil `await getProfile()` atau `await getVerifiedUserId()` dari `@/lib/auth`. Aturan ini dijaga otomatis oleh unit test `src/proxy.test.ts`.
 
 ---
 
 ## 6. Panduan Penggunaan
 
-### 6.1 Dashboard
+### 6.1 Dashboard (`/dashboard`)
 
-#### Filter Data
+- Filter rentang tanggal (preset cepat + date range), outlet, merchant, varian → **URL-first + `routeMemory.ts`** (`sessionStorage`) agar filter tetap tersimpan saat berpindah menu.
+- **8 tab analitik:** Tren Harian, Produk Terlaris, Profit Merchant, Outlet, Jam Ramai, **Hari**, Insight, dan Detail Transaksi (infinite scroll via `GET /api/dashboard/transactions`).
+- **Export Excel (`.xlsx`):** Menggunakan `POST /api/dashboard/export` (seragam dengan halaman Transaksi; tidak lagi menggunakan CSV).
+- Saat filter varian aktif, biaya iklan tidak dikurangkan ke Profit Bersih karena biaya iklan dicatat per outlet + merchant.
 
-```
-[ Dari ▼ ] [ Sampai ▼ ] [ Outlet ▼ ] [ Merchant ▼ ] [ Varian ▼ ] [ Terapkan Filter ] [ Export CSV ]
-[Hari ini] [7H] [30H] [Bulan ini] [Bulan lalu] [YTD] [Tahun] [Reset]
-```
+### 6.2 Transaksi (`/transactions`)
 
-**Cara pakai**:
+- Input multi-varian dengan harga otomatis dari `product_variant_prices` / `base_price` (dapat disesuaikan manual).
+- Mendukung pencatatan **HPP (`total_hpp`)**, **Beban Perusahaan (`company_expense`)**, dan flag **Pesanan Fiktif (`is_fake`)**.
+- Pendapatan bersih diisi langsung; potongan/komisi dihitung otomatis & dibagi proporsional ke tiap item.
+- Filter URL-first + `routeMemory.ts`; ringkasan via `get_transactions_summary`, pagination via `GET /api/transactions/orders`, dan **Export Excel (`.xlsx`)** via `GET /api/transactions/export`.
 
-1. Pilih rentang tanggal (atau gunakan preset cepat)
-2. Filter berdasarkan outlet, merchant, varian produk (atau biarkan "Semua")
-3. Klik **Terapkan Filter** untuk mengambil data baru. Preset tanggal langsung diterapkan hanya untuk mengganti rentang tanggal dari filter yang sudah aktif.
-4. Klik **Export** untuk download CSV tab yang aktif
+### 6.3 Biaya Iklan Harian (`/ad-costs`)
 
-Catatan:
+- Satu record mewakili kombinasi unik `tanggal + outlet + merchant` (upsert otomatis bila kombinasi sama).
+- Filter URL-first + `routeMemory.ts`, dipisahkan dari komisi transaksi agar **Profit Bersih = Net Profit - Biaya Iklan** tetap akurat.
 
-- Reset menghapus filter aktif sekaligus cookie filter tersimpan.
-- Dashboard memprioritaskan RPC `get_dashboard_summary` untuk mengambil agregasi transaksi, biaya iklan, perbandingan periode, leaderboard, dan insight dalam satu request.
-- Jika RPC tidak tersedia, dashboard fallback ke pengambilan transaksi dan biaya iklan bertahap per 1000 baris agar hasil tidak terpotong batas default API.
-- Saat filter varian produk aktif, biaya iklan tidak dikurangkan ke Profit Bersih karena biaya iklan dicatat per outlet dan merchant, bukan per varian.
+### 6.4 Master Data (`/masters/*`, Super Admin)
 
-#### Tab Analitik
+- **User Online (`/masters/user-presence`):** Status Online / Baru aktif / Offline dari heartbeat `POST /api/presence`, IP tersamarkan, lokasi perkiraan header proxy, device/browser, dan halaman terakhir.
+- **Food Merchant (`/masters/merchants`):** Merchant dinamis (nama + warna hex `ColorPicker`) yang langsung terpakai di Transaksi, Dashboard, dan Administrasi Outlet.
+- **Outlet (`/masters/outlets`):** CRUD cabang outlet (menginvalidasi tag cache & merevalidasi `/outlet-admin`).
+- **Produk & Varian (`/masters/products`):** Overhaul **bulk inline edit** (`bulkSaveProductCatalog`) — edit `base_price`, `hpp`, dan matriks harga per merchant langsung di tabel/kartu mobile dengan format ribuan Indonesia, filter *"Hanya yang diubah"*, floating save bar, `beforeunload` guard, dan modal **Penyesuaian Harga Massal** (*Bulk Price Adjust*) dengan live preview.
+- **Akun Kasir (`/masters/users`):** Kelola user `super_admin` dan `kasir` beserta penugasan `outlet_id`.
+- **Master Survey (`/masters/surveys`):** Template pertanyaan, opsi jawaban, dan pemetaan relasi `survey_question_answers`.
 
-| Tab                  | Fungsi                                                                            | Visualisasi       |
-| -------------------- | --------------------------------------------------------------------------------- | ----------------- |
-| **Tren Harian**      | Grafik garis omset, net profit, profit bersih, potongan, dan biaya iklan per hari | Line Chart        |
-| **Produk Terlaris**  | Top 10 produk berdasarkan quantity                                                | Bar Chart + Tabel |
-| **Profit Merchant**  | Profit bersih per food merchant dengan warna badge                                | Bar Chart (warna) |
-| **Outlet**           | Performa per outlet (omset, net, biaya iklan, profit bersih, qty, transaksi)      | Bar Chart + Tabel |
-| **Jam Ramai**        | Distribusi transaksi per jam (24 jam)                                             | Bar Chart + Tabel |
-| **Hari**             | Distribusi dan performa penjualan berdasarkan hari dalam seminggu (Senin-Minggu)  | Bar Chart + Tabel |
-| **Insight**          | Perbandingan periode + insight otomatis + penurunan performa                      | Kartu + Tabel     |
-| **Detail Transaksi** | List semua transaksi (infinite scroll)                                            | Tabel             |
+### 6.5 Survey Customer (`/surveys`)
 
-#### Key Performance Indicators (KPI)
+- Kasir menginput respon sumber pelanggan untuk outletnya; Super Admin memantau laporan grafik distribusi untuk seluruh outlet.
 
-- Total Omset
-- Total Potongan Admin
-- Potongan Admin (%)
-- Net Profit
-- Biaya Iklan
-- Profit Bersih
-- Total Qty
-- Total Transaksi
-- Rata-rata Omset
-- Rata-rata Qty
-- Rata-rata Net
+### 6.6 Laporan Matriks Omset Harian (`/reports/matrix`)
 
-### 6.2 Transaksi
+- Khusus Super Admin. Laporan pivot/crosstab Omset & Net Profit (Mingguan, Bulanan, Tahunan) berbasis RPC `get_revenue_matrix`.
+- Sinkronisasi filter `period`/`metric`/`date` dilakukan *in-place* via `window.history.replaceState` + fetch `GET /api/reports/matrix`.
+- Di layar mobile tersedia toggle tampilan **Ringkas** (kartu, default) / **Tabel**.
 
-#### Membuat Transaksi Baru
+### 6.7 Konten TikTok (`/tiktok`)
 
-1. Klik **+ Tambah Transaksi**
-2. Isi:
-   - **Outlet** (otomatis untuk kasir)
-   - **Nomor Pesanan** (opsional, dari merchant)
-   - **Food Merchant** (GoFood/Grab/Shopee/dll)
-   - **Tanggal/Waktu** (default: sekarang WIB)
-3. **Item Transaksi**:
-   - Pilih **Varian** (otomatis menampilkan harga default/sesuai merchant)
-   - Isi **Qty**
-   - Harga otomatis terisi dari database, bisa diubah manual
-   - Klik **+ Tambah Varian** untuk multi-item
-4. **Pendapatan Bersih**: isi nominal pendapatan bersih yang diterima
-   - Potongan/komisi **dihitung otomatis** = total omset - pendapatan bersih
-   - Potongan dibagi proporsional berdasarkan omset per item
-5. Klik **Simpan Transaksi**
+- **Tab default `Recent Update`:** Feed & video player embed lintas outlet (dapat dilihat Super Admin maupun Kasir secara read-only). Resolusi metadata/short link (`vt.tiktok.com`) menggunakan `POST /api/tiktok/resolve-embed` dan di-cache ke kolom `tiktok_video_id` & `tiktok_media_type`.
+- Tab pengelolaan lain (log konten, akun TikTok, tim editor) tetap mengikuti RLS per outlet untuk kasir dan semua outlet untuk Super Admin.
 
-#### Edit Transaksi
+### 6.8 Promo Bundling (`/bundling`)
 
-- Klik ikon ✏️ pada card transaksi
-- Ubah data yang diperlukan
-- Klik **Simpan Perubahan**
+- Pencatatan penjualan paket promo bundling oleh kasir beserta laporan performa per paket, kasir, dan outlet melalui RPC `get_bundling_report`.
+- Master paket promo hanya dapat diubah Super Admin.
 
-#### Hapus Transaksi
+### 6.9 Berita Acara & Surat Pernyataan (`/statements`)
 
-- Klik ikon 🗑️ pada card transaksi
-- Konfirmasi di modal yang muncul
-- **Catatan**: Semua item dalam group order ikut terhapus permanen
+- Pengajuan berita acara produk (Expired, Rusak, Compliment, dll.) dengan multi-produk (master atau manual), tanda tangan digital canvas (Kasir & SPV), profil TTD SPV tersimpan, dan cetak A4.
+- Mendukung lampiran maksimal 3 foto bukti ke bucket privat (`POST /api/product-statements/evidence`, unduh via `GET /api/product-statements/evidence/[photoId]`).
+- Mendukung verifikasi link **Google Review** anti-duplikat dan preview via `POST /api/product-statements/google-review-preview`.
+- Badge jumlah *pending SPV* tampil otomatis di `Sidebar` dan `MobileNavbar`.
 
-#### Filter Transaksi
+### 6.10 Administrasi Outlet (`/outlet-admin`)
 
-- Rentang tanggal (dengan preset cepat: Hari ini, 7H, 30H, YTD)
-- Filter outlet, merchant, varian
-- Pencarian teks (no. pesanan / produk / outlet / merchant)
-- Klik **Terapkan Filter** untuk mengambil data baru; preset tanggal langsung diterapkan hanya untuk tanggal yang sudah aktif
-- Filter otomatis tersimpan ke cookie browser & URL (tidak perlu terapkan ulang saat kembali ke halaman)
-- Reset menghapus filter aktif sekaligus cookie filter tersimpan
-- Total card transaksi dihitung melalui RPC `get_transactions_summary`.
-- List order transaksi dimuat bertahap melalui RPC `get_transaction_order_page` dan endpoint `/api/transactions/orders`.
-- Jika RPC transaksi belum tersedia, halaman fallback ke pengambilan transaksi bertahap agar halaman tetap bisa dipakai.
-
-### 6.3 Biaya Iklan Harian
-
-Biaya iklan harian dipakai untuk menghitung **Profit Bersih** dan tidak masuk ke potongan/komisi per transaksi.
-
-- Satu record mewakili kombinasi `tanggal + outlet + merchant`
-- Nominal dapat ditambah, diedit, dan dihapus oleh super admin; kasir hanya untuk outlet yang ditugaskan
-- Jika input kombinasi yang sama sudah ada, sistem memperbarui record lama
-- Dashboard menghitung **Profit Bersih = Net Profit - Biaya Iklan**
-- Saat filter varian produk aktif di Dashboard, biaya iklan tidak dikurangkan karena biaya iklan tidak melekat ke varian tertentu
-- Filter tanggal/outlet/merchant memakai tombol **Terapkan Filter**; preset tanggal langsung diterapkan hanya untuk tanggal yang sudah aktif
-- Reset menghapus filter aktif sekaligus cookie filter tersimpan
-
-### 6.4 Master Data
-
-Akses dari sidebar → **Master Data** (hanya Super Admin).
-
-#### User Online
-
-- Menampilkan status **Online**, **Baru aktif**, atau **Offline** berdasarkan heartbeat aplikasi
-- User dianggap online jika `last_seen_at` berada dalam 2 menit terakhir
-- Menampilkan last seen, IP tersamarkan, lokasi perkiraan, timezone, device/browser ringkas, dan halaman terakhir
-- Lokasi berasal dari header IP/proxy platform seperti Vercel/Cloudflare bila tersedia, bukan GPS browser
-- Data ini hanya dapat dilihat oleh Super Admin
-
-#### Food Merchant
-
-- Tambah/Edit/Hapus merchant dengan nama dan warna badge
-- Warna digunakan di chart dashboard dan badge transaksi
-- Preset otomatis: GoFood (merah), GrabFood (hijau), ShopeeFood (oranye)
-- Bisa custom warna dengan ColorPicker
-
-#### Outlet
-
-- Tambah/Edit/Hapus outlet cabang
-- Nama outlet unik
-
-#### Produk & Varian
-
-- Tambah/Edit/Hapus varian produk dengan base price
-- Atur harga khusus per-merchant (pricing matrix)
-- Jika harga khusus tidak diisi, aplikasi menggunakan base_price
-
-#### Akun Kasir
-
-- Tambah/Edit/Hapus akun kasir
-- Assign outlet untuk batasan akses
-
-#### Template Survey
-
-- Tambah/Edit/Hapus pertanyaan survey (misal: "Dari mana Anda mengetahui Abon Gulung Rajaklana?").
-- Mengelola opsi jawaban (misal: "Instagram", "Teman/Keluarga", "Rekomendasi Ojek Online", "Lainnya").
-- Opsi "Lainnya" secara dinamis memungkinkan pengisian teks kustom oleh kasir saat input survey.
+- **Profil Alamat & Geofence (`outlet_profiles`):** Input alamat manual, kota, kode pos, link Google Maps, radius geofence (10–5000 m), dan titik koordinat melalui peta interaktif **Leaflet / OpenStreetMap** (`OutletGeofenceMap.tsx`, `ssr: false`).
+- **Akun Merchant Dinamis (`outlet_merchant_accounts`):** Daftar otomatis mengikuti `food_merchants` (mis. GoFood, GrabFood, ShopeeFood, atau merchant baru dari Super Admin). Menyimpan email, nomor telepon, nama pemilik, nomor rekening pencairan, status akun, serta password terenkripsi **AES-256-GCM**.
+- Password tidak pernah dikirim ke client saat load halaman (hanya `has_password: boolean`); tombol lihat password memanggil `POST /api/outlet-admin/reveal-password` dengan `Cache-Control: no-store`.
 
 ---
 
-### 6.5 Survey Customer
+## 7. API Endpoints & Supabase RPC
 
-Digunakan untuk mendata umpan balik dari pelanggan mengenai dari mana mereka mengetahui produk Abon Gulung Rajaklana, untuk membantu analisis pemasaran.
+### Route Handlers (12 Endpoint)
 
-- **Akses Kasir**: Kasir dapat menginput respon survey baru berdasarkan outlet tempat mereka ditugaskan.
-- **Akses Super Admin**: Dapat menginput respon survey untuk seluruh outlet, serta melihat laporan grafik persentase sumber pelanggan secara keseluruhan maupun terfilter per outlet dan rentang tanggal.
-- **Laporan/Report**: Menampilkan total respon dan visualisasi distribusi jawaban per pertanyaan untuk memetakan media promosi yang paling efektif.
+| Method & Path | Fungsi | Akses & Catatan |
+| --- | --- | --- |
+| `GET /api/dashboard/transactions` | Infinite scroll detail transaksi Dashboard | `getProfile()`, filter WIB/outlet/merchant/variant |
+| `POST /api/dashboard/export` | Export laporan Dashboard ke **Excel (`.xlsx`)** | `getProfile()`, memakai `exceljs` |
+| `GET /api/transactions/orders` | Pagination batch card order halaman Transaksi | `getProfile()`, memanggil `get_transaction_order_page` |
+| `GET /api/transactions/export` | Export daftar Transaksi ke **Excel (`.xlsx`)** | `getProfile()`, memakai `exceljs` |
+| `GET /api/reports/matrix` | Data pivot Matriks Omset Harian | Khusus `super_admin`, memanggil `get_revenue_matrix` |
+| `POST /api/presence` | Heartbeat status online & lokasi perkiraan IP | `getProfile()`, throttle in-memory |
+| `POST /api/tiktok/resolve-embed` | Resolve short link & metadata embed video TikTok | `super_admin` & `kasir` |
+| `POST /api/product-statements/evidence` | Upload maks. 3 foto bukti (JPEG/PNG/WebP, ≤ 5 MB) | `getProfile()`, bucket privat `product-statement-evidence` |
+| `GET /api/product-statements/evidence/[photoId]` | Unduh/tampilkan foto bukti berita acara | `getProfile()`, cek RLS sebelum akses storage |
+| `GET /api/product-statements/[id]/signatures` | Ambil data PNG tanda tangan digital berita acara | `getProfile()`, RLS-scoped |
+| `POST /api/product-statements/google-review-preview` | Validasi, normalisasi & cek duplikat link Google Review | `getProfile()` |
+| `POST /api/outlet-admin/reveal-password` | Dekripsi on-demand password akun merchant | `super_admin` / `kasir` outlet sendiri, `Cache-Control: no-store` |
 
----
+### Supabase RPC (`public.*`)
 
-### 6.6 Laporan Matriks Omset Harian
-
-Laporan *Crosstab* bergaya pivot table yang menyajikan performa pendapatan tiap Outlet dan Merchant secara matriks (Baris: Merchant/Outlet, Kolom: Tanggal).
-
-- **Akses**: Fitur ini dikhususkan hanya untuk **Super Admin**.
-- **Filter Periode**: Tersedia 3 preset navigasi cepat (Mingguan, Bulanan, Tahunan) dengan tombol geser rentang.
-- **Metric Toggle**: Matriks bisa ditukar modenya untuk menampilkan angka **Omset** (Kotor) atau **Net Profit** (Bersih).
-- **Performa Database**: Dihitung sangat cepat murni dari database PostgreSQL menggunakan fungsi RPC JSON Aggregation (`get_revenue_matrix`).
-
----
-
-## 7. API Endpoints
-
-### Route Handler
-
-#### `GET /api/dashboard/transactions`
-
-Endpoint untuk infinite scroll detail transaksi.
-
-**Query Parameters**:
-| Parameter | Tipe | Required | Default | Keterangan |
-|-----------|------|----------|---------|------------|
-| from | string (YYYY-MM-DD) | ✅ | - | Tanggal awal (WIB) |
-| to | string (YYYY-MM-DD) | ✅ | - | Tanggal akhir (WIB) |
-| offset | number | ❌ | 0 | Offset pagination |
-| limit | number | ❌ | 30 | Max 100 items per page |
-| outlet | UUID | ❌ | - | Filter outlet (super_admin only) |
-| merchant | UUID | ❌ | - | Filter merchant |
-| variant | UUID | ❌ | - | Filter variant |
-
-**Response**:
-
-```json
-{
-  "rows": [
-    {
-      "id": "uuid",
-      "order_number": "string | null",
-      "transaction_date": "timestamptz",
-      "qty": 0,
-      "initial_price": 0,
-      "deduction_fee": 0,
-      "net_profit": 0,
-      "outlets": { "name": "string" },
-      "food_merchants": { "name": "string", "color": "string | null" },
-      "product_variants": { "name": "string" }
-    }
-  ],
-  "nextOffset": 30,
-  "hasMore": true
-}
-```
-
-#### `GET /api/transactions/orders`
-
-Endpoint untuk infinite scroll card order pada halaman Transaksi. Endpoint ini memanggil RPC `get_transaction_order_page`.
-
-**Query Parameters**:
-| Parameter | Tipe | Required | Default | Keterangan |
-|-----------|------|----------|---------|------------|
-| from | string (YYYY-MM-DD) | ✅ | 7 hari terakhir | Tanggal awal (WIB) |
-| to | string (YYYY-MM-DD) | ✅ | hari ini | Tanggal akhir (WIB) |
-| offset | number | ❌ | 0 | Offset order |
-| limit | number | ❌ | 12 | Max 48 order per request |
-| outlet | UUID | ❌ | - | Filter outlet (super_admin only) |
-| merchant | UUID | ❌ | - | Filter merchant |
-| variant | UUID | ❌ | - | Filter variant |
-| q | string | ❌ | - | Pencarian no. pesanan, outlet, merchant, atau produk |
-
-**Response**:
-
-```json
-{
-  "groups": [
-    {
-      "order_id": "uuid",
-      "orderNumber": "string | null",
-      "date": "timestamptz",
-      "outlet": "string",
-      "merchant": "string",
-      "merchantColor": "string | null",
-      "qty": 0,
-      "gross": 0,
-      "fee": 0,
-      "net": 0,
-      "rows": []
-    }
-  ],
-  "nextOffset": 12,
-  "hasMore": true
-}
-```
-
-### Supabase RPC
-
-#### `public.get_dashboard_summary(...)`
-
-RPC utama untuk agregasi Dashboard. Dipanggil dari Server Component `/dashboard` dengan parameter tanggal periode aktif, periode pembanding, dan filter outlet/merchant/varian.
-
-Output berupa JSON dengan bagian:
-
-- `totals`
-- `comparison`
-- `daily`
-- `leaderboard`
-- `merchantBreakdown`
-- `outletBreakdown`
-- `hourly`
-- `productDeclines`
-- `merchantDeclines`
-- `merchantIncreases` (Ditambahkan pada versi migrasi 013)
-
-Untuk database baru, function ini sudah ada di `supabase/schema.sql`. Untuk database existing, jalankan `supabase/migrations/013_add_merchant_increases_to_dashboard_summary.sql`.
-
-#### `public.get_transactions_summary(...)`
-
-RPC untuk total card halaman Transaksi: jumlah order, qty, omset, potongan/komisi, dan net profit.
-
-#### `public.get_transaction_order_page(...)`
-
-RPC untuk mengambil batch card order transaksi beserta item transaksi di dalamnya. Dipakai oleh Server Component `/transactions` untuk render awal dan route `/api/transactions/orders` untuk batch berikutnya.
-
-Untuk database baru, function transaksi ini sudah ada di `supabase/schema.sql`. Untuk database existing, jalankan `supabase/migrations/012_transactions_summary_rpc.sql`.
-
-### Server Actions
-
-#### `createOrder(payload)`
-
-Membuat transaksi baru dengan multi-item.
-
-**Payload**:
-
-```typescript
-{
-  outlet_id: string;           // UUID
-  order_number?: string;       // max 80 chars
-  food_merchant_id: string;    // UUID
-  transaction_date: string;    // ISO datetime dengan WIB offset
-  deduction_fee: number;       // Total potongan (dihitung otomatis dari frontend)
-  items: Array<{
-    product_variant_id: string; // UUID
-    qty: number;                // integer > 0
-    initial_price: number;      // harga statis >= 0
-  }>
-}
-```
-
-#### `updateOrder(payload)`
-
-Mengupdate order yang sudah ada. Menghapus item yang dihapus, mengupdate yang diedit, insert yang baru.
-
-**Payload** (sama dengan create, tambah `order_id`):
-
-```typescript
-{
-  order_id: string;
-  // ... sama dengan createOrder
-  items: Array<{
-    id?: string; // UUID item yang sudah ada (untuk update)
-    product_variant_id: string;
-    qty: number;
-    initial_price: number;
-  }>;
-}
-```
-
-#### `deleteOrder(orderId: string)`
-
-Menghapus seluruh item dalam satu order.
+- `public.get_dashboard_summary(...)` — agregasi utama Dashboard (totals, comparison, daily, leaderboard, merchant/outlet breakdown, hourly, declines, merchantIncreases).
+- `public.get_transactions_summary(...)` — ringkasan angka pada card halaman Transaksi (jumlah order, qty, omset, potongan, HPP, net profit).
+- `public.get_transaction_order_page(...)` — pagination batch order beserta array item & filter `p_is_fake`.
+- `public.get_revenue_matrix(...)` — agregasi pivot crosstab Omset & Net Profit.
+- `public.get_survey_report(...)` — agregasi respon survey customer.
+- `public.get_tiktok_monitoring(...)` — statistik dan feed monitoring konten TikTok.
+- `public.get_bundling_report(...)` — laporan penjualan promo bundling.
+- `public.get_product_statement_report(...)` — laporan rekap berita acara produk.
 
 ---
 
@@ -858,94 +458,61 @@ Menghapus seluruh item dalam satu order.
 
 ### Operasi Rutin
 
-#### Backup Database
-
-Di Supabase Dashboard:
-
-- **Database** → **Backups** → aktifkan Point-in-Time Recovery atau backup manual
-
-#### Memantau Kinerja
-
-- **Database** → **Query Performance** — cek slow queries
-- **Reports** — monitor penggunaan (terutama storage & auth)
+- **Backup Database:** Supabase Dashboard → **Database** → **Backups** (aktifkan Point-in-Time Recovery atau backup berkala).
+- **Memantau Kinerja:** **Database** → **Query Performance** dan Vercel Observability/Runtime Logs.
+- **Knowledge Graph:** Setelah perubahan arsitektur besar, jalankan `graphify update` atau `/graphify . --update`.
 
 ### Troubleshooting
 
-| Masalah                                     | Penyebab                             | Solusi                                           |
-| ------------------------------------------- | ------------------------------------ | ------------------------------------------------ |
-| Login gagal "Invalid login credentials"     | Email/password salah                 | Reset password di Auth → Users                   |
-| Login sukses tapi redirect ke /login terus  | Profile belum dibuat                 | Insert ke tabel profiles                         |
-| Transaksi tidak muncul di dashboard         | Filter salah / data tidak sesuai WIB | Cek filter date, pastikan data di DB             |
-| Error "crypto.randomUUID is not a function" | Aplikasi dijalankan via HTTP biasa   | Gunakan HTTPS / sudah diperbaiki dengan fallback |
-| Edit merchant gagal                         | Kolom `color` belum ada di DB        | Jalankan migrasi alter table                     |
-| Grafik kosong                               | Data tidak ada di range              | Perluas range tanggal                            |
-
-### Logging
-
-- **Next.js**: log server di terminal saat dev, di Vercel Dashboard saat production
-- **Supabase**: Query log di Database → Query Performance
-- **Auth logs**: Authentication → Logs
+| Masalah | Penyebab | Solusi |
+| --- | --- | --- |
+| Error `function public.is_super_admin() does not exist` | Migrasi baru memakai schema lama `public.*` | Gunakan `(select private.is_super_admin())` dan `(select private.my_outlet_id())` (migrasi `027+`) |
+| Password akun merchant gagal didekripsi | `OUTLET_SECRET_ENCRYPTION_KEY` berubah setelah enkripsi | Pastikan key stabil di semua environment Vercel; jika diubah, input ulang password |
+| Foto bukti Berita Acara 404/403 | Bucket `product-statement-evidence` atau RLS tidak cocok | Pastikan migrasi `026` terpasang dan user sesuai outlet / `super_admin` |
+| Login sukses tapi redirect ke `/login` terus | Row pada `public.profiles` belum dibuat | Insert profil ke `public.profiles` |
+| Transaksi tidak muncul di dashboard | Filter tanggal WIB / `is_fake` tidak sesuai | Cek rentang tanggal dan filter aktif |
+| Grafik kosong / lambat | Tidak ada data di rentang tanggal atau RPC belum mutakhir | Perluas range tanggal dan pastikan migrasi `027` sudah terpasang |
 
 ---
 
 ## 9. Deploy ke Production
 
-### Deploy ke Vercel (Recommended)
+### Checklist & Deploy ke Vercel
 
-1. Push repository ke GitHub
-2. Buka [vercel.com](https://vercel.com) → Import repository
-3. Set environment variables:
+1. Jalankan verifikasi lokal wajib:
+   ```bash
+   npx tsc --noEmit
+   npm test
+   npm run lint
+   npm run build
    ```
+2. Push repository ke GitHub dan import/link ke Vercel (`sin1`).
+3. Set environment variables di Vercel:
+   ```env
    NEXT_PUBLIC_SUPABASE_URL=<url>
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
    SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
+   OUTLET_SECRET_ENCRYPTION_KEY=<opsional-direkomendasikan-min-32-karakter-acak>
    ```
-4. Deploy ✅
-
-### Deploy Self-hosted
-
-```bash
-npm run build
-npm start  # atau gunakan PM2 untuk production
-```
-
-### Checklist Production
-
-- [ ] **Rotate service_role key** jika sebelumnya bocor di repository publik
-- [ ] Environment variables terisi semua (jangan ada placeholder)
-- [ ] Schema SQL sudah dijalankan di Supabase production
-- [ ] User super_admin sudah dibuat
-- [ ] Domain + HTTPS terkonfigurasi
-- [ ] Backup database diaktifkan
-- [ ] Monitor query performance setelah beberapa hari
+4. Checklist produksi:
+   - [ ] Seluruh migrasi `supabase/migrations/002`–`031` terpasang & RLS aktif (`rowsecurity = true`)
+   - [ ] Akun `super_admin` pertama sudah dibuat di `public.profiles`
+   - [ ] `OUTLET_SECRET_ENCRYPTION_KEY` tetap konsisten antar deploy
+   - [ ] Backup database aktif & pantau query performance / runtime logs
 
 ---
 
 ## 10. Pengembangan Lanjutan
 
-### Fitur yang Bisa Ditambahkan
-
-- **Upload bukti transaksi** (foto struk)
-- **Notifikasi otomatis** (komisi harian via WhatsApp)
-- **Manajemen stok** produk
-- **Laporan periode** (PDF/Excel)
-- **Multi-bahasa** (i18n)
-- **Analisis prediktif** (forecasting penjualan)
-- **Integrasi API langsung** dengan GoFood/Grab/Shopee
-
-### Arsitektur untuk Skala Besar
-
-Jika data sudah mencapai puluhan ribu transaksi per hari:
-
-1. **Partisi tabel** `transactions` per bulan
-2. **Materialized views** di atas RPC dashboard jika volume transaksi harian sudah sangat besar
-3. **Redis cache** untuk data dashboard yang sering diakses
-4. **Pagination** server-side penuh (sudah diimplementasikan untuk detail transaksi)
+- Notifikasi otomatis harian (ringkasan omset & pending Berita Acara via WhatsApp)
+- Manajemen stok bahan & produk jadi per outlet
+- Analisis prediktif & forecasting penjualan
+- Integrasi API resmi platform GoFood / GrabFood / ShopeeFood bila tersedia
 
 ---
 
 ## Kontak & Support
 
-- **WhatsApp**: [085374748881](https://wa.me/6285374748881?text=Halo%2C%20saya%20ingin%20buat%20akun%20Rajaklana%20Sales%20Recap.)
+- **WhatsApp**: [085374748881](https://wa.me/6285374748881?text=Halo%2C%20saya%20ingin%20buat%20akun%20Rajaklana%20Ops.)
 - **Repository**: [github.com/yoga12-rgb/rekap-penjualan-online](https://github.com/yoga12-rgb/rekap-penjualan-online)
 - **Dibuat dengan ❤️ untuk Rajaklana Abon Gulung**

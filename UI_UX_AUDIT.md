@@ -1,4 +1,6 @@
-# Audit UI/UX — Rekap Penjualan Rajaklana
+# Audit UI/UX — Rajaklana Ops
+
+> **Catatan status:** Dokumen ini menyimpan riwayat audit UI/UX historis (Agustus–Desember 2026). Untuk **standar desain & aturan UI aktif terbaru**, rujuk **[`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)** dan **[`AGENTS.md`](./AGENTS.md)**.
 
 Dokumen ini berisi hasil audit UI/UX mendalam, temuan berdasarkan prioritas, serta roadmap & milestone untuk dikerjakan agent lain.
 
@@ -361,3 +363,23 @@ Perbaikan UI/UX menyeluruh dilaksanakan dalam 3 tahap pada **21 Desember 2026**:
 - [x] `ThemeToggle` menambahkan `type="button"`, `aria-label`, dan warna aktif `bg-brand`.
 - [x] `login/page.tsx` memindahkan `ThemeToggle` ke baris flex kanan atas agar tidak tumpang tindih dengan judul; `LoginForm.tsx` menambahkan `autoComplete` dan memetakan error autentikasi umum ke bahasa Indonesia.
 - [x] `app/layout.tsx` menyesuaikan `viewport.themeColor` untuk light (`#ffffff`) dan dark (`#0b1220`).
+
+---
+
+## 8. Overhaul Minimalis, Rebrand & Standarisasi Desain (Desember 2026)
+
+Penyempurnaan lanjutan yang dilaksanakan setelah tahap 1–3 di atas untuk memodernisasi tampilan menjadi minimalis, cepat, dan terdokumentasi permanen:
+
+- **Rebrand ke Rajaklana Ops (`Outlet Operations`):** Diseragamkan di header/sidebar, metadata aplikasi, `public/manifest.json`, `SplashScreen`, halaman login, link WhatsApp, dan nama file export Excel (`.xlsx`).
+- **Navigasi Desktop & Mobile:**
+  - Desktop (`>= 1024px` / `lg:`): `Sidebar` docked `rounded-r-2xl` (collapsible) + header floating `lg:rounded-2xl lg:top-3 lg:mx-6 lg:mt-3` dengan class `.app-header`.
+  - Mobile/Tablet (`< 1024px`): `MobileNavbar` kapsul mengambang dengan animasi spring pop-out ala macOS (`animate-macos-popup-in/out` pada panel dalam, `prefers-reduced-motion`).
+- **Navigasi Instan & Transisi Halaman:** `experimental.staleTimes` dipadukan dengan `src/lib/routeMemory.ts` (`sessionStorage`) agar perpindahan bolak-balik antar menu terasa instan tanpa skeleton berulang, serta animasi masuk `.animate-page-enter` (`PageTransition`) tanpa `forwards`/`both`.
+- **Overhaul Minimalis Tahap 1 & 2:**
+  - Token warna & shadow disempurnakan di `src/app/globals.css` (`--bg: #f8fafc`, `--border: #e2e8f0`, `--muted: #526071`, `--hover: #f1f5f9`), menghindari `shadow-[var(...)]` Tailwind v3.4.
+  - Skala radius konsentris (`rounded-3xl` popup Hub, `rounded-2xl` wadah luar, `rounded-xl` kontrol/sub-blok, `rounded-lg` item dalam, `rounded-full` kapsul/dot).
+  - Pengurangan nested border (tint lembut `bg-slate-50/90 dark:bg-slate-800/45` di dalam `.card`, pemisah `border-t` di dalam `Modal`) dan **dot indicator** untuk status sekunder.
+  - Seluruh judul halaman (`<h1>`) diseragamkan ke `text-xl sm:text-2xl font-bold tracking-tight` (memperbarui konvensi `text-xl font-bold` dari Milestone 0).
+  - `viewport.themeColor` light mode pada `src/app/layout.tsx` diselaraskan dari `#ffffff` menjadi **`#f8fafc`** agar menyatu dengan `--bg` dan `public/manifest.json` (`background_color: "#f8fafc"`).
+- **Klarifikasi Pola Filter Matriks Omset:** `MatrixClient.tsx` menyinkronkan parameter `period`/`metric`/`date` ke URL secara *in-place* melalui `window.history.replaceState` dan mengambil data lewat `GET /api/reports/matrix` (memperbarui catatan lama `router.push` di Milestone 3).
+- **Dokumentasi Permanen:** Seluruh konvensi aktif dibakukan di **[`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)**, **[`AGENTS.md`](./AGENTS.md)**, dan `.agents/rules/design-system.md`.

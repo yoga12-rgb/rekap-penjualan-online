@@ -17,3 +17,10 @@ next-env.d.ts.bak
 !.vscode/extensions.json
 .vercel
 supabase/.temp/
+
+# graphify local/machine-specific artifacts (graph.json & GRAPH_REPORT.md can be shared)
+graphify-out/.graphify_*
+graphify-out/cache/
+graphify-out/graph.html
+graphify-out/cost.json
+graphify-out/manifest.json

@@ -3,27 +3,27 @@
 @tailwind utilities;
 
 :root {
-  --bg: #eef2f7;
+  --bg: #f8fafc;
   --fg: #0f172a;
   --card: #ffffff;
-  --border: #cbd5e1;
-  --muted: #475569;
-  --hover: #e2e8f0;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 12px 28px rgba(15, 23, 42, 0.08);
-  --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-popover: 0 16px 40px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --border: #e2e8f0;
+  --muted: #526071;
+  --hover: #f1f5f9;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+  --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 12px 32px -4px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
 .dark {
   --bg: #0b1220;
   --fg: #e2e8f0;
   --card: #111827;
-  --border: #1f2937;
+  --border: #1e293b;
   --muted: #94a3b8;
-  --hover: #1f2937;
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02), 0 18px 45px rgba(0, 0, 0, 0.26);
+  --hover: #1e293b;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px -4px rgba(0, 0, 0, 0.24);
   --shadow-control: 0 1px 0 rgba(255, 255, 255, 0.02);
-  --shadow-popover: 0 20px 48px rgba(0, 0, 0, 0.42);
+  --shadow-popover: 0 16px 40px -4px rgba(0, 0, 0, 0.38);
 }
 
 html, body { background: var(--bg); color: var(--fg); }
@@ -78,15 +78,15 @@ html, body { background: var(--bg); color: var(--fg); }
 }
 
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] disabled:opacity-50 disabled:pointer-events-none; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] disabled:opacity-50 disabled:pointer-events-none; }
   .btn-primary { @apply btn bg-brand text-white hover:bg-red-700; }
   .btn-outline { @apply btn border bg-[var(--card)] hover:bg-[var(--hover)]; border-color: var(--border); color: var(--fg); }
   .btn-ghost   { @apply btn hover:bg-[var(--hover)] text-[color:var(--fg)]; }
   .btn-danger  { @apply btn bg-red-600 text-white hover:bg-red-700; }
 
   .input {
-    @apply w-full rounded-md px-3 py-2 text-base outline-none focus:border-brand focus:ring-2 focus:ring-red-100 dark:focus:ring-red-900/30 sm:text-sm;
-    background-color: color-mix(in oklab, var(--card) 88%, var(--bg));
+    @apply w-full rounded-xl px-3 py-2 text-base outline-none focus:border-brand focus:ring-2 focus:ring-red-100 dark:focus:ring-red-900/30 sm:text-sm;
+    background-color: color-mix(in oklab, var(--card) 94%, var(--bg));
     color: var(--fg);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-control);
@@ -94,7 +94,7 @@ html, body { background: var(--bg); color: var(--fg); }
   .label { @apply text-sm font-medium; color: var(--fg); }
 
   .card {
-    @apply rounded-lg;
+    @apply rounded-2xl;
     background-color: var(--card);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-card);
@@ -104,7 +104,7 @@ html, body { background: var(--bg); color: var(--fg); }
   .table th {
     @apply text-left text-xs font-semibold uppercase tracking-wide px-3 py-2;
     color: var(--muted);
-    background-color: color-mix(in oklab, var(--hover) 72%, var(--card));
+    background-color: color-mix(in oklab, var(--hover) 55%, var(--card));
     border-bottom: 1px solid var(--border);
   }
   .table th.text-right {
@@ -115,10 +115,10 @@ html, body { background: var(--bg); color: var(--fg); }
   }
   .table td {
     @apply px-3 py-2 align-top;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
   }
   .table tbody tr:hover td {
-    background-color: color-mix(in oklab, var(--hover) 45%, transparent);
+    background-color: color-mix(in oklab, var(--hover) 40%, transparent);
   }
   .table-sticky thead th {
     position: sticky;

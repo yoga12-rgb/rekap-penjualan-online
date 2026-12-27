@@ -27,7 +27,7 @@ export function ConfirmDialog({
     <Modal open={open} onClose={() => !busy && onClose()} title={title} size="md">
       <div className="space-y-4">
         <div
-          className={`rounded-md border p-3 ${
+          className={`rounded-xl border p-3 ${
             danger
               ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
               : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-200"

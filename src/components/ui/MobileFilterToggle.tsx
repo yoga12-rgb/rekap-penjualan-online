@@ -20,7 +20,7 @@ export function MobileFilterToggle({
     <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
       <button
         type="button"
-        className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+        className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "var(--bg)",

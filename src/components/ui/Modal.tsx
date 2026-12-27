@@ -112,8 +112,8 @@ export function Modal({
 
   const maxWidth = size === "xl" ? "56rem" : size === "lg" ? "42rem" : "32rem";
   const panelSizeClass = bodyScroll
-    ? "max-h-[92dvh] rounded-b-none sm:rounded-lg"
-    : "h-[100dvh] max-h-[100dvh] rounded-none sm:h-[92dvh] sm:max-h-[92dvh] sm:rounded-lg";
+    ? "max-h-[92dvh] rounded-b-none sm:rounded-2xl"
+    : "h-[100dvh] max-h-[100dvh] rounded-none sm:h-[92dvh] sm:max-h-[92dvh] sm:rounded-2xl";
 
   return (
     <div
@@ -151,7 +151,7 @@ export function Modal({
             </h3>
             <button
               type="button"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border text-lg leading-none transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-lg leading-none transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
               style={{
                 borderColor: "var(--border)",
                 color: "var(--fg)",

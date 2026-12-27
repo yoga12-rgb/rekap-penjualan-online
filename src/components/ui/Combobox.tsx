@@ -205,7 +205,7 @@ export function Combobox({
       id={listboxId}
       role="listbox"
       aria-label="Pilihan"
-      className="pointer-events-auto fixed z-[9999] rounded-md border shadow-lg overflow-hidden"
+      className="pointer-events-auto fixed z-[9999] rounded-xl border overflow-hidden"
       style={{
         ...(dropdownPosition.openUpward
           ? { bottom: `${dropdownPosition.bottom}px` }
@@ -215,6 +215,7 @@ export function Combobox({
         maxWidth: "calc(100vw - 16px)",
         backgroundColor: "var(--card)",
         borderColor: "var(--border)",
+        boxShadow: "var(--shadow-popover)",
       }}
     >
       <div
@@ -329,7 +330,7 @@ export function Combobox({
             onChange("");
             triggerRef.current?.focus();
           }}
-          className="absolute right-7 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 dark:text-slate-400 hover:bg-[var(--hover)] hover:text-red-600 dark:hover:text-red-400"
+          className="absolute right-7 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:bg-[var(--hover)] hover:text-red-600 dark:hover:text-red-400"
         >
           <X size={13} aria-hidden />
         </button>

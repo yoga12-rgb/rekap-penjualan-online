@@ -23,6 +23,7 @@ export async function createMerchant(formData: FormData) {
   if (error) return { error: error.message };
   invalidateMasterTags(MASTER_CACHE_TAGS.merchants);
   revalidatePath("/masters/merchants");
+  revalidatePath("/outlet-admin");
   return { ok: true };
 }
 
@@ -36,6 +37,7 @@ export async function updateMerchant(id: string, formData: FormData) {
   if (error) return { error: error.message };
   invalidateMasterTags(MASTER_CACHE_TAGS.merchants);
   revalidatePath("/masters/merchants");
+  revalidatePath("/outlet-admin");
   return { ok: true };
 }
 
@@ -47,5 +49,6 @@ export async function deleteMerchant(id: string) {
   if (error) return { error: error.message };
   invalidateMasterTags(MASTER_CACHE_TAGS.merchants, MASTER_CACHE_TAGS.productPrices);
   revalidatePath("/masters/merchants");
+  revalidatePath("/outlet-admin");
   return { ok: true };
 }

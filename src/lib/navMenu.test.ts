@@ -51,6 +51,7 @@ describe("navMenu", () => {
     expect(adminHrefs.has("/masters/users")).toBe(true);
     expect(adminHrefs.has("/masters/user-presence")).toBe(true);
     expect(adminHrefs.has("/statements")).toBe(true);
+    expect(adminHrefs.has("/outlet-admin")).toBe(true);
 
     const kasirMobile = getMobileNavConfig(false);
     const kasirHrefs = [
@@ -64,14 +65,17 @@ describe("navMenu", () => {
     expect(kasirHrefs.includes("/bundling")).toBe(true);
     expect(kasirHrefs.includes("/tiktok")).toBe(true);
     expect(kasirHrefs.includes("/ad-costs")).toBe(true);
+    expect(kasirHrefs.includes("/outlet-admin")).toBe(true);
 
     const kasirSidebar = getSidebarGroups(false).flatMap((g) => g.items.map((i) => i.href));
     expect(kasirSidebar.some((h) => h.startsWith("/masters"))).toBe(false);
     expect(kasirSidebar.includes("/reports/matrix")).toBe(false);
+    expect(kasirSidebar.includes("/outlet-admin")).toBe(true);
 
     const adminSidebar = getSidebarGroups(true).flatMap((g) => g.items.map((i) => i.href));
     expect(adminSidebar.includes("/reports/matrix")).toBe(true);
     expect(adminSidebar.includes("/masters/surveys")).toBe(true);
+    expect(adminSidebar.includes("/outlet-admin")).toBe(true);
   });
 
   it("computes isMobilePopupActive from popup sections", () => {

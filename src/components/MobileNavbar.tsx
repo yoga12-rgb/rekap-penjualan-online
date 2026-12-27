@@ -17,6 +17,7 @@ import {
   Users,
   Activity,
   LayoutGrid,
+  Building2,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -48,6 +49,7 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   utensilsCrossed: UtensilsCrossed,
   users: Users,
   activity: Activity,
+  building2: Building2,
 };
 
 export function MobileNavbar({

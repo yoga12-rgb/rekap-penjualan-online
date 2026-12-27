@@ -9,6 +9,7 @@ const KNOWN_MENU_ROUTES = new Set<string>([
   "/surveys",
   "/tiktok",
   "/bundling",
+  "/outlet-admin",
   "/statements",
   "/reports/matrix",
   "/masters/outlets",

@@ -14,6 +14,7 @@ export async function createOutlet(formData: FormData) {
   if (error) return { error: error.message };
   invalidateMasterTags(MASTER_CACHE_TAGS.outlets);
   revalidatePath("/masters/outlets");
+  revalidatePath("/outlet-admin");
   return { ok: true };
 }
 
@@ -27,6 +28,7 @@ export async function updateOutlet(id: string, formData: FormData) {
   if (error) return { error: error.message };
   invalidateMasterTags(MASTER_CACHE_TAGS.outlets);
   revalidatePath("/masters/outlets");
+  revalidatePath("/outlet-admin");
   return { ok: true };
 }
 
@@ -38,5 +40,6 @@ export async function deleteOutlet(id: string) {
   if (error) return { error: error.message };
   invalidateMasterTags(MASTER_CACHE_TAGS.outlets);
   revalidatePath("/masters/outlets");
+  revalidatePath("/outlet-admin");
   return { ok: true };
 }

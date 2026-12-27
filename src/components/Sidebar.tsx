@@ -18,6 +18,7 @@ import {
   Megaphone,
   Activity,
   Table,
+  Building2,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,7 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   utensilsCrossed: UtensilsCrossed,
   users: Users,
   activity: Activity,
+  building2: Building2,
 };
 
 export function Sidebar({

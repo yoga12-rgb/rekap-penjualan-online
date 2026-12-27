@@ -11,7 +11,8 @@ export type NavIconKey =
   | "store"
   | "utensilsCrossed"
   | "users"
-  | "activity";
+  | "activity"
+  | "building2";
 
 export type NavBadgeKey = "pendingStatements";
 
@@ -54,6 +55,7 @@ const SIDEBAR_GROUPS: NavGroupDef[] = [
       { href: "/surveys", label: "Survey", icon: "clipboardList" },
       { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
       { href: "/bundling", label: "Promo Bundling", icon: "gift" },
+      { href: "/outlet-admin", label: "Admin Outlet", icon: "building2" },
     ],
   },
   {
@@ -138,6 +140,7 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
             { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
             { href: "/bundling", label: "Promo Bundling", icon: "gift" },
             { href: "/ad-costs", label: "Biaya Iklan", icon: "megaphone" },
+            { href: "/outlet-admin", label: "Admin Outlet", icon: "building2" },
           ],
         },
         {
@@ -161,6 +164,7 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
             { href: "/bundling", label: "Promo Bundling", icon: "gift" },
             { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
             { href: "/ad-costs", label: "Biaya Iklan", icon: "megaphone" },
+            { href: "/outlet-admin", label: "Admin Outlet", icon: "building2" },
           ],
         },
       ];

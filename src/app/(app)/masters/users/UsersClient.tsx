@@ -61,7 +61,7 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h1 className="text-xl font-bold">Akun Kasir & Admin</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Akun Kasir & Admin</h1>
         <button className="btn-primary" onClick={openCreate}>+ Tambah Akun</button>
       </div>
       <div className="space-y-2.5 sm:hidden">

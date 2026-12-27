@@ -73,7 +73,7 @@ function CurrencyInput({
 }) {
   return (
     <div
-      className="flex h-10 w-full overflow-hidden rounded-md border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
+      className="flex h-10 w-full overflow-hidden rounded-xl border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
       style={{
         backgroundColor: "var(--bg)",
         borderColor: "var(--border)",
@@ -132,7 +132,7 @@ function InlineCurrencyInput({
 
   return (
     <div
-      className={`flex w-full overflow-hidden rounded-md border transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30 ${compact ? "h-8" : "h-10 sm:h-9"} ${disabled ? "opacity-60" : ""} ${borderClass}`}
+      className={`flex w-full overflow-hidden rounded-xl border transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30 ${compact ? "h-8" : "h-10 sm:h-9"} ${disabled ? "opacity-60" : ""} ${borderClass}`}
       style={
         dirty
           ? { color: "var(--fg)" }
@@ -422,7 +422,7 @@ function BulkPriceAdjustModal({
         )}
 
         {source !== "reset_fallback" && (
-          <div className="space-y-3 rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
+          <div className="space-y-3 rounded-xl bg-slate-50/90 p-3.5 dark:bg-slate-800/45">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <div className="label">Arah</div>
@@ -500,7 +500,7 @@ function BulkPriceAdjustModal({
                   />
                 ) : (
                   <div
-                    className="flex h-10 sm:h-9 w-full overflow-hidden rounded-md border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
+                    className="flex h-10 sm:h-9 w-full overflow-hidden rounded-xl border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
                     style={{
                       backgroundColor: "var(--bg)",
                       borderColor: "var(--border)",
@@ -566,7 +566,7 @@ function BulkPriceAdjustModal({
           </div>
 
           <div
-            className="overflow-x-auto rounded-lg border"
+            className="overflow-x-auto rounded-xl border"
             style={{ borderColor: "var(--border)" }}
           >
             <table className="table text-xs min-w-[420px]">
@@ -637,7 +637,7 @@ function BulkPriceAdjustModal({
           )}
         </div>
 
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
           Perubahan akan masuk ke draft dulu agar bisa dicek sebelum disimpan ke database.
         </div>
 
@@ -863,8 +863,13 @@ export function ProductsClient({
 
   return (
     <div className={`space-y-4 ${dirtyProductIds.length > 0 ? "pb-28 lg:pb-24" : ""}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Master Produk & Varian</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Master Produk & Varian</h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Edit HPP, harga default, dan harga merchant langsung di tabel lalu klik Simpan Semua.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -884,12 +889,6 @@ export function ProductsClient({
             + Tambah Produk
           </button>
         </div>
-      </div>
-
-      <div className="card p-3 text-xs" style={{ color: "var(--muted)" }}>
-        Edit HPP, Harga Default, dan harga per merchant langsung di tabel atau kartu lalu tekan{" "}
-        <strong>Simpan Semua</strong> di bilah bawah. Kolom merchant yang kosong memakai Harga Default
-        sebagai fallback dan tidak mengubah snapshot transaksi lama.
       </div>
 
       {/* Search & filter toolbar */}

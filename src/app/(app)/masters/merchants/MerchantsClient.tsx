@@ -42,13 +42,15 @@ export function MerchantsClient({ rows }: { rows: Row[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h1 className="text-xl font-bold">Master Food Merchant</h1>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Master Food Merchant</h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Daftar merchant dinamis &amp; warna badge untuk transaksi, produk, dan admin outlet.
+          </p>
+        </div>
         <button className="btn-primary" onClick={openCreate}>+ Tambah Merchant</button>
       </div>
-      <p className="text-xs" style={{ color: "var(--muted)" }}>
-        Warna dipakai untuk badge & chart. Kosongkan untuk pakai preset bawaan (GoFood/Grab/Shopee) atau warna otomatis dari nama.
-      </p>
       <div className="space-y-2.5 sm:hidden">
         {rows.map((r) => (
           <div key={r.id} className="card p-3.5 space-y-2">

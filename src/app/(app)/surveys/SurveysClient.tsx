@@ -247,10 +247,10 @@ export function SurveysClient({
     <div className="space-y-4">
       <div className="space-y-3">
         <div>
-          <h1 className="text-xl font-bold">Survey Customer</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Survey Customer</h1>
         </div>
         <div
-          className="inline-flex rounded-md border p-1"
+          className="inline-flex gap-0.5 rounded-xl border p-1"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--card)",
@@ -320,7 +320,7 @@ const TabButton = memo(function TabButton({
     <button
       type="button"
       className={cn(
-        "inline-flex flex-1 items-center justify-center gap-2 rounded px-3 py-1.5 text-sm font-semibold transition sm:flex-none",
+        "inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition sm:flex-none",
         active
           ? "bg-brand text-white"
           : "text-slate-600 hover:bg-[var(--hover)] dark:text-slate-300",

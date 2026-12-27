@@ -366,7 +366,7 @@ function MerchantAccountModal({
         </div>
 
         <div
-          className="space-y-3 rounded-xl border p-3"
+          className="space-y-3 border-t pt-3.5"
           style={{ borderColor: "var(--border)" }}
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
@@ -461,7 +461,7 @@ function MerchantAccountModal({
         </div>
 
         <div
-          className="space-y-3 rounded-xl border p-3"
+          className="space-y-3 border-t pt-3.5"
           style={{ borderColor: "var(--border)" }}
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
@@ -705,10 +705,7 @@ function MerchantAccountCard({
         </div>
       </div>
 
-      <div
-        className="space-y-2 rounded-xl border p-3 text-xs"
-        style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-      >
+      <div className="space-y-2 rounded-xl bg-slate-50/90 p-3 text-xs dark:bg-slate-800/45">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Mail size={14} className="shrink-0 text-slate-500 dark:text-slate-400" />
@@ -807,10 +804,7 @@ function MerchantAccountCard({
         </div>
       </div>
 
-      <div
-        className="rounded-xl border p-3 text-xs space-y-1.5"
-        style={{ borderColor: "var(--border)" }}
-      >
+      <div className="space-y-1.5 rounded-xl bg-slate-50/90 p-3 text-xs dark:bg-slate-800/45">
         <div className="flex items-center gap-1.5 font-semibold" style={{ color: "var(--muted)" }}>
           <Landmark size={13} />
           Rekening Pencairan Dana
@@ -1093,10 +1087,7 @@ function OutletLocationTab({
           </div>
         </div>
 
-        <div
-          className="space-y-2 rounded-xl border p-3"
-          style={{ borderColor: "var(--border)" }}
-        >
+        <div className="space-y-2 rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="outlet-radius-input" className="label text-xs">
               Radius Geofence
@@ -1437,10 +1428,9 @@ export function OutletAdminClient({
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">Administrasi Outlet</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Administrasi Outlet</h1>
           <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-            Kelola akun merchant online (password terenkripsi), rekening
-            pencairan, alamat lengkap, dan zona geofence outlet.
+            Akun merchant terenkripsi, rekening pencairan, alamat, dan zona geofence outlet.
           </p>
         </div>
 
@@ -1496,29 +1486,31 @@ export function OutletAdminClient({
                     </span>
                   )}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="badge tabular-nums">
-                    Akun: {sum.coveredMerchantIds.length}/{merchants.length}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: "var(--muted)" }}>
+                  <span className="tabular-nums font-medium">
+                    Akun {sum.coveredMerchantIds.length}/{merchants.length}
                   </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 font-medium",
-                      sum.hasAddress
-                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                        : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-                    )}
-                  >
-                    {sum.hasAddress ? "Alamat ✓" : "Alamat -"}
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        sum.hasAddress ? "bg-emerald-500" : "bg-amber-500",
+                      )}
+                      aria-hidden="true"
+                    />
+                    Alamat
                   </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 font-medium",
-                      sum.hasGeofence
-                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                        : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                    )}
-                  >
-                    {sum.hasGeofence ? "Pin ✓" : "Pin -"}
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        sum.hasGeofence
+                          ? "bg-emerald-500"
+                          : "bg-slate-300 dark:bg-slate-600",
+                      )}
+                      aria-hidden="true"
+                    />
+                    Pin
                   </span>
                 </div>
               </button>
@@ -1537,25 +1529,27 @@ export function OutletAdminClient({
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 text-xs">
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium",
-                activeSummary.hasAddress
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                  : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-              )}
-            >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: "var(--muted)" }}>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  activeSummary.hasAddress ? "bg-emerald-500" : "bg-amber-500",
+                )}
+                aria-hidden="true"
+              />
               {activeSummary.hasAddress ? "Alamat Lengkap" : "Alamat Belum Diisi"}
             </span>
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium",
-                activeSummary.hasGeofence
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                  : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-              )}
-            >
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  activeSummary.hasGeofence
+                    ? "bg-emerald-500"
+                    : "bg-slate-300 dark:bg-slate-600",
+                )}
+                aria-hidden="true"
+              />
               {activeSummary.hasGeofence
                 ? `Geofence ${activeProfile?.geofence_radius_m ?? DEFAULT_GEOFENCE_RADIUS_M}m`
                 : "Pin Belum Diatur"}
@@ -1566,7 +1560,7 @@ export function OutletAdminClient({
 
       {/* Tabs */}
       <div
-        className="inline-flex flex-wrap rounded-md border p-1"
+        className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "var(--card)",
@@ -1579,7 +1573,7 @@ export function OutletAdminClient({
           role="tab"
           aria-selected={activeTab === "accounts"}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded px-3 py-2 text-xs sm:text-sm font-semibold transition",
+            "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition",
             activeTab === "accounts"
               ? "bg-brand text-white"
               : "hover:bg-[var(--hover)] text-[color:var(--muted)]",
@@ -1594,7 +1588,7 @@ export function OutletAdminClient({
           role="tab"
           aria-selected={activeTab === "location"}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded px-3 py-2 text-xs sm:text-sm font-semibold transition",
+            "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition",
             activeTab === "location"
               ? "bg-brand text-white"
               : "hover:bg-[var(--hover)] text-[color:var(--muted)]",

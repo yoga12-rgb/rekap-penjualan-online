@@ -169,9 +169,12 @@ export function SurveyMasterClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="mr-1">
-          <h1 className="text-xl font-bold">Master Survey</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Master Survey</h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Kelola daftar pertanyaan survey dan relasi template jawaban global.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -246,6 +249,7 @@ export function SurveyMasterClient({
             editing={editing}
             pending={pending}
             onSubmit={onSubmit}
+            onCancel={handleCloseEditing}
           />
         )}
       </Modal>
@@ -264,6 +268,7 @@ export function SurveyMasterClient({
             links={questionAnswerMap.get(assigning.id) ?? []}
             pending={pending}
             onSubmit={onAssignSubmit}
+            onCancel={handleCloseAssigning}
           />
         )}
       </Modal>
@@ -283,19 +288,13 @@ const MasterPanel = memo(function MasterPanel({
   children: React.ReactNode;
 }) {
   return (
-    <section
-      className="rounded-md border"
-      style={{
-        borderColor: "var(--border)",
-        backgroundColor: "var(--card)",
-      }}
-    >
+    <section className="card overflow-hidden">
       <div className="border-b p-4" style={{ borderColor: "var(--border)" }}>
         <div className="flex items-center gap-2 font-bold">
           {icon}
           {title}
         </div>
-        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+        <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
           {description}
         </p>
       </div>
@@ -327,54 +326,137 @@ const MasterTable = memo(function MasterTable({
   const isQuestionTable = type === "question";
 
   return (
-    <div className="overflow-auto">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>{type === "question" ? "Pertanyaan" : "Jawaban"}</th>
-            <th className="text-center">Urutan</th>
-            {isQuestionTable && <th className="text-center">Jawaban</th>}
-            <th>Status</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const text =
-              type === "question"
-                ? (row as Question).question_text
-                : (row as Answer).label;
-            return (
-              <MasterTableRow
-                key={row.id}
-                type={type}
-                row={row}
-                text={text}
-                pending={pending}
-                questionAnswerMap={questionAnswerMap}
-                onEdit={onEdit}
-                onAssign={onAssign}
-                onToggle={onToggle}
-              />
-            );
-          })}
-          {!rows.length && (
+    <>
+      {/* Mobile cards */}
+      <div className="divide-y sm:hidden" style={{ borderColor: "var(--border)" }}>
+        {rows.map((row) => {
+          const text =
+            type === "question"
+              ? (row as Question).question_text
+              : (row as Answer).label;
+          const answerCount = isQuestionTable
+            ? (questionAnswerMap?.get(row.id) ?? []).length
+            : 0;
+          return (
+            <div
+              key={row.id}
+              className="p-4 space-y-2.5"
+              style={{ borderColor: "var(--border)" }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-sm font-medium leading-snug">{text}</div>
+                  <div
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    <span className="tabular-nums">Urutan #{row.sort_order}</span>
+                    {isQuestionTable && (
+                      <span className="tabular-nums">{answerCount} jawaban</span>
+                    )}
+                    <StatusBadge active={row.is_active} />
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {isQuestionTable && (
+                  <button
+                    type="button"
+                    className="btn-outline h-8 px-2.5 text-xs"
+                    onClick={() => onAssign?.(row)}
+                  >
+                    Jawaban
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-ghost h-8 px-2.5 text-xs"
+                  onClick={() => onEdit(row, type)}
+                >
+                  <Pencil size={14} />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "btn-ghost h-8 px-2.5 text-xs ml-auto",
+                    row.is_active
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-emerald-700 dark:text-emerald-400",
+                  )}
+                  disabled={pending}
+                  onClick={() => onToggle(row)}
+                >
+                  {row.is_active ? "Nonaktifkan" : "Aktifkan"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {!rows.length && (
+          <div className="p-4">
+            <EmptyState
+              title="Belum ada data"
+              description={
+                isQuestionTable
+                  ? "Belum ada pertanyaan survey."
+                  : "Belum ada template jawaban global."
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden sm:block overflow-auto">
+        <table className="table">
+          <thead>
             <tr>
-              <td colSpan={isQuestionTable ? 5 : 4}>
-                <EmptyState
-                  title="Belum ada data"
-                  description={
-                    isQuestionTable
-                      ? "Belum ada pertanyaan survey."
-                      : "Belum ada template jawaban global."
-                  }
-                />
-              </td>
+              <th>{type === "question" ? "Pertanyaan" : "Jawaban"}</th>
+              <th className="text-center">Urutan</th>
+              {isQuestionTable && <th className="text-center">Jawaban</th>}
+              <th>Status</th>
+              <th></th>
             </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const text =
+                type === "question"
+                  ? (row as Question).question_text
+                  : (row as Answer).label;
+              return (
+                <MasterTableRow
+                  key={row.id}
+                  type={type}
+                  row={row}
+                  text={text}
+                  pending={pending}
+                  questionAnswerMap={questionAnswerMap}
+                  onEdit={onEdit}
+                  onAssign={onAssign}
+                  onToggle={onToggle}
+                />
+              );
+            })}
+            {!rows.length && (
+              <tr>
+                <td colSpan={isQuestionTable ? 5 : 4}>
+                  <EmptyState
+                    title="Belum ada data"
+                    description={
+                      isQuestionTable
+                        ? "Belum ada pertanyaan survey."
+                        : "Belum ada template jawaban global."
+                    }
+                  />
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 });
 
@@ -437,8 +519,8 @@ const MasterTableRow = memo(function MasterTableRow({
           className={cn(
             "btn-ghost",
             row.is_active
-              ? "text-red-600 dark:text-red-300"
-              : "text-emerald-700 dark:text-emerald-300",
+              ? "text-red-600 dark:text-red-400"
+              : "text-emerald-700 dark:text-emerald-400",
           )}
           disabled={pending}
           onClick={() => onToggle(row)}
@@ -454,12 +536,19 @@ const StatusBadge = memo(function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex rounded-full px-2 py-0.5 text-xs font-semibold",
+        "inline-flex items-center gap-1.5 text-xs font-medium",
         active
-          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+          ? "text-emerald-700 dark:text-emerald-400"
+          : "text-slate-500 dark:text-slate-400",
       )}
     >
+      <span
+        className={cn(
+          "h-1.5 w-1.5 rounded-full",
+          active ? "bg-emerald-500" : "bg-slate-400 dark:bg-slate-500",
+        )}
+        aria-hidden="true"
+      />
       {active ? "Aktif" : "Nonaktif"}
     </span>
   );
@@ -469,10 +558,12 @@ const SurveyMasterForm = memo(function SurveyMasterForm({
   editing,
   pending,
   onSubmit,
+  onCancel,
 }: {
   editing: Exclude<Editing, null>;
   pending: boolean;
   onSubmit: (form: HTMLFormElement) => void;
+  onCancel: () => void;
 }) {
   const isQuestion = editing.type === "question";
   const question = isQuestion ? (editing.row as Question | null) : null;
@@ -496,7 +587,7 @@ const SurveyMasterForm = memo(function SurveyMasterForm({
         {isQuestion ? (
           <textarea
             id="survey-content-text"
-            className="input min-h-24"
+            className="input mt-1 min-h-24"
             name="question_text"
             defaultValue={question?.question_text ?? ""}
             maxLength={300}
@@ -505,7 +596,7 @@ const SurveyMasterForm = memo(function SurveyMasterForm({
         ) : (
           <input
             id="survey-content-text"
-            className="input"
+            className="input mt-1"
             name="label"
             defaultValue={answer?.label ?? ""}
             maxLength={120}
@@ -520,7 +611,7 @@ const SurveyMasterForm = memo(function SurveyMasterForm({
           </label>
           <input
             id="survey-sort-order"
-            className="input"
+            className="input mt-1 tabular-nums"
             name="sort_order"
             type="number"
             min={0}
@@ -533,20 +624,28 @@ const SurveyMasterForm = memo(function SurveyMasterForm({
             }
           />
         </div>
-        <label
-          className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <input
-            type="checkbox"
-            name="is_active"
-            defaultChecked={active}
-            className="h-4 w-4"
-          />
-          Aktif
-        </label>
+        <div>
+          <div className="label">Status</div>
+          <label className="mt-1 flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-slate-50/90 px-3 text-sm dark:bg-slate-800/45">
+            <input
+              type="checkbox"
+              name="is_active"
+              defaultChecked={active}
+              className="h-4 w-4 accent-red-700"
+            />
+            Aktif
+          </label>
+        </div>
       </div>
-      <div className="flex justify-end">
+      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
+          Batal
+        </button>
         <button className="btn-primary min-w-28" disabled={pending}>
           {pending ? "Menyimpan..." : "Simpan"}
         </button>
@@ -561,12 +660,14 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
   links,
   pending,
   onSubmit,
+  onCancel,
 }: {
   question: Question;
   answers: Answer[];
   links: QuestionAnswer[];
   pending: boolean;
   onSubmit: (form: HTMLFormElement) => void;
+  onCancel: () => void;
 }) {
   const linksByAnswer = useMemo(
     () => new Map(links.map((link) => [link.answer_id, link])),
@@ -581,20 +682,14 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
         onSubmit(e.currentTarget);
       }}
     >
-      <div
-        className="rounded-md border p-3 text-sm"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "var(--bg)",
-        }}
-      >
+      <div className="rounded-xl bg-slate-50/90 p-3 text-sm dark:bg-slate-800/45">
         <div
           className="text-xs font-semibold uppercase"
           style={{ color: "var(--muted)" }}
         >
           Pertanyaan
         </div>
-        <div className="font-bold">{question.question_text}</div>
+        <div className="mt-0.5 font-semibold">{question.question_text}</div>
       </div>
 
       <div className="space-y-2">
@@ -603,16 +698,16 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
           return (
             <label
               key={answer.id}
-              className="grid gap-2 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_7rem] sm:items-center"
+              className="grid cursor-pointer gap-2 rounded-xl border p-3 transition-colors hover:bg-[var(--hover)]/40 sm:grid-cols-[minmax(0,1fr)_7rem] sm:items-center"
               style={{ borderColor: "var(--border)" }}
             >
-              <span className="flex min-w-0 items-start gap-2">
+              <span className="flex min-w-0 items-start gap-2.5">
                 <input
                   type="checkbox"
                   name="answer_id"
                   value={answer.id}
                   defaultChecked={!!link}
-                  className="mt-1 h-4 w-4 shrink-0"
+                  className="mt-1 h-4 w-4 shrink-0 accent-red-700"
                 />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">
@@ -633,7 +728,7 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
                   Urutan
                 </span>
                 <input
-                  className="input"
+                  className="input tabular-nums"
                   name={`sort_order_${answer.id}`}
                   type="number"
                   min={0}
@@ -653,7 +748,15 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
         )}
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
+          Batal
+        </button>
         <button className="btn-primary min-w-32" disabled={pending}>
           {pending ? "Menyimpan..." : "Simpan Relasi"}
         </button>

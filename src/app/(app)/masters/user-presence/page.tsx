@@ -133,7 +133,7 @@ export default async function UserPresencePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">User Online</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">User Online</h1>
           <p className="text-sm" style={{ color: "var(--muted)" }}>
             Status dihitung dari heartbeat aplikasi. Lokasi adalah perkiraan berdasarkan IP/proxy, bukan GPS.
           </p>

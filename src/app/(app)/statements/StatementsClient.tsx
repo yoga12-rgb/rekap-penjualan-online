@@ -225,17 +225,16 @@ export function StatementsClient({
     <div className="space-y-4">
       <div className="space-y-3">
         <div>
-          <h1 className="text-xl font-bold">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
             Berita Acara &amp; Surat Pernyataan
           </h1>
           <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
-            Catat produk expired, rusak/hama, compliment, atau kondisi khusus
-            lengkap dengan tanda tangan digital kasir &amp; SPV siap cetak A4.
+            Catat berita acara produk dengan tanda tangan digital kasir &amp; SPV siap cetak A4.
           </p>
         </div>
 
         <div
-          className="inline-flex flex-wrap rounded-md border p-1"
+          className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--card)",
@@ -253,7 +252,7 @@ export function StatementsClient({
                 role="tab"
                 aria-selected={active}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded px-3 py-2 text-xs sm:text-sm font-semibold transition",
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition",
                   active
                     ? "bg-brand text-white"
                     : "hover:bg-[var(--hover)] text-[color:var(--muted)]",

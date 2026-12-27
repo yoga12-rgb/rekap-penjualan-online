@@ -50,17 +50,20 @@ describe("secretCrypto", () => {
     const encrypted = encryptSecret("SuperSecret!99");
     expect(encrypted).toBeTruthy();
     const parts = (encrypted as string).split(".");
-    const flipLastChar = (str: string) =>
-      str.slice(0, -1) + (str.endsWith("A") ? "B" : "A");
+    const flipFirstByte = (b64: string) => {
+      const buf = Buffer.from(b64, "base64url");
+      buf[0] ^= 0xff;
+      return buf.toString("base64url");
+    };
 
     expect(() =>
-      decryptSecret([parts[0], flipLastChar(parts[1]), parts[2], parts[3]].join(".")),
+      decryptSecret([parts[0], flipFirstByte(parts[1]), parts[2], parts[3]].join(".")),
     ).toThrow();
     expect(() =>
-      decryptSecret([parts[0], parts[1], flipLastChar(parts[2]), parts[3]].join(".")),
+      decryptSecret([parts[0], parts[1], flipFirstByte(parts[2]), parts[3]].join(".")),
     ).toThrow();
     expect(() =>
-      decryptSecret([parts[0], parts[1], parts[2], flipLastChar(parts[3])].join(".")),
+      decryptSecret([parts[0], parts[1], parts[2], flipFirstByte(parts[3])].join(".")),
     ).toThrow();
     expect(() => decryptSecret("not-a-valid-payload")).toThrow();
   });

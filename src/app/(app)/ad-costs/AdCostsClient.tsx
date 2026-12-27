@@ -283,7 +283,7 @@ export function AdCostsClient({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
-          <h1 className="text-xl font-bold">Biaya Iklan Harian</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Biaya Iklan Harian</h1>
           <p className="text-sm" style={{ color: "var(--muted)" }}>
             Satu record per tanggal, outlet, dan merchant. Terpisah dari
             potongan admin transaksi.

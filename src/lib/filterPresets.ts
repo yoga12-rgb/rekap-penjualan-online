@@ -2,11 +2,13 @@ import {
   daysAgoWIBKey,
   endOfMonthWIBKey,
   endOfPreviousMonthWIBKey,
+  endOfPreviousWeekWIBKey,
   endOfWeekWIBKey,
   endOfYearWIBKey,
   isValidDateKey,
   startOfMonthWIBKey,
   startOfPreviousMonthWIBKey,
+  startOfPreviousWeekWIBKey,
   startOfWeekWIBKey,
   startOfYearWIBKey,
   todayWIBKey,
@@ -16,6 +18,7 @@ export type DatePresetKey =
   | "today"
   | "7d"
   | "week"
+  | "lastWeek"
   | "30d"
   | "month"
   | "lastMonth"
@@ -25,6 +28,7 @@ export type DatePresetKey =
 export type StandardDatePresetKey =
   | "today"
   | "7d"
+  | "lastWeek"
   | "30d"
   | "month"
   | "lastMonth"
@@ -34,6 +38,7 @@ export const DATE_PRESET_LABELS: Record<DatePresetKey, string> = {
   today: "Hari ini",
   "7d": "7H",
   week: "Minggu ini",
+  lastWeek: "Minggu lalu",
   "30d": "30H",
   month: "Bulan ini",
   lastMonth: "Bulan lalu",
@@ -44,6 +49,7 @@ export const DATE_PRESET_LABELS: Record<DatePresetKey, string> = {
 export const STANDARD_DATE_PRESETS: readonly StandardDatePresetKey[] = [
   "today",
   "7d",
+  "lastWeek",
   "30d",
   "month",
   "lastMonth",
@@ -54,6 +60,7 @@ export const EXTENDED_DATE_PRESETS: readonly DatePresetKey[] = [
   "today",
   "7d",
   "week",
+  "lastWeek",
   "30d",
   "month",
   "lastMonth",
@@ -85,6 +92,12 @@ export function getDatePresetRange(preset: DatePresetKey): {
   if (preset === "7d") return { from: daysAgoWIBKey(6), to: todayWIBKey() };
   if (preset === "week") {
     return { from: startOfWeekWIBKey(), to: endOfWeekWIBKey() };
+  }
+  if (preset === "lastWeek") {
+    return {
+      from: startOfPreviousWeekWIBKey(),
+      to: endOfPreviousWeekWIBKey(),
+    };
   }
   if (preset === "30d") return { from: daysAgoWIBKey(29), to: todayWIBKey() };
   if (preset === "month") {

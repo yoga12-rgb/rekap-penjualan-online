@@ -181,6 +181,14 @@ export function endOfWeekWIBKey(): string {
   return addDaysToDateKey(startOfWeekWIBKey(), 6);
 }
 
+export function startOfPreviousWeekWIBKey(): string {
+  return addDaysToDateKey(startOfWeekWIBKey(), -7);
+}
+
+export function endOfPreviousWeekWIBKey(): string {
+  return addDaysToDateKey(startOfWeekWIBKey(), -1);
+}
+
 /** Validasi date key dari query/input agar tidak mengirim range malformed ke DB. */
 export function isValidDateKey(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

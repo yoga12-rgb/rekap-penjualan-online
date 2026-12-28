@@ -18,6 +18,7 @@ describe("filterPresets", () => {
     expect(STANDARD_DATE_PRESETS).toEqual([
       "today",
       "7d",
+      "lastWeek",
       "30d",
       "month",
       "lastMonth",
@@ -27,6 +28,7 @@ describe("filterPresets", () => {
       "today",
       "7d",
       "week",
+      "lastWeek",
       "30d",
       "month",
       "lastMonth",
@@ -34,6 +36,7 @@ describe("filterPresets", () => {
       "year",
     ]);
     expect(DATE_PRESET_LABELS.today).toBe("Hari ini");
+    expect(DATE_PRESET_LABELS.lastWeek).toBe("Minggu lalu");
     expect(DATE_PRESET_LABELS.month).toBe("Bulan ini");
     expect(DATE_PRESET_LABELS.lastMonth).toBe("Bulan lalu");
     expect(DATE_PRESET_LABELS.ytd).toBe("YTD");
@@ -55,6 +58,10 @@ describe("filterPresets", () => {
     expect(getDatePresetRange("week")).toEqual({
       from: "2026-12-28",
       to: "2027-01-03",
+    });
+    expect(getDatePresetRange("lastWeek")).toEqual({
+      from: "2026-12-21",
+      to: "2026-12-27",
     });
     expect(getDatePresetRange("30d")).toEqual({
       from: "2026-11-30",
@@ -78,10 +85,24 @@ describe("filterPresets", () => {
     });
   });
 
+  it("computes previous week correctly when today is Sunday in WIB", () => {
+    // Minggu, 27 Des 2026 pukul 10:00 WIB -> minggu ini 21–27 Des, minggu lalu 14–20 Des
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-27T10:00:00+07:00"));
+
+    expect(getDatePresetRange("lastWeek")).toEqual({
+      from: "2026-12-14",
+      to: "2026-12-20",
+    });
+  });
+
   it("checks whether a range matches a preset", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-29T05:00:00+07:00"));
 
+    expect(
+      isDatePresetActive({ from: "2026-12-21", to: "2026-12-27" }, "lastWeek"),
+    ).toBe(true);
     expect(
       isDatePresetActive({ from: "2026-12-01", to: "2026-12-31" }, "month"),
     ).toBe(true);

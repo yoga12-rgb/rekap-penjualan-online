@@ -90,6 +90,7 @@ export default function TransactionsLoading() {
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <PresetButton>Hari ini</PresetButton>
           <PresetButton>7H</PresetButton>
+          <PresetButton>Minggu lalu</PresetButton>
           <PresetButton>30H</PresetButton>
           <PresetButton>Bulan ini</PresetButton>
           <PresetButton>Bulan lalu</PresetButton>

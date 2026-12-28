@@ -1,6 +1,6 @@
 "use client";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -19,6 +19,7 @@ import {
   Activity,
   Table,
   Building2,
+  Loader2,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ import {
   hrefWithCurrentOrPersistentParams,
 } from "@/lib/urlParams";
 import { getRememberedHref, subscribeRouteMemory } from "@/lib/routeMemory";
+import { triggerPointerPrefetch } from "@/lib/navProgress";
 
 const SIDEBAR_STORAGE_KEY = "rajaklana_sidebar";
 
@@ -226,6 +228,7 @@ function NavItem({
   pendingCount: number;
 }) {
   void memoryTick;
+  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const Icon = ICON_MAP[item.icon];
@@ -242,41 +245,23 @@ function NavItem({
     <Link
       href={linkHref}
       prefetch={false}
+      onPointerDown={(e) => {
+        triggerPointerPrefetch(router, linkHref, {
+          pointerType: e.pointerType,
+          button: e.button,
+        });
+      }}
       aria-label={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
-      className={cn(
-        "app-sidebar-item group relative flex items-center gap-2.5 rounded-xl px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
-        active
-          ? "bg-red-50 text-red-700 font-medium dark:bg-red-900/30 dark:text-red-300"
-          : "hover:bg-[var(--hover)]",
-      )}
-      style={!active ? { color: "var(--fg)" } : undefined}
+      className="group relative block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
     >
-      <span className="relative inline-flex shrink-0">
-        <Icon
-          size={18}
-          className={active ? "text-red-600 dark:text-red-300" : ""}
-          style={!active ? { color: "var(--muted)" } : undefined}
-          aria-hidden="true"
-        />
-        {badge && (
-          <span
-            aria-hidden="true"
-            className="app-sidebar-badge-dot absolute -right-2 -top-1.5 min-w-[16px] h-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
-          >
-            {badge}
-          </span>
-        )}
-      </span>
-      <span className="app-sidebar-label flex-1 truncate">{item.label}</span>
-      {badge && (
-        <span
-          aria-label={`${pendingCount} menunggu persetujuan`}
-          className="app-sidebar-badge-pill ml-auto inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white"
-        >
-          {badge}
-        </span>
-      )}
+      <SidebarNavLinkContent
+        Icon={Icon}
+        label={item.label}
+        active={active}
+        badge={badge}
+        pendingCount={pendingCount}
+      />
       {collapsed && (
         <span
           role="tooltip"
@@ -293,5 +278,72 @@ function NavItem({
         </span>
       )}
     </Link>
+  );
+}
+
+function SidebarNavLinkContent({
+  Icon,
+  label,
+  active,
+  badge,
+  pendingCount,
+}: {
+  Icon: LucideIcon;
+  label: string;
+  active: boolean;
+  badge: string | null;
+  pendingCount: number;
+}) {
+  const { pending } = useLinkStatus();
+  const showPending = pending && !active;
+  const highlighted = active || showPending;
+
+  return (
+    <span
+      aria-busy={showPending || undefined}
+      className={cn(
+        "app-sidebar-item flex items-center gap-2.5 rounded-xl px-3 py-2 transition",
+        active
+          ? "bg-red-50 text-red-700 font-medium dark:bg-red-900/30 dark:text-red-300"
+          : showPending
+            ? "bg-red-50/80 text-red-700 font-medium dark:bg-red-900/20 dark:text-red-300"
+            : "hover:bg-[var(--hover)]",
+      )}
+      style={!highlighted ? { color: "var(--fg)" } : undefined}
+    >
+      <span className="relative inline-flex shrink-0">
+        {showPending ? (
+          <Loader2
+            size={18}
+            className="text-red-600 dark:text-red-300 motion-safe:animate-spin"
+            aria-hidden="true"
+          />
+        ) : (
+          <Icon
+            size={18}
+            className={active ? "text-red-600 dark:text-red-300" : ""}
+            style={!active ? { color: "var(--muted)" } : undefined}
+            aria-hidden="true"
+          />
+        )}
+        {badge && (
+          <span
+            aria-hidden="true"
+            className="app-sidebar-badge-dot absolute -right-2 -top-1.5 min-w-[16px] h-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
+          >
+            {badge}
+          </span>
+        )}
+      </span>
+      <span className="app-sidebar-label flex-1 truncate">{label}</span>
+      {badge && (
+        <span
+          aria-label={`${pendingCount} menunggu persetujuan`}
+          className="app-sidebar-badge-pill ml-auto inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white"
+        >
+          {badge}
+        </span>
+      )}
+    </span>
   );
 }

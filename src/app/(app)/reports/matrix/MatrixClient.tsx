@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { MerchantBadge } from "@/components/MerchantBadge";
 import { copyPersistentUrlParams } from "@/lib/urlParams";
 import { recordVisitedHref } from "@/lib/routeMemory";
+import { dispatchNavStart } from "@/lib/navProgress";
 import {
   computeMatrixRange,
   shiftMatrixDateKey,
@@ -273,7 +274,9 @@ export default function MatrixClient({
     if (outletId !== "ALL") params.set("outlet", outletId);
     if (merchantId !== "ALL") params.set("merchant", merchantId);
 
-    router.push(`/transactions?${params.toString()}`);
+    const targetHref = `/transactions?${params.toString()}`;
+    dispatchNavStart(targetHref);
+    router.push(targetHref);
   };
 
   return (

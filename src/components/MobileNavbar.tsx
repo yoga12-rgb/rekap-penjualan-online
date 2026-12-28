@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard,
   ReceiptText,
@@ -18,6 +18,7 @@ import {
   Activity,
   LayoutGrid,
   Building2,
+  Loader2,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -34,6 +35,10 @@ import {
 } from "@/lib/navMenu";
 import { hrefWithCurrentOrPersistentParams } from "@/lib/urlParams";
 import { getRememberedHref, subscribeRouteMemory } from "@/lib/routeMemory";
+import {
+  shouldStartNavProgress,
+  triggerPointerPrefetch,
+} from "@/lib/navProgress";
 
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   layoutDashboard: LayoutDashboard,
@@ -59,19 +64,30 @@ export function MobileNavbar({
   isAdmin?: boolean;
   pendingStatementsCount?: number;
 }) {
+  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const search = searchParams.toString();
   const [isOpen, setIsOpen] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [memoryTick, setMemoryTick] = useState(0);
+  const [isPendingPopupNav, setIsPendingPopupNav] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const pendingPopupTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMounted(true);
-    return subscribeRouteMemory(() => {
+    const unsubscribe = subscribeRouteMemory(() => {
       setMemoryTick((t) => t + 1);
     });
+    return () => {
+      unsubscribe();
+      if (pendingPopupTimerRef.current !== null) {
+        window.clearTimeout(pendingPopupTimerRef.current);
+        pendingPopupTimerRef.current = null;
+      }
+    };
   }, []);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
@@ -93,6 +109,18 @@ export function MobileNavbar({
     else openMenu();
   }
 
+  function startPendingPopupNav() {
+    if (pendingPopupTimerRef.current !== null) {
+      window.clearTimeout(pendingPopupTimerRef.current);
+      pendingPopupTimerRef.current = null;
+    }
+    setIsPendingPopupNav(true);
+    pendingPopupTimerRef.current = window.setTimeout(() => {
+      pendingPopupTimerRef.current = null;
+      setIsPendingPopupNav(false);
+    }, 8_000);
+  }
+
   // Keep popup mounted during exit animation before unmounting
   useEffect(() => {
     if (isOpen || !isMounted) return;
@@ -107,8 +135,13 @@ export function MobileNavbar({
 
   // Close popup automatically whenever route/params change
   useEffect(() => {
+    if (pendingPopupTimerRef.current !== null) {
+      window.clearTimeout(pendingPopupTimerRef.current);
+      pendingPopupTimerRef.current = null;
+    }
+    setIsPendingPopupNav(false);
     setIsOpen(false);
-  }, [pathname, searchParams]);
+  }, [pathname, search]);
 
   // Manage modal stack, Escape key, and focus handoff when popup opens/closes
   useEffect(() => {
@@ -195,28 +228,20 @@ export function MobileNavbar({
         key={tab.href}
         href={linkHref}
         prefetch={false}
+        onPointerDown={(e) => {
+          triggerPointerPrefetch(router, linkHref, {
+            pointerType: e.pointerType,
+            button: e.button,
+          });
+        }}
         aria-current={isActive ? "page" : undefined}
-        className={cn(
-          "relative flex flex-col items-center justify-center gap-1 flex-1 min-w-0 h-full py-1.5 px-1 rounded-full transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
-          isActive
-            ? "text-red-700 dark:text-red-300 font-semibold"
-            : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200",
-        )}
+        className="flex-1 min-w-0 h-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
       >
-        <Icon
-          size={22}
-          className={cn(
-            "transition-transform duration-200",
-            isActive && "scale-110",
-          )}
-          strokeWidth={isActive ? 2.5 : 1.85}
+        <MobileBottomTabContent
+          Icon={Icon}
+          label={tab.label}
+          isActive={isActive}
         />
-        <span className="text-[11px] font-medium leading-none truncate max-w-full">
-          {tab.label}
-        </span>
-        {isActive && (
-          <span className="absolute top-1 left-1/2 -translate-x-1/2 w-5 h-0.5 rounded-full bg-red-600 dark:bg-red-400 shadow-sm shadow-red-500/50" />
-        )}
       </Link>
     );
   }
@@ -322,14 +347,28 @@ export function MobileNavbar({
                             key={item.href}
                             href={linkHref}
                             prefetch={false}
+                            onPointerDown={(e) => {
+                              triggerPointerPrefetch(router, linkHref, {
+                                pointerType: e.pointerType,
+                                button: e.button,
+                              });
+                            }}
+                            onNavigate={() => {
+                              if (
+                                typeof window !== "undefined" &&
+                                shouldStartNavProgress({
+                                  href: linkHref,
+                                  currentUrl: window.location.href,
+                                })
+                              ) {
+                                startPendingPopupNav();
+                              }
+                            }}
                             onClick={closeMenu}
                             aria-current={isActive ? "page" : undefined}
                             className={cn(
-                              "group relative flex flex-col items-center justify-start p-2 rounded-2xl transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                              "group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
                               isOpen && "animate-macos-item-in",
-                              isActive
-                                ? "bg-red-500/15 text-red-700 dark:text-red-300 font-semibold"
-                                : "hover:bg-[var(--hover)] text-slate-700 dark:text-slate-200",
                             )}
                             style={
                               isOpen
@@ -339,30 +378,13 @@ export function MobileNavbar({
                                 : undefined
                             }
                           >
-                            <div
-                              className={cn(
-                                "relative h-11 w-11 rounded-2xl flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105",
-                                isActive
-                                  ? "bg-brand text-white shadow-md shadow-red-900/30"
-                                  : "bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300",
-                              )}
-                            >
-                              <Icon
-                                size={21}
-                                strokeWidth={isActive ? 2.5 : 1.85}
-                              />
-                              {badge && (
-                                <span
-                                  aria-label={`${pendingStatementsCount} menunggu persetujuan`}
-                                  className="absolute -right-1.5 -top-1.5 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
-                                >
-                                  {badge}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] leading-tight text-center font-medium line-clamp-2">
-                              {item.label}
-                            </span>
+                            <MobilePopupItemContent
+                              Icon={Icon}
+                              label={item.label}
+                              isActive={isActive}
+                              badge={badge}
+                              pendingStatementsCount={pendingStatementsCount}
+                            />
                           </Link>
                         );
                       })}
@@ -398,35 +420,50 @@ export function MobileNavbar({
               onClick={toggleMenu}
               aria-label={isOpen ? "Tutup semua menu" : "Buka semua menu"}
               aria-expanded={isOpen}
+              aria-busy={isPendingPopupNav && !isOpen ? true : undefined}
               className={cn(
                 "relative flex flex-col items-center justify-center h-12 w-12 rounded-full bg-brand hover:bg-red-700 text-white shadow-lg shadow-red-900/35 transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)]",
                 isOpen && "bg-red-700 ring-2 ring-red-400/50",
+                isPendingPopupNav &&
+                  !isOpen &&
+                  "ring-2 ring-red-400/80 ring-offset-2 ring-offset-[var(--card)]",
                 isSubMenuRouteActive &&
                   !isOpen &&
+                  !isPendingPopupNav &&
                   "ring-2 ring-red-500 ring-offset-2 dark:ring-offset-slate-900",
               )}
             >
               <span className="relative flex h-6 w-6 items-center justify-center" aria-hidden="true">
-                <LayoutGrid
-                  size={21}
-                  strokeWidth={2.2}
-                  className={cn(
-                    "absolute transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-                    isOpen
-                      ? "opacity-0 rotate-90 scale-50"
-                      : "opacity-100 rotate-0 scale-100",
-                  )}
-                />
-                <X
-                  size={22}
-                  strokeWidth={2.5}
-                  className={cn(
-                    "absolute transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-                    isOpen
-                      ? "opacity-100 rotate-0 scale-100"
-                      : "opacity-0 -rotate-90 scale-50",
-                  )}
-                />
+                {isPendingPopupNav && !isOpen ? (
+                  <Loader2
+                    size={21}
+                    strokeWidth={2.4}
+                    className="motion-safe:animate-spin"
+                  />
+                ) : (
+                  <>
+                    <LayoutGrid
+                      size={21}
+                      strokeWidth={2.2}
+                      className={cn(
+                        "absolute transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+                        isOpen
+                          ? "opacity-0 rotate-90 scale-50"
+                          : "opacity-100 rotate-0 scale-100",
+                      )}
+                    />
+                    <X
+                      size={22}
+                      strokeWidth={2.5}
+                      className={cn(
+                        "absolute transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+                        isOpen
+                          ? "opacity-100 rotate-0 scale-100"
+                          : "opacity-0 -rotate-90 scale-50",
+                      )}
+                    />
+                  </>
+                )}
               </span>
               {pendingBadge && !isOpen && (
                 <span
@@ -446,5 +483,121 @@ export function MobileNavbar({
         </div>
       </nav>
     </>
+  );
+}
+
+function MobileBottomTabContent({
+  Icon,
+  label,
+  isActive,
+}: {
+  Icon: LucideIcon;
+  label: string;
+  isActive: boolean;
+}) {
+  const { pending } = useLinkStatus();
+  const showPending = pending && !isActive;
+  const highlighted = isActive || showPending;
+
+  return (
+    <span
+      aria-busy={showPending || undefined}
+      className={cn(
+        "relative flex flex-col items-center justify-center gap-1 w-full h-full py-1.5 px-1 rounded-full transition-all duration-200 active:scale-90",
+        highlighted
+          ? "text-red-700 dark:text-red-300 font-semibold"
+          : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200",
+      )}
+    >
+      {showPending ? (
+        <Loader2
+          size={22}
+          className="motion-safe:animate-spin"
+          strokeWidth={2.2}
+          aria-hidden="true"
+        />
+      ) : (
+        <Icon
+          size={22}
+          className={cn(
+            "transition-transform duration-200",
+            isActive && "scale-110",
+          )}
+          strokeWidth={isActive ? 2.5 : 1.85}
+        />
+      )}
+      <span className="text-[11px] font-medium leading-none truncate max-w-full">
+        {label}
+      </span>
+      {highlighted && (
+        <span
+          className={cn(
+            "absolute top-1 left-1/2 -translate-x-1/2 w-5 h-0.5 rounded-full bg-red-600 dark:bg-red-400 shadow-sm shadow-red-500/50",
+            showPending && "motion-safe:animate-pulse",
+          )}
+        />
+      )}
+    </span>
+  );
+}
+
+function MobilePopupItemContent({
+  Icon,
+  label,
+  isActive,
+  badge,
+  pendingStatementsCount,
+}: {
+  Icon: LucideIcon;
+  label: string;
+  isActive: boolean;
+  badge: string | null;
+  pendingStatementsCount: number;
+}) {
+  const { pending } = useLinkStatus();
+  const showPending = pending && !isActive;
+  const highlighted = isActive || showPending;
+
+  return (
+    <span
+      aria-busy={showPending || undefined}
+      className={cn(
+        "relative flex flex-col items-center justify-start p-2 rounded-2xl transition-all duration-150 active:scale-90",
+        highlighted
+          ? "bg-red-500/15 text-red-700 dark:text-red-300 font-semibold"
+          : "hover:bg-[var(--hover)] text-slate-700 dark:text-slate-200",
+      )}
+    >
+      <div
+        className={cn(
+          "relative h-11 w-11 rounded-2xl flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105",
+          highlighted
+            ? "bg-brand text-white shadow-md shadow-red-900/30"
+            : "bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300",
+        )}
+      >
+        {showPending ? (
+          <Loader2
+            size={21}
+            className="motion-safe:animate-spin"
+            strokeWidth={2.3}
+            aria-hidden="true"
+          />
+        ) : (
+          <Icon size={21} strokeWidth={isActive ? 2.5 : 1.85} />
+        )}
+        {badge && (
+          <span
+            aria-label={`${pendingStatementsCount} menunggu persetujuan`}
+            className="absolute -right-1.5 -top-1.5 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
+          >
+            {badge}
+          </span>
+        )}
+      </div>
+      <span className="text-[11px] leading-tight text-center font-medium line-clamp-2">
+        {label}
+      </span>
+    </span>
   );
 }

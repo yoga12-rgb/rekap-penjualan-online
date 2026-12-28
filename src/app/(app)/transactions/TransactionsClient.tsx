@@ -12,9 +12,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
+import {
+  STANDARD_DATE_PRESETS,
+  getDatePresetRange,
+  isDatePresetActive,
+  isDateRangeInvalid,
+  type StandardDatePresetKey,
+} from "@/lib/filterPresets";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { cn, formatIDR } from "@/lib/utils";
+import { formatIDR } from "@/lib/utils";
 import { toast } from "@/components/Toast";
 import {
   clearDraft,
@@ -27,8 +35,6 @@ import {
   Trash2,
   Pencil,
   Filter,
-  ChevronDown,
-  X,
   AlertCircle,
   Loader2,
   FileSpreadsheet,
@@ -42,7 +48,6 @@ import {
   isoToWIBLocalInput,
   todayWIBKey,
   daysAgoWIBKey,
-  startOfYearWIBKey,
 } from "@/lib/date";
 import {
   clearScopedFilterParams,
@@ -63,7 +68,7 @@ type Option = TransactionOption;
 type Merchant = TransactionMerchant;
 type Variant = TransactionVariant;
 type Group = TransactionGroup;
-type TransactionDatePreset = "today" | "7d" | "30d" | "ytd";
+type TransactionDatePreset = StandardDatePresetKey;
 type TransactionFilter = {
   from: string;
   to: string;
@@ -287,20 +292,12 @@ export function TransactionsClient({
       setIsExporting(false);
     }
   }
-  function getPresetRange(preset: TransactionDatePreset) {
-    if (preset === "today") return { from: todayWIBKey(), to: todayWIBKey() };
-    if (preset === "7d") return { from: daysAgoWIBKey(6), to: todayWIBKey() };
-    if (preset === "30d") return { from: daysAgoWIBKey(29), to: todayWIBKey() };
-    return { from: startOfYearWIBKey(), to: todayWIBKey() };
-  }
-
   function isPresetActive(preset: TransactionDatePreset) {
-    const range = getPresetRange(preset);
-    return filter.from === range.from && filter.to === range.to;
+    return isDatePresetActive(filter, preset);
   }
 
   function setRangePreset(preset: TransactionDatePreset) {
-    const range = getPresetRange(preset);
+    const range = getDatePresetRange(preset);
     const nextFilter = { ...filter, from: range.from, to: range.to };
     setDraftFilter(nextFilter);
     applyFilter(nextFilter);
@@ -479,187 +476,175 @@ export function TransactionsClient({
       </div>
 
       {/* FILTER BAR */}
-      <div ref={filterBarRef} className="card p-3 space-y-2.5 scroll-mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: "var(--bg)",
-                color: "var(--fg)",
-              }}
-              aria-expanded={mobileFilterOpen}
-              onClick={() => setMobileFilterOpen((open) => !open)}
-            >
-              <Filter size={14} />
-              <span>Filter</span>
-              {activeExtraFilterCount > 0 && (
-                <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                  {activeExtraFilterCount}
-                </span>
-              )}
-              <ChevronDown
-                size={14}
-                className={cn(
-                  "transition-transform duration-150",
-                  mobileFilterOpen && "rotate-180",
-                )}
-              />
-            </button>
-            <span className="hidden sm:inline-flex sm:items-center sm:gap-2">
-              <Filter size={16} /> Filter
-            </span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
-            )}
-          </div>
-          <div
-            className={cn(
-              "flex flex-wrap gap-2 sm:w-auto",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {showResetFilter && (
-              <button
-                onClick={clearFilter}
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-              >
-                <X size={14} /> Reset
-              </button>
-            )}
-            <button
-              className="btn-primary h-9 flex-1 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm"
-              onClick={() => {
-                applyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-        {!mobileFilterOpen && (
-          <p className="text-xs sm:hidden" style={{ color: "var(--muted)" }}>
-            Periode aktif: <strong className="text-[color:var(--fg)]">{filter.from}</strong> s/d{" "}
-            <strong className="text-[color:var(--fg)]">{filter.to}</strong>
-          </p>
-        )}
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <DatePresetButton
-            active={isPresetActive("today")}
-            onClick={() => setRangePreset("today")}
-          >
-            Hari ini
-          </DatePresetButton>
-          <DatePresetButton
-            active={isPresetActive("7d")}
-            onClick={() => setRangePreset("7d")}
-          >
-            7 Hari
-          </DatePresetButton>
-          <DatePresetButton
-            active={isPresetActive("30d")}
-            onClick={() => setRangePreset("30d")}
-          >
-            30 Hari
-          </DatePresetButton>
-          <DatePresetButton
-            active={isPresetActive("ytd")}
-            onClick={() => setRangePreset("ytd")}
-          >
-            YTD
-          </DatePresetButton>
-        </div>
-        <div
-          className={cn(
-            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7",
-            mobileFilterOpen ? "grid" : "hidden sm:grid",
-          )}
+      <div ref={filterBarRef} className="scroll-mt-4">
+        <FilterBar
+          title="Filter"
+          from={filter.from}
+          to={filter.to}
+          presets={STANDARD_DATE_PRESETS}
+          isPresetActive={isPresetActive}
+          onSelectPreset={setRangePreset}
+          activeCount={activeExtraFilterCount}
+          activeChips={[
+            ...(role === "super_admin" && filter.outlet
+              ? [
+                  {
+                    key: "outlet",
+                    label: "Outlet",
+                    value:
+                      outlets.find((o) => o.id === filter.outlet)?.name ??
+                      "Terpilih",
+                    onRemove: () => {
+                      const nextFilter = { ...filter, outlet: "" };
+                      setDraftFilter(nextFilter);
+                      applyFilter(nextFilter);
+                    },
+                  },
+                ]
+              : []),
+            ...(filter.merchant
+              ? [
+                  {
+                    key: "merchant",
+                    label: "Merchant",
+                    value:
+                      merchants.find((m) => m.id === filter.merchant)?.name ??
+                      "Terpilih",
+                    onRemove: () => {
+                      const nextFilter = { ...filter, merchant: "" };
+                      setDraftFilter(nextFilter);
+                      applyFilter(nextFilter);
+                    },
+                  },
+                ]
+              : []),
+            ...(filter.variant
+              ? [
+                  {
+                    key: "variant",
+                    label: "Varian",
+                    value:
+                      variants.find((v) => v.id === filter.variant)?.name ??
+                      "Terpilih",
+                    onRemove: () => {
+                      const nextFilter = { ...filter, variant: "" };
+                      setDraftFilter(nextFilter);
+                      applyFilter(nextFilter);
+                    },
+                  },
+                ]
+              : []),
+            ...(filter.is_fake && filter.is_fake !== "all"
+              ? [
+                  {
+                    key: "is_fake",
+                    label: "Status",
+                    value: filter.is_fake === "fake" ? "Fake Order" : "Normal",
+                    onRemove: () => {
+                      const nextFilter = { ...filter, is_fake: "all" };
+                      setDraftFilter(nextFilter);
+                      applyFilter(nextFilter);
+                    },
+                  },
+                ]
+              : []),
+            ...(filter.q
+              ? [
+                  {
+                    key: "q",
+                    label: "Cari",
+                    value: filter.q,
+                    onRemove: () => {
+                      const nextFilter = { ...filter, q: "" };
+                      setDraftFilter(nextFilter);
+                      applyFilter(nextFilter);
+                    },
+                  },
+                ]
+              : []),
+          ] satisfies ActiveFilterChip[]}
+          hasDraftChanges={hasDraftChanges}
+          showReset={showResetFilter}
+          loading={filterPending}
+          applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+          onApply={() => applyFilter()}
+          onReset={clearFilter}
+          mobileOpen={mobileFilterOpen}
+          onMobileOpenChange={setMobileFilterOpen}
         >
-          <DateRangePicker
-            from={draftFilter.from}
-            to={draftFilter.to}
-            onFromChange={(val) => setDraftParam("from", val)}
-            onToChange={(val) => setDraftParam("to", val)}
-          />
-          {role === "super_admin" && (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            <DateRangePicker
+              from={draftFilter.from}
+              to={draftFilter.to}
+              onFromChange={(val) => setDraftParam("from", val)}
+              onToChange={(val) => setDraftParam("to", val)}
+            />
+            {role === "super_admin" && (
+              <div>
+                <label htmlFor="tx-filter-outlet" className="label">Outlet</label>
+                <Combobox
+                  id="tx-filter-outlet"
+                  options={outletOptions}
+                  value={draftFilter.outlet}
+                  onChange={(v) => setDraftParam("outlet", v)}
+                  placeholder="Semua"
+                  clearable
+                />
+              </div>
+            )}
             <div>
-              <label htmlFor="tx-filter-outlet" className="label">Outlet</label>
+              <label htmlFor="tx-filter-merchant" className="label">Merchant</label>
               <Combobox
-                id="tx-filter-outlet"
-                options={outletOptions}
-                value={draftFilter.outlet}
-                onChange={(v) => setDraftParam("outlet", v)}
+                id="tx-filter-merchant"
+                options={merchantOptions}
+                value={draftFilter.merchant}
+                onChange={(v) => setDraftParam("merchant", v)}
                 placeholder="Semua"
                 clearable
               />
             </div>
-          )}
-          <div>
-            <label htmlFor="tx-filter-merchant" className="label">Merchant</label>
-            <Combobox
-              id="tx-filter-merchant"
-              options={merchantOptions}
-              value={draftFilter.merchant}
-              onChange={(v) => setDraftParam("merchant", v)}
-              placeholder="Semua"
-              clearable
-            />
+            <div>
+              <label htmlFor="tx-filter-variant" className="label">Varian</label>
+              <Combobox
+                id="tx-filter-variant"
+                options={filterVariantOptions}
+                value={draftFilter.variant}
+                onChange={(v) => setDraftParam("variant", v)}
+                placeholder="Semua"
+                clearable
+              />
+            </div>
+            <div>
+              <label htmlFor="tx-filter-status" className="label">Status</label>
+              <select
+                id="tx-filter-status"
+                className="input"
+                value={draftFilter.is_fake}
+                onChange={(e) => setDraftParam("is_fake", e.target.value)}
+              >
+                <option value="all">Semua</option>
+                <option value="normal">Normal</option>
+                <option value="fake">Fake Order</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="tx-filter-search" className="label">Cari</label>
+              <input
+                id="tx-filter-search"
+                type="text"
+                className="input"
+                placeholder="no. pesanan / produk / outlet..."
+                value={draftFilter.q}
+                onChange={(e) => setDraftParam("q", e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    applyFilter();
+                  }
+                }}
+              />
+            </div>
           </div>
-          <div>
-            <label htmlFor="tx-filter-variant" className="label">Varian</label>
-            <Combobox
-              id="tx-filter-variant"
-              options={filterVariantOptions}
-              value={draftFilter.variant}
-              onChange={(v) => setDraftParam("variant", v)}
-              placeholder="Semua"
-              clearable
-            />
-          </div>
-          <div>
-            <label htmlFor="tx-filter-status" className="label">Status</label>
-            <select
-              id="tx-filter-status"
-              className="input"
-              value={draftFilter.is_fake}
-              onChange={(e) => setDraftParam("is_fake", e.target.value)}
-            >
-              <option value="all">Semua</option>
-              <option value="normal">Normal</option>
-              <option value="fake">Fake Order</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="tx-filter-search" className="label">Cari</label>
-            <input
-              id="tx-filter-search"
-              type="text"
-              className="input"
-              placeholder="no. pesanan / produk / outlet..."
-              value={draftFilter.q}
-              onChange={(e) => setDraftParam("q", e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  applyFilter();
-                  setMobileFilterOpen(false);
-                }
-              }}
-            />
-          </div>
-        </div>
+        </FilterBar>
       </div>
 
       {/* SUMMARY */}
@@ -2332,36 +2317,5 @@ function Stat({
         </div>
       )}
     </div>
-  );
-}
-
-function DatePresetButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={`btn-outline transition-colors ${
-        active
-          ? "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700"
-          : ""
-      }`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {active && (
-        <span
-          className="h-1.5 w-1.5 rounded-full bg-current"
-          aria-hidden="true"
-        />
-      )}
-      {children}
-    </button>
   );
 }

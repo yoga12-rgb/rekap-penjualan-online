@@ -19,18 +19,18 @@ import {
   isoToWIBDisplay,
   todayWIBKey,
   daysAgoWIBKey,
-  startOfMonthWIBKey,
-  endOfMonthWIBKey,
-  startOfPreviousMonthWIBKey,
-  endOfPreviousMonthWIBKey,
-  startOfWeekWIBKey,
-  endOfWeekWIBKey,
-  startOfYearWIBKey,
-  endOfYearWIBKey,
 } from "@/lib/date";
-import { AlertCircle, ChevronDown, FileSpreadsheet, Loader2, RefreshCw, X } from "lucide-react";
+import { AlertCircle, FileSpreadsheet, RefreshCw } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
-import { cn } from "@/lib/utils";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
+import {
+  EXTENDED_DATE_PRESETS,
+  formatDateRangeSummary,
+  getDatePresetRange,
+  isDatePresetActive,
+  isDateRangeInvalid,
+  type DatePresetKey,
+} from "@/lib/filterPresets";
 import {
   clearScopedFilterParams,
   copyPersistentUrlParams,
@@ -119,15 +119,7 @@ type DashboardTab =
   | "insights"
   | "details"
   | "hari";
-type DatePreset =
-  | "today"
-  | "7d"
-  | "week"
-  | "30d"
-  | "month"
-  | "lastMonth"
-  | "ytd"
-  | "year";
+type DatePreset = DatePresetKey;
 const TAB_LABELS: Record<DashboardTab, string> = {
   trend: "Tren",
   products: "Produk",
@@ -161,7 +153,6 @@ export function DashboardClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isExporting, setIsExporting] = useState(false);
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [filterPending, startFilterTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<DashboardTab>("trend");
   const [draftFilter, setDraftFilter] = useState<DashboardFilter>({
@@ -466,31 +457,12 @@ export function DashboardClient({
     }
   }
 
-  function getPresetRange(preset: DatePreset) {
-    if (preset === "today") return { from: todayWIBKey(), to: todayWIBKey() };
-    if (preset === "7d") return { from: daysAgoWIBKey(6), to: todayWIBKey() };
-    if (preset === "week")
-      return { from: startOfWeekWIBKey(), to: endOfWeekWIBKey() };
-    if (preset === "30d") return { from: daysAgoWIBKey(29), to: todayWIBKey() };
-    if (preset === "month")
-      return { from: startOfMonthWIBKey(), to: endOfMonthWIBKey() };
-    if (preset === "lastMonth")
-      return {
-        from: startOfPreviousMonthWIBKey(),
-        to: endOfPreviousMonthWIBKey(),
-      };
-    if (preset === "ytd")
-      return { from: startOfYearWIBKey(), to: todayWIBKey() };
-    return { from: startOfYearWIBKey(), to: endOfYearWIBKey() };
-  }
-
   function isPresetActive(preset: DatePreset) {
-    const range = getPresetRange(preset);
-    return filter.from === range.from && filter.to === range.to;
+    return isDatePresetActive(filter, preset);
   }
 
   function setRangePreset(preset: DatePreset) {
-    const range = getPresetRange(preset);
+    const range = getDatePresetRange(preset);
     return setRange(range.from, range.to);
   }
 
@@ -553,219 +525,144 @@ export function DashboardClient({
       })),
     [variants],
   );
+  const activeChips: ActiveFilterChip[] = useMemo(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (role === "super_admin" && filter.outlet) {
+      const label = outlets.find((o) => o.id === filter.outlet)?.name ?? "Terpilih";
+      chips.push({
+        key: "outlet",
+        label: "Outlet",
+        value: label,
+        onRemove: () => {
+          const nextFilter = { ...filter, outlet: "" };
+          setDraftFilter(nextFilter);
+          applyFilter(nextFilter);
+        },
+      });
+    }
+    if (filter.merchant) {
+      const label = merchants.find((m) => m.id === filter.merchant)?.name ?? "Terpilih";
+      chips.push({
+        key: "merchant",
+        label: "Merchant",
+        value: label,
+        onRemove: () => {
+          const nextFilter = { ...filter, merchant: "" };
+          setDraftFilter(nextFilter);
+          applyFilter(nextFilter);
+        },
+      });
+    }
+    if (filter.variant) {
+      const label = variants.find((v) => v.id === filter.variant)?.name ?? "Terpilih";
+      chips.push({
+        key: "variant",
+        label: "Varian",
+        value: label,
+        onRemove: () => {
+          const nextFilter = { ...filter, variant: "" };
+          setDraftFilter(nextFilter);
+          applyFilter(nextFilter);
+        },
+      });
+    }
+    const compMode = filter.compMode || "auto";
+    if (compMode !== "auto") {
+      const compValue =
+        compMode === "yoy"
+          ? "Tahun Lalu (YoY)"
+          : compMode === "none"
+            ? "Tanpa Pembanding"
+            : `Kustom (${formatDateRangeSummary(filter.compFrom || "", filter.compTo || "")})`;
+      chips.push({
+        key: "compMode",
+        label: "Pembanding",
+        value: compValue,
+        onRemove: () => {
+          const nextFilter = {
+            ...filter,
+            compMode: "auto",
+            compFrom: "",
+            compTo: "",
+          };
+          setDraftFilter(nextFilter);
+          applyFilter(nextFilter);
+        },
+      });
+    }
+    return chips;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, filter, outlets, merchants, variants]);
+
+  const draftDateInvalid =
+    isDateRangeInvalid(draftFilter.from, draftFilter.to) ||
+    (draftFilter.compMode === "custom" &&
+      isDateRangeInvalid(draftFilter.compFrom, draftFilter.compTo));
+
   function selectTab(tab: DashboardTab) {
     setActiveTab(tab);
   }
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Dashboard</h1>
-      <div className="card p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: "var(--bg)",
-                color: "var(--fg)",
-              }}
-              aria-expanded={mobileFilterOpen}
-              onClick={() => setMobileFilterOpen((open) => !open)}
-            >
-              <span>Filter</span>
-              {activeExtraFilterCount > 0 && (
-                <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                  {activeExtraFilterCount}
-                </span>
-              )}
-              <ChevronDown
-                size={14}
-                className={cn(
-                  "transition-transform duration-150",
-                  mobileFilterOpen && "rotate-180",
-                )}
-              />
-            </button>
-            <span className="hidden sm:inline">Filter</span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 sm:w-auto">
-            {showResetFilter && (
-              <button
-                className={cn(
-                  "btn-ghost h-9 px-3 text-xs sm:text-sm",
-                  !mobileFilterOpen && !hasDraftChanges && "hidden sm:inline-flex",
-                )}
-                onClick={clearFilter}
-              >
-                <X size={14} />
-                Reset
-              </button>
-            )}
-            <button
-              className={cn(
-                "btn-primary h-9 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm",
-                !mobileFilterOpen && !hasDraftChanges
-                  ? "hidden sm:inline-flex"
-                  : "flex-1",
-              )}
-              onClick={() => {
-                applyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-            <button
-              type="button"
-              className="btn-outline h-9 px-3 text-xs sm:flex-none sm:text-sm"
-              onClick={exportCsv}
-              disabled={
-                !hasSummaryRows ||
-                isExporting ||
-                (activeTab === "insights" && (filter.compMode || "auto") === "none")
-              }
-            >
-              <FileSpreadsheet size={15} />
-              {isExporting ? "Exporting..." : `Export ${TAB_LABELS[activeTab]}`}
-            </button>
-          </div>
-        </div>
-        {!mobileFilterOpen && (
-          <p
-            className="text-xs sm:hidden"
-            style={{ color: "var(--muted)" }}
-          >
-            Periode aktif: <strong className="text-[color:var(--fg)]">{filter.from}</strong> s/d{" "}
-            <strong className="text-[color:var(--fg)]">{filter.to}</strong>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Dashboard</h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Ringkasan omset, potongan, biaya iklan, dan performa outlet.
           </p>
-        )}
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => setRangePreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => setRangePreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("week")}
-            onClick={() => setRangePreset("week")}
-          >
-            Minggu ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => setRangePreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => setRangePreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => setRangePreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("ytd")}
-            onClick={() => setRangePreset("ytd")}
-          >
-            YTD
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("year")}
-            onClick={() => setRangePreset("year")}
-          >
-            Tahun
-          </PresetButton>
         </div>
+        <button
+          type="button"
+          className="btn-outline h-9 shrink-0 px-3 text-xs sm:text-sm"
+          onClick={exportCsv}
+          disabled={
+            !hasSummaryRows ||
+            isExporting ||
+            (activeTab === "insights" && (filter.compMode || "auto") === "none")
+          }
+        >
+          <FileSpreadsheet size={15} aria-hidden="true" />
+          {isExporting ? "Exporting..." : `Export ${TAB_LABELS[activeTab]}`}
+        </button>
+      </div>
 
-        <div className={cn("space-y-2.5", !mobileFilterOpen && "hidden sm:block")}>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <DateRangePicker
-              from={draftFilter.from}
-              to={draftFilter.to}
-              onFromChange={(val) => setDraftParam("from", val)}
-              onToChange={(val) => setDraftParam("to", val)}
-            />
-            {role === "super_admin" && (
-              <Field label="Outlet" htmlFor="dash-filter-outlet">
-                <Combobox
-                  id="dash-filter-outlet"
-                  options={outletOptions}
-                  value={draftFilter.outlet}
-                  onChange={(v) => setDraftParam("outlet", v)}
-                  placeholder="Semua Outlet"
-                  clearable
-                />
+      <FilterBar
+        title="Filter Dashboard"
+        from={filter.from}
+        to={filter.to}
+        presets={EXTENDED_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={setRangePreset}
+        activeChips={activeChips}
+        activeCount={activeExtraFilterCount}
+        hasDraftChanges={hasDraftChanges}
+        showReset={showResetFilter}
+        loading={filterPending}
+        applyDisabled={draftDateInvalid}
+        onApply={() => applyFilter()}
+        onReset={clearFilter}
+        advancedSection={{
+          label: "Pembanding Periode",
+          activeCount: (filter.compMode || "auto") !== "auto" ? 1 : 0,
+          defaultOpen: (filter.compMode || "auto") !== "auto",
+          children: (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Mode Pembanding" htmlFor="dash-filter-comp-mode">
+                <select
+                  id="dash-filter-comp-mode"
+                  className="input w-full"
+                  value={draftFilter.compMode}
+                  onChange={(e) => setDraftParam("compMode", e.target.value)}
+                >
+                  <option value="auto">Periode Sebelumnya (Otomatis)</option>
+                  <option value="yoy">Tahun Lalu (YoY)</option>
+                  <option value="custom">Periode Kustom</option>
+                  <option value="none">Tanpa Pembanding</option>
+                </select>
               </Field>
-            )}
-            <Field label="Merchant" htmlFor="dash-filter-merchant">
-              <Combobox
-                id="dash-filter-merchant"
-                options={merchantOptions}
-                value={draftFilter.merchant}
-                onChange={(v) => setDraftParam("merchant", v)}
-                placeholder="Semua Merchant"
-                clearable
-              />
-            </Field>
-            <Field label="Varian Produk" htmlFor="dash-filter-variant">
-              <Combobox
-                id="dash-filter-variant"
-                options={variantOptions}
-                value={draftFilter.variant}
-                onChange={(v) => setDraftParam("variant", v)}
-                placeholder="Semua Varian"
-                clearable
-              />
-            </Field>
-          </div>
 
-          <div className="border-t border-slate-100 dark:border-slate-800/60 my-2.5" />
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Pembanding Periode" htmlFor="dash-filter-comp-mode">
-              <select
-                id="dash-filter-comp-mode"
-                className="input w-full"
-                value={draftFilter.compMode}
-                onChange={(e) => setDraftParam("compMode", e.target.value)}
-              >
-                <option value="auto">Periode Sebelumnya (Otomatis)</option>
-                <option value="yoy">Tahun Lalu (YoY)</option>
-                <option value="custom">Periode Kustom</option>
-                <option value="none">Tanpa Pembanding</option>
-              </select>
-            </Field>
-
-            {draftFilter.compMode === "custom" && (
-              <>
+              {draftFilter.compMode === "custom" && (
                 <DateRangePicker
                   fromLabel="Bandingkan Dari"
                   toLabel="Bandingkan Sampai"
@@ -774,11 +671,52 @@ export function DashboardClient({
                   onFromChange={(val) => setDraftParam("compFrom", val)}
                   onToChange={(val) => setDraftParam("compTo", val)}
                 />
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          ),
+        }}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <DateRangePicker
+            from={draftFilter.from}
+            to={draftFilter.to}
+            onFromChange={(val) => setDraftParam("from", val)}
+            onToChange={(val) => setDraftParam("to", val)}
+          />
+          {role === "super_admin" && (
+            <Field label="Outlet" htmlFor="dash-filter-outlet">
+              <Combobox
+                id="dash-filter-outlet"
+                options={outletOptions}
+                value={draftFilter.outlet}
+                onChange={(v) => setDraftParam("outlet", v)}
+                placeholder="Semua Outlet"
+                clearable
+              />
+            </Field>
+          )}
+          <Field label="Merchant" htmlFor="dash-filter-merchant">
+            <Combobox
+              id="dash-filter-merchant"
+              options={merchantOptions}
+              value={draftFilter.merchant}
+              onChange={(v) => setDraftParam("merchant", v)}
+              placeholder="Semua Merchant"
+              clearable
+            />
+          </Field>
+          <Field label="Varian Produk" htmlFor="dash-filter-variant">
+            <Combobox
+              id="dash-filter-variant"
+              options={variantOptions}
+              value={draftFilter.variant}
+              onChange={(v) => setDraftParam("variant", v)}
+              placeholder="Semua Varian"
+              clearable
+            />
+          </Field>
         </div>
-      </div>
+      </FilterBar>
 
       {filter.rangeWasReversed && (
         <div
@@ -1036,37 +974,6 @@ function Field({
       </label>
       {children}
     </div>
-  );
-}
-
-function PresetButton({
-  active = false,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={`btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors ${
-        active
-          ? "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700"
-          : ""
-      }`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {active && (
-        <span
-          className="h-1.5 w-1.5 rounded-full bg-current"
-          aria-hidden="true"
-        />
-      )}
-      {children}
-    </button>
   );
 }
 

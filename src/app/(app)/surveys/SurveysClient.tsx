@@ -14,18 +14,18 @@ import {
   BarChart3,
   CheckCircle2,
   ClipboardList,
-  Filter,
   Loader2,
   MessageSquareText,
   Plus,
-  RotateCcw,
 } from "lucide-react";
 import { toast } from "@/components/Toast";
+import { Combobox } from "@/components/ui/Combobox";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import {
-  MobileDateSummary,
-  MobileFilterToggle,
-} from "@/components/ui/MobileFilterToggle";
+  EXTENDED_DATE_PRESETS,
+  isDateRangeInvalid,
+} from "@/lib/filterPresets";
 import { cn } from "@/lib/utils";
 import {
   clearScopedFilterParams,
@@ -289,6 +289,11 @@ export function SurveysClient({
           draftFilter={draftFilter}
           setDraftParam={setDraftParam}
           applyFilter={() => applyFilter()}
+          onApplyPatch={(patch) => {
+            const nextFilter = { ...filter, ...patch, tab: "report" as const };
+            setDraftFilter(nextFilter);
+            applyFilter(nextFilter);
+          }}
           clearFilter={clearFilter}
           setRangePreset={setRangePreset}
           filterPending={filterPending}
@@ -620,6 +625,7 @@ const SurveyReport = memo(function SurveyReport({
   draftFilter,
   setDraftParam,
   applyFilter,
+  onApplyPatch,
   clearFilter,
   setRangePreset,
   filterPending,
@@ -637,6 +643,7 @@ const SurveyReport = memo(function SurveyReport({
   draftFilter: SurveyFilter;
   setDraftParam: (key: FilterKey, value: string) => void;
   applyFilter: () => void;
+  onApplyPatch: (patch: Partial<SurveyFilter>) => void;
   clearFilter: () => void;
   setRangePreset: (preset: DatePreset) => void;
   filterPending: boolean;
@@ -649,75 +656,45 @@ const SurveyReport = memo(function SurveyReport({
   rangeWasReversed?: boolean;
 }) {
   const { groups, totalResponses } = reportData;
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const outletOptions = useMemo(
+    () => outlets.map((o) => ({ value: o.id, label: o.name })),
+    [outlets],
+  );
+  const activeChips: ActiveFilterChip[] = useMemo(() => {
+    if (role !== "super_admin" || !filter.outlet) return [];
+    return [
+      {
+        key: "outlet",
+        label: "Outlet",
+        value: outlets.find((o) => o.id === filter.outlet)?.name ?? "Terpilih",
+        onRemove: () => onApplyPatch({ outlet: "" }),
+      },
+    ];
+  }, [role, filter.outlet, outlets, onApplyPatch]);
 
   return (
     <div className="space-y-4">
-      <div
-        className="rounded-md border p-3 space-y-2.5 sm:space-y-3"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "var(--card)",
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <MobileFilterToggle
-            open={mobileFilterOpen}
-            onToggle={() => setMobileFilterOpen((o) => !o)}
-            activeCount={filter.outlet ? 1 : 0}
-            desktopTitle="Filter Laporan"
-            loading={filterPending}
-          />
-          {rangeWasReversed && (
+      <FilterBar
+        title="Filter Laporan"
+        from={filter.from}
+        to={filter.to}
+        presets={EXTENDED_DATE_PRESETS}
+        isPresetActive={(preset) => isSurveyReportPresetActive(filter, preset)}
+        onSelectPreset={setRangePreset}
+        activeChips={activeChips}
+        hasDraftChanges={hasDraftChanges}
+        showReset={hasActiveFilter || hasDraftChanges}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={applyFilter}
+        onReset={clearFilter}
+        extraHeaderBadge={
+          rangeWasReversed ? (
             <span className="badge">Rentang tanggal disesuaikan</span>
-          )}
-        </div>
-        <MobileDateSummary
-          open={mobileFilterOpen}
-          from={filter.from}
-          to={filter.to}
-        />
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          {[
-            ["today", "Hari ini"],
-            ["7d", "7H"],
-            ["week", "Minggu ini"],
-            ["30d", "30H"],
-            ["month", "Bulan ini"],
-            ["lastMonth", "Bulan lalu"],
-            ["ytd", "YTD"],
-            ["year", "Tahun"],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={cn(
-                "btn-outline h-8 px-3 py-1 text-xs whitespace-nowrap transition-colors",
-                isSurveyReportPresetActive(filter, key as DatePreset) &&
-                  "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
-              )}
-              aria-pressed={isSurveyReportPresetActive(
-                filter,
-                key as DatePreset,
-              )}
-              onClick={() => setRangePreset(key as DatePreset)}
-            >
-              {isSurveyReportPresetActive(filter, key as DatePreset) && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-current"
-                  aria-hidden="true"
-                />
-              )}
-              {label}
-            </button>
-          ))}
-        </div>
-        <div
-          className={cn(
-            "gap-3 md:grid-cols-4",
-            mobileFilterOpen ? "grid" : "hidden sm:grid",
-          )}
-        >
+          ) : undefined
+        }
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -727,53 +704,18 @@ const SurveyReport = memo(function SurveyReport({
           {role === "super_admin" && (
             <div>
               <label htmlFor="survey-report-outlet" className="label">Outlet</label>
-              <select
+              <Combobox
                 id="survey-report-outlet"
-                className="input"
+                options={outletOptions}
                 value={draftFilter.outlet}
-                onChange={(e) => setDraftParam("outlet", e.target.value)}
-              >
-                <option value="">Semua outlet</option>
-                {outlets.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setDraftParam("outlet", v)}
+                placeholder="Semua Outlet"
+                clearable
+              />
             </div>
           )}
-          <div className="flex items-end gap-2">
-            <button
-              type="button"
-              className="btn-primary h-10 flex-1"
-              disabled={filterPending || !hasDraftChanges}
-              onClick={() => {
-                applyFilter();
-                setMobileFilterOpen(false);
-              }}
-            >
-              {filterPending ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Filter size={16} />
-              )}
-              Terapkan
-            </button>
-            {(hasActiveFilter || hasDraftChanges) && (
-              <button
-                type="button"
-                className="btn-outline h-10 w-10 p-0"
-                onClick={clearFilter}
-                disabled={filterPending}
-                title="Reset filter"
-                aria-label="Reset filter"
-              >
-                <RotateCcw size={16} />
-              </button>
-            )}
-          </div>
         </div>
-      </div>
+      </FilterBar>
 
       {reportLoadError && (
         <div

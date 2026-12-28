@@ -1,19 +1,11 @@
+import { daysAgoWIBKey, todayWIBKey } from "@/lib/date";
 import {
-  daysAgoWIBKey,
-  endOfMonthWIBKey,
-  endOfPreviousMonthWIBKey,
-  startOfMonthWIBKey,
-  startOfPreviousMonthWIBKey,
-  todayWIBKey,
-} from "@/lib/date";
+  getDatePresetRange,
+  type StandardDatePresetKey,
+} from "@/lib/filterPresets";
 
 export type BundlingTab = "report" | "input" | "manage";
-export type BundlingDatePreset =
-  | "today"
-  | "7d"
-  | "30d"
-  | "month"
-  | "lastMonth";
+export type BundlingDatePreset = StandardDatePresetKey;
 
 export type BundlingPackage = {
   id: string;
@@ -175,16 +167,7 @@ export function getBundlingDefaultRange() {
 }
 
 export function getBundlingPresetRange(preset: BundlingDatePreset) {
-  if (preset === "today") return { from: todayWIBKey(), to: todayWIBKey() };
-  if (preset === "7d") return { from: daysAgoWIBKey(6), to: todayWIBKey() };
-  if (preset === "30d") return { from: daysAgoWIBKey(29), to: todayWIBKey() };
-  if (preset === "month") {
-    return { from: startOfMonthWIBKey(), to: endOfMonthWIBKey() };
-  }
-  return {
-    from: startOfPreviousMonthWIBKey(),
-    to: endOfPreviousMonthWIBKey(),
-  };
+  return getDatePresetRange(preset);
 }
 
 export function hasActiveBundlingFilter(

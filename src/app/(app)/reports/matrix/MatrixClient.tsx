@@ -280,12 +280,12 @@ export default function MatrixClient({
     <div className="space-y-4 sm:space-y-6">
       <div className="card flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 p-3 sm:p-4">
         {/* Period Type Selection */}
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
           <button
             type="button"
             onClick={() => setPeriodType("weekly")}
             aria-pressed={periodType === "weekly"}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${periodType === "weekly" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+            className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${periodType === "weekly" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
           >
             Mingguan
           </button>
@@ -293,7 +293,7 @@ export default function MatrixClient({
             type="button"
             onClick={() => setPeriodType("monthly")}
             aria-pressed={periodType === "monthly"}
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${periodType === "monthly" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+            className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${periodType === "monthly" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
           >
             Bulanan
           </button>
@@ -336,12 +336,12 @@ export default function MatrixClient({
         </div>
 
         {/* Metric Toggle */}
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
           <button
             type="button"
             onClick={() => setMetricType("gross")}
             aria-pressed={metricType === "gross"}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${metricType === "gross" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${metricType === "gross" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
           >
             <Wallet className="w-4 h-4" aria-hidden />
             Omset
@@ -350,7 +350,7 @@ export default function MatrixClient({
             type="button"
             onClick={() => setMetricType("net")}
             aria-pressed={metricType === "net"}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${metricType === "net" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${metricType === "net" ? "bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}`}
           >
             <DollarSign className="w-4 h-4" aria-hidden />
             Net Profit
@@ -363,12 +363,12 @@ export default function MatrixClient({
         <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Tampilan mobile
         </span>
-        <div className="inline-flex items-center gap-1 rounded-lg border p-0.5" style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}>
+        <div className="inline-flex items-center gap-1 rounded-xl border p-0.5" style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}>
           <button
             type="button"
             onClick={() => setMobileView("cards")}
             aria-pressed={mobileView === "cards"}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
               mobileView === "cards" ? "bg-brand text-white" : "text-[color:var(--muted)]"
             }`}
           >
@@ -378,7 +378,7 @@ export default function MatrixClient({
             type="button"
             onClick={() => setMobileView("table")}
             aria-pressed={mobileView === "table"}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
               mobileView === "table" ? "bg-brand text-white" : "text-[color:var(--muted)]"
             }`}
           >

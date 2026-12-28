@@ -172,6 +172,19 @@ export function TikTokClient({
     [filter, navigate, visibleTab],
   );
 
+  const applyFilterPatch = useCallback(
+    (patch: Partial<TikTokFilter>) => {
+      const nextFilter: TikTokFilter = {
+        ...filter,
+        ...patch,
+        tab: visibleTab,
+      };
+      setDraftFilter(nextFilter);
+      navigate(nextFilter);
+    },
+    [filter, navigate, visibleTab],
+  );
+
   const isPresetActive = useCallback(
     (preset: TikTokDatePreset) => {
       const range = getTikTokPresetRange(preset);
@@ -245,6 +258,7 @@ export function TikTokClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onSelectPreset={selectPreset}
           isPresetActive={isPresetActive}
@@ -262,6 +276,7 @@ export function TikTokClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onSelectPreset={selectPreset}
           isPresetActive={isPresetActive}
@@ -283,6 +298,7 @@ export function TikTokClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onSelectPreset={selectPreset}
           isPresetActive={isPresetActive}

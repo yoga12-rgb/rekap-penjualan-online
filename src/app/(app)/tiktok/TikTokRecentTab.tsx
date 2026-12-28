@@ -3,11 +3,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  Filter,
   Image as ImageIcon,
   Loader2,
   Play,
@@ -15,13 +13,17 @@ import {
   RefreshCw,
   RotateCw,
   Search,
-  X,
 } from "lucide-react";
 import { Combobox } from "@/components/ui/Combobox";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import { Modal } from "@/components/ui/Modal";
+import {
+  STANDARD_DATE_PRESETS,
+  isDateRangeInvalid,
+} from "@/lib/filterPresets";
 import { isoToWIBDisplay } from "@/lib/date";
 import {
   buildTikTokPlayerUrl,
@@ -49,14 +51,6 @@ type EmbedEntry = {
 const INITIAL_VISIBLE_COUNT = 20;
 const VISIBLE_STEP = 20;
 const PREFETCH_AHEAD_COUNT = 3;
-
-const PRESETS: Array<{ key: TikTokDatePreset; label: string }> = [
-  { key: "today", label: "Hari ini" },
-  { key: "7d", label: "7 Hari" },
-  { key: "30d", label: "30 Hari" },
-  { key: "month", label: "Bulan Ini" },
-  { key: "lastMonth", label: "Bulan Lalu" },
-];
 
 function useIsLargeDesktop() {
   const [isLarge, setIsLarge] = useState(false);
@@ -333,6 +327,7 @@ export function TikTokRecentTab({
   filterPending,
   onDraftChange,
   onApplyFilter,
+  onApplyPatch,
   onResetFilter,
   onSelectPreset,
   isPresetActive,
@@ -349,6 +344,7 @@ export function TikTokRecentTab({
   filterPending: boolean;
   onDraftChange: (key: "from" | "to" | "outlet", value: string) => void;
   onApplyFilter: () => void;
+  onApplyPatch: (patch: Partial<TikTokFilter>) => void;
   onResetFilter: () => void;
   onSelectPreset: (preset: TikTokDatePreset) => void;
   isPresetActive: (preset: TikTokDatePreset) => boolean;
@@ -357,7 +353,6 @@ export function TikTokRecentTab({
 }) {
   const baseId = useId();
   const isLargeDesktop = useIsLargeDesktop();
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [accountFilter, setAccountFilter] = useState("");
   const [editorFilter, setEditorFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -562,207 +557,174 @@ export function TikTokRecentTab({
   return (
     <div className="space-y-4">
       {/* Filter Bar */}
-      <div className="card p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: "var(--bg)",
-                color: "var(--fg)",
-              }}
-              aria-expanded={mobileFilterOpen}
-              onClick={() => setMobileFilterOpen((open) => !open)}
-            >
-              <Filter size={14} />
-              <span>Filter</span>
-              {activeExtraFilterCount > 0 && (
-                <span className="inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
-                  {activeExtraFilterCount}
-                </span>
-              )}
-              <ChevronDown
-                size={14}
-                className={cn(
-                  "transition-transform duration-150",
-                  mobileFilterOpen && "rotate-180",
-                )}
-              />
-            </button>
-            <span className="hidden sm:inline-flex sm:items-center sm:gap-2">
-              <Filter size={16} /> Filter Recent Update
-            </span>
-            {filterPending && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
-              >
-                <Loader2 size={13} className="animate-spin" />
-                Memuat
-              </span>
-            )}
-          </div>
-
-          <div
-            className={cn(
-              "flex flex-wrap gap-2 sm:w-auto",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {(hasServerFilter || hasDraftChanges || hasLocalFilter) && (
-              <button
-                type="button"
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-                onClick={resetAllFilters}
-              >
-                <X size={14} />
-                Reset
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary h-9 px-3 text-xs font-semibold shadow-sm sm:text-sm"
-              onClick={() => {
-                onApplyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-
-        {!mobileFilterOpen && (
-          <p className="text-xs sm:hidden" style={{ color: "var(--muted)" }}>
-            Periode aktif:{" "}
-            <strong className="text-[color:var(--fg)]">{filter.from}</strong> s/d{" "}
-            <strong className="text-[color:var(--fg)]">{filter.to}</strong>
-          </p>
-        )}
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          {PRESETS.map((preset) => {
-            const active = isPresetActive(preset.key);
-            return (
-              <button
-                key={preset.key}
-                type="button"
-                className={cn(
-                  "btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors",
-                  active &&
-                    "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
-                )}
-                onClick={() => {
-                  setVisibleCount(INITIAL_VISIBLE_COUNT);
-                  onSelectPreset(preset.key);
-                }}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          className={cn(
-            "space-y-2.5",
-            !mobileFilterOpen && "hidden sm:block",
-          )}
-        >
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            <DateRangePicker
-              from={draftFilter.from}
-              to={draftFilter.to}
-              onFromChange={(val) => onDraftChange("from", val)}
-              onToChange={(val) => onDraftChange("to", val)}
-            />
-            <div>
-              <label htmlFor={`${baseId}-outlet`} className="label">
-                Outlet
-              </label>
-              <Combobox
-                id={`${baseId}-outlet`}
-                options={outletOptions}
-                value={draftFilter.outlet}
-                onChange={(v) => {
-                  onDraftChange("outlet", v);
-                  setAccountFilter("");
-                  setEditorFilter("");
-                }}
-                placeholder="Semua Outlet"
-                clearable
-              />
-            </div>
-          </div>
-
-          <div
-            className="grid grid-cols-1 gap-2.5 pt-2.5 border-t sm:grid-cols-3"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div>
-              <label htmlFor={`${baseId}-account`} className="label">
-                Akun TikTok (Instan)
-              </label>
-              <Combobox
-                id={`${baseId}-account`}
-                options={accountOptions}
-                value={accountFilter}
-                onChange={(v) => {
-                  setAccountFilter(v);
-                  setVisibleCount(INITIAL_VISIBLE_COUNT);
-                }}
-                placeholder="Semua Akun"
-                clearable
-              />
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-editor`} className="label">
-                Editor (Instan)
-              </label>
-              <Combobox
-                id={`${baseId}-editor`}
-                options={editorOptions}
-                value={editorFilter}
-                onChange={(v) => {
-                  setEditorFilter(v);
-                  setVisibleCount(INITIAL_VISIBLE_COUNT);
-                }}
-                placeholder="Semua Editor"
-                clearable
-              />
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-search`} className="label">
-                Cari Judul / Catatan / Akun
-              </label>
-              <div className="relative">
-                <Search
-                  size={15}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id={`${baseId}-search`}
-                  type="text"
-                  className="input pl-9"
-                  placeholder="Cari konten..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
+      <FilterBar
+        title="Filter Recent Update"
+        from={filter.from}
+        to={filter.to}
+        presets={STANDARD_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={(preset) => {
+          setVisibleCount(INITIAL_VISIBLE_COUNT);
+          onSelectPreset(preset);
+        }}
+        activeCount={activeExtraFilterCount}
+        activeChips={[
+          ...(filter.outlet
+            ? [
+                {
+                  key: "outlet",
+                  label: "Outlet",
+                  value:
+                    outlets.find((o) => o.id === filter.outlet)?.name ??
+                    "Terpilih",
+                  onRemove: () => {
+                    setAccountFilter("");
+                    setEditorFilter("");
+                    setVisibleCount(INITIAL_VISIBLE_COUNT);
+                    onApplyPatch({ outlet: "" });
+                  },
+                },
+              ]
+            : []),
+          ...(accountFilter
+            ? [
+                {
+                  key: "account",
+                  label: "Akun",
+                  value:
+                    accountOptions.find((a) => a.value === accountFilter)
+                      ?.label ?? "Terpilih",
+                  onRemove: () => {
+                    setAccountFilter("");
+                    setVisibleCount(INITIAL_VISIBLE_COUNT);
+                  },
+                },
+              ]
+            : []),
+          ...(editorFilter
+            ? [
+                {
+                  key: "editor",
+                  label: "Editor",
+                  value:
+                    editorOptions.find((e) => e.value === editorFilter)
+                      ?.label ?? "Terpilih",
+                  onRemove: () => {
+                    setEditorFilter("");
+                    setVisibleCount(INITIAL_VISIBLE_COUNT);
+                  },
+                },
+              ]
+            : []),
+          ...(searchQuery.trim()
+            ? [
+                {
+                  key: "search",
+                  label: "Cari",
+                  value: searchQuery.trim(),
+                  onRemove: () => {
+                    setSearchQuery("");
+                    setVisibleCount(INITIAL_VISIBLE_COUNT);
+                  },
+                },
+              ]
+            : []),
+        ] satisfies ActiveFilterChip[]}
+        hasDraftChanges={hasDraftChanges}
+        showReset={hasServerFilter || hasDraftChanges || hasLocalFilter}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={onApplyFilter}
+        onReset={resetAllFilters}
+        secondarySection={{
+          label: "Saringan cepat (langsung berlaku)",
+          children: (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div>
+                <label htmlFor={`${baseId}-account`} className="label">
+                  Akun TikTok
+                </label>
+                <Combobox
+                  id={`${baseId}-account`}
+                  options={accountOptions}
+                  value={accountFilter}
+                  onChange={(v) => {
+                    setAccountFilter(v);
                     setVisibleCount(INITIAL_VISIBLE_COUNT);
                   }}
+                  placeholder="Semua Akun"
+                  clearable
                 />
               </div>
+              <div>
+                <label htmlFor={`${baseId}-editor`} className="label">
+                  Editor
+                </label>
+                <Combobox
+                  id={`${baseId}-editor`}
+                  options={editorOptions}
+                  value={editorFilter}
+                  onChange={(v) => {
+                    setEditorFilter(v);
+                    setVisibleCount(INITIAL_VISIBLE_COUNT);
+                  }}
+                  placeholder="Semua Editor"
+                  clearable
+                />
+              </div>
+              <div>
+                <label htmlFor={`${baseId}-search`} className="label">
+                  Cari Judul / Catatan / Akun
+                </label>
+                <div className="relative">
+                  <Search
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id={`${baseId}-search`}
+                    type="text"
+                    className="input pl-9"
+                    placeholder="Cari konten..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setVisibleCount(INITIAL_VISIBLE_COUNT);
+                    }}
+                  />
+                </div>
+              </div>
             </div>
+          ),
+        }}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <DateRangePicker
+            from={draftFilter.from}
+            to={draftFilter.to}
+            onFromChange={(val) => onDraftChange("from", val)}
+            onToChange={(val) => onDraftChange("to", val)}
+          />
+          <div>
+            <label htmlFor={`${baseId}-outlet`} className="label">
+              Outlet
+            </label>
+            <Combobox
+              id={`${baseId}-outlet`}
+              options={outletOptions}
+              value={draftFilter.outlet}
+              onChange={(v) => {
+                onDraftChange("outlet", v);
+                setAccountFilter("");
+                setEditorFilter("");
+              }}
+              placeholder="Semua Outlet"
+              clearable
+            />
           </div>
         </div>
-      </div>
+      </FilterBar>
 
       {filter.rangeWasReversed && (
         <div

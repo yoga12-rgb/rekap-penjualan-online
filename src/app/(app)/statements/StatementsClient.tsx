@@ -208,6 +208,19 @@ export function StatementsClient({
     [filter, navigate, visibleTab],
   );
 
+  const applyFilterPatch = useCallback(
+    (patch: Partial<StatementFilter>) => {
+      const nextFilter: StatementFilter = {
+        ...filter,
+        ...patch,
+        tab: visibleTab,
+      };
+      setDraftFilter(nextFilter);
+      navigate(nextFilter);
+    },
+    [filter, navigate, visibleTab],
+  );
+
   const isPresetActive = useCallback(
     (preset: StatementDatePreset) => {
       const range = getStatementPresetRange(preset);
@@ -303,6 +316,7 @@ export function StatementsClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onQuickFilterPending={() =>
             navigate({ ...filter, status: "pending_spv", tab: "list" })
@@ -334,6 +348,7 @@ export function StatementsClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onSelectPreset={selectPreset}
           isPresetActive={isPresetActive}

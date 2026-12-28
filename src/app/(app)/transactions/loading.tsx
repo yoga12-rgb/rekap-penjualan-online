@@ -39,7 +39,7 @@ export default function TransactionsLoading() {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Transaksi</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Transaksi</h1>
         <button className="btn-primary" disabled>
           <Plus size={16} /> Tambah Transaksi
         </button>
@@ -49,7 +49,7 @@ export default function TransactionsLoading() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <span
-              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:hidden opacity-75"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold sm:hidden opacity-75"
               style={{
                 borderColor: "var(--border)",
                 backgroundColor: "var(--bg)",
@@ -89,8 +89,10 @@ export default function TransactionsLoading() {
 
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <PresetButton>Hari ini</PresetButton>
-          <PresetButton>7 Hari</PresetButton>
-          <PresetButton>30 Hari</PresetButton>
+          <PresetButton>7H</PresetButton>
+          <PresetButton>30H</PresetButton>
+          <PresetButton>Bulan ini</PresetButton>
+          <PresetButton>Bulan lalu</PresetButton>
           <PresetButton>YTD</PresetButton>
         </div>
 

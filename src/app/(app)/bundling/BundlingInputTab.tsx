@@ -11,17 +11,17 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import { Modal } from "@/components/ui/Modal";
 import {
-  MobileDateSummary,
-  MobileFilterToggle,
-} from "@/components/ui/MobileFilterToggle";
+  STANDARD_DATE_PRESETS,
+  isDateRangeInvalid,
+} from "@/lib/filterPresets";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay, isoToWIBLocalInput } from "@/lib/date";
 import { cn, formatIDR } from "@/lib/utils";
@@ -43,31 +43,6 @@ import {
 type Option = { id: string; name: string };
 const INITIAL_VISIBLE_SALES = 50;
 
-function PresetButton({
-  active = false,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors",
-        active &&
-          "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
-      )}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function BundlingInputTab({
   role,
   myOutletId,
@@ -81,6 +56,7 @@ export function BundlingInputTab({
   filterPending,
   onDraftChange,
   onApplyFilter,
+  onApplyPatch,
   onResetFilter,
   onSelectPreset,
   isPresetActive,
@@ -99,6 +75,7 @@ export function BundlingInputTab({
   filterPending: boolean;
   onDraftChange: (key: "from" | "to" | "outlet" | "pkg", value: string) => void;
   onApplyFilter: () => void;
+  onApplyPatch: (patch: Partial<BundlingFilter>) => void;
   onResetFilter: () => void;
   onSelectPreset: (preset: BundlingDatePreset) => void;
   isPresetActive: (preset: BundlingDatePreset) => boolean;
@@ -126,7 +103,6 @@ export function BundlingInputTab({
   // Filter riwayat client-side
   const [cashierFilter, setCashierFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_SALES);
 
   // Edit & hapus
@@ -606,182 +582,160 @@ export function BundlingInputTab({
       </form>
 
       {/* Filter Periode & Riwayat */}
-      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <MobileFilterToggle
-            open={mobileFilterOpen}
-            onToggle={() => setMobileFilterOpen((o) => !o)}
-            activeCount={[
-              Boolean(filter.outlet),
-              Boolean(filter.pkg),
-              Boolean(cashierFilter),
-              Boolean(searchQuery.trim()),
-            ].filter(Boolean).length}
-            desktopTitle="Filter Riwayat Bundling"
-            loading={filterPending}
-          />
-          <div
-            className={cn(
-              "flex flex-wrap gap-2",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {showReset && (
-              <button
-                type="button"
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-                onClick={onResetFilter}
-              >
-                <X size={14} />
-                Reset
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={() => {
-                onApplyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-
-        <MobileDateSummary
-          open={mobileFilterOpen}
-          from={filter.from}
-          to={filter.to}
-        />
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => onSelectPreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => onSelectPreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => onSelectPreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => onSelectPreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => onSelectPreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-        </div>
-
-        <div className={cn("space-y-2.5", !mobileFilterOpen && "hidden sm:block")}>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <DateRangePicker
-              from={draftFilter.from}
-              to={draftFilter.to}
-              onFromChange={(val) => onDraftChange("from", val)}
-              onToChange={(val) => onDraftChange("to", val)}
-            />
-            {role === "super_admin" && (
+      <FilterBar
+        title="Filter Riwayat Bundling"
+        from={filter.from}
+        to={filter.to}
+        presets={STANDARD_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={onSelectPreset}
+        activeChips={[
+          ...(role === "super_admin" && filter.outlet
+            ? [
+                {
+                  key: "outlet",
+                  label: "Outlet",
+                  value:
+                    outlets.find((o) => o.id === filter.outlet)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ outlet: "" }),
+                },
+              ]
+            : []),
+          ...(filter.pkg
+            ? [
+                {
+                  key: "pkg",
+                  label: "Paket",
+                  value:
+                    packages.find((p) => p.id === filter.pkg)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ pkg: "" }),
+                },
+              ]
+            : []),
+          ...(cashierFilter
+            ? [
+                {
+                  key: "cashier",
+                  label: "Kasir",
+                  value:
+                    filterCashierOptions.find((c) => c.id === cashierFilter)
+                      ?.name ?? "Terpilih",
+                  onRemove: () => setCashierFilter(""),
+                },
+              ]
+            : []),
+          ...(searchQuery.trim()
+            ? [
+                {
+                  key: "search",
+                  label: "Cari",
+                  value: searchQuery.trim(),
+                  onRemove: () => setSearchQuery(""),
+                },
+              ]
+            : []),
+        ] satisfies ActiveFilterChip[]}
+        hasDraftChanges={hasDraftChanges}
+        showReset={showReset}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={onApplyFilter}
+        onReset={onResetFilter}
+        secondarySection={{
+          label: "Saringan cepat (langsung berlaku)",
+          children: (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="label" htmlFor={`${baseId}-filter-outlet`}>
-                  Outlet
+                <label className="label" htmlFor={`${baseId}-filter-cashier`}>
+                  Kasir
                 </label>
                 <select
-                  id={`${baseId}-filter-outlet`}
+                  id={`${baseId}-filter-cashier`}
                   className="input"
-                  value={draftFilter.outlet}
-                  onChange={(e) => onDraftChange("outlet", e.target.value)}
+                  value={cashierFilter}
+                  onChange={(e) => setCashierFilter(e.target.value)}
                 >
-                  <option value="">Semua outlet</option>
-                  {outlets.map((outlet) => (
-                    <option key={outlet.id} value={outlet.id}>
-                      {outlet.name}
+                  <option value="">Semua kasir</option>
+                  {filterCashierOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
                     </option>
                   ))}
                 </select>
               </div>
-            )}
-            <div>
-              <label className="label" htmlFor={`${baseId}-filter-pkg`}>
-                Paket Bundling
-              </label>
-              <select
-                id={`${baseId}-filter-pkg`}
-                className="input"
-                value={draftFilter.pkg}
-                onChange={(e) => onDraftChange("pkg", e.target.value)}
-              >
-                <option value="">Semua paket</option>
-                {packages.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div
-            className="grid grid-cols-1 gap-2.5 pt-2 border-t sm:grid-cols-2"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div>
-              <label className="label" htmlFor={`${baseId}-filter-cashier`}>
-                Saring Kasir
-              </label>
-              <select
-                id={`${baseId}-filter-cashier`}
-                className="input"
-                value={cashierFilter}
-                onChange={(e) => setCashierFilter(e.target.value)}
-              >
-                <option value="">Semua kasir</option>
-                {filterCashierOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="label" htmlFor={`${baseId}-search`}>
-                Cari Paket / Catatan
-              </label>
-              <div className="relative">
-                <Search
-                  size={15}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
-                  style={{ color: "var(--muted)" }}
-                />
-                <input
-                  id={`${baseId}-search`}
-                  type="search"
-                  className="input pl-9"
-                  placeholder="Cari paket, kasir, catatan..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
+              <div>
+                <label className="label" htmlFor={`${baseId}-search`}>
+                  Cari Paket / Catatan
+                </label>
+                <div className="relative">
+                  <Search
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                    style={{ color: "var(--muted)" }}
+                  />
+                  <input
+                    id={`${baseId}-search`}
+                    type="search"
+                    className="input pl-9"
+                    placeholder="Cari paket, kasir, catatan..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
+          ),
+        }}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <DateRangePicker
+            from={draftFilter.from}
+            to={draftFilter.to}
+            onFromChange={(val) => onDraftChange("from", val)}
+            onToChange={(val) => onDraftChange("to", val)}
+          />
+          {role === "super_admin" && (
+            <div>
+              <label className="label" htmlFor={`${baseId}-filter-outlet`}>
+                Outlet
+              </label>
+              <select
+                id={`${baseId}-filter-outlet`}
+                className="input"
+                value={draftFilter.outlet}
+                onChange={(e) => onDraftChange("outlet", e.target.value)}
+              >
+                <option value="">Semua outlet</option>
+                {outlets.map((outlet) => (
+                  <option key={outlet.id} value={outlet.id}>
+                    {outlet.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label className="label" htmlFor={`${baseId}-filter-pkg`}>
+              Paket Bundling
+            </label>
+            <select
+              id={`${baseId}-filter-pkg`}
+              className="input"
+              value={draftFilter.pkg}
+              onChange={(e) => onDraftChange("pkg", e.target.value)}
+            >
+              <option value="">Semua paket</option>
+              {packages.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
-      </div>
+      </FilterBar>
 
       {loadError && (
         <ErrorState

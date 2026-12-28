@@ -1,15 +1,9 @@
+import { daysAgoWIBKey, todayWIBKey } from "@/lib/date";
 import {
-  daysAgoWIBKey,
-  endOfMonthWIBKey,
-  endOfPreviousMonthWIBKey,
-  endOfWeekWIBKey,
-  endOfYearWIBKey,
-  startOfMonthWIBKey,
-  startOfPreviousMonthWIBKey,
-  startOfWeekWIBKey,
-  startOfYearWIBKey,
-  todayWIBKey,
-} from "@/lib/date";
+  getDatePresetRange,
+  isDatePresetActive,
+  type DatePresetKey,
+} from "@/lib/filterPresets";
 
 export const SURVEY_CHART_COLORS = [
   "#63aa00",
@@ -26,15 +20,7 @@ export const SURVEY_CHART_COLORS = [
 
 export type SurveyReportTab = "input" | "report";
 
-export type SurveyReportDatePreset =
-  | "today"
-  | "7d"
-  | "week"
-  | "30d"
-  | "month"
-  | "lastMonth"
-  | "ytd"
-  | "year";
+export type SurveyReportDatePreset = DatePresetKey;
 
 export type SurveyReportFilter = {
   tab: SurveyReportTab;
@@ -86,30 +72,14 @@ export function getSurveyReportDefaultRange() {
 }
 
 export function getSurveyReportPresetRange(preset: SurveyReportDatePreset) {
-  if (preset === "today") return { from: todayWIBKey(), to: todayWIBKey() };
-  if (preset === "7d") return { from: daysAgoWIBKey(6), to: todayWIBKey() };
-  if (preset === "week")
-    return { from: startOfWeekWIBKey(), to: endOfWeekWIBKey() };
-  if (preset === "30d") return { from: daysAgoWIBKey(29), to: todayWIBKey() };
-  if (preset === "month")
-    return { from: startOfMonthWIBKey(), to: endOfMonthWIBKey() };
-  if (preset === "lastMonth") {
-    return {
-      from: startOfPreviousMonthWIBKey(),
-      to: endOfPreviousMonthWIBKey(),
-    };
-  }
-  if (preset === "ytd")
-    return { from: startOfYearWIBKey(), to: todayWIBKey() };
-  return { from: startOfYearWIBKey(), to: endOfYearWIBKey() };
+  return getDatePresetRange(preset);
 }
 
 export function isSurveyReportPresetActive(
   filter: Pick<SurveyReportFilter, "from" | "to">,
   preset: SurveyReportDatePreset,
 ) {
-  const range = getSurveyReportPresetRange(preset);
-  return filter.from === range.from && filter.to === range.to;
+  return isDatePresetActive(filter, preset);
 }
 
 export function hasActiveSurveyReportFilter(

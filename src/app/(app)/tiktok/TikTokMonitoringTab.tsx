@@ -9,15 +9,15 @@ import {
   Trophy,
   UserX,
   Video,
-  X,
 } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import {
-  MobileDateSummary,
-  MobileFilterToggle,
-} from "@/components/ui/MobileFilterToggle";
+  STANDARD_DATE_PRESETS,
+  isDateRangeInvalid,
+} from "@/lib/filterPresets";
 import { isoToWIBDisplay } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import {
@@ -72,7 +72,7 @@ function StatusBadge({ status }: { status: UploadHealthStatus }) {
   );
 }
 
-function PresetButton({
+function StatusFilterButton({
   active = false,
   onClick,
   children,
@@ -85,9 +85,10 @@ function PresetButton({
     <button
       type="button"
       className={cn(
-        "btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors",
-        active &&
-          "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
+        "inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+        active
+          ? "border-brand bg-brand text-white hover:bg-brand/90"
+          : "border-[color:var(--border)] bg-transparent text-[color:var(--fg)] hover:bg-[color:var(--hover)]",
       )}
       aria-pressed={active}
       onClick={onClick}
@@ -107,6 +108,7 @@ export function TikTokMonitoringTab({
   filterPending,
   onDraftChange,
   onApplyFilter,
+  onApplyPatch,
   onResetFilter,
   onSelectPreset,
   isPresetActive,
@@ -123,6 +125,7 @@ export function TikTokMonitoringTab({
   filterPending: boolean;
   onDraftChange: (key: "from" | "to" | "outlet", value: string) => void;
   onApplyFilter: () => void;
+  onApplyPatch: (patch: Partial<TikTokFilter>) => void;
   onResetFilter: () => void;
   onSelectPreset: (preset: TikTokDatePreset) => void;
   isPresetActive: (preset: TikTokDatePreset) => boolean;
@@ -132,7 +135,6 @@ export function TikTokMonitoringTab({
 }) {
   const outletFilterId = useId();
   const [statusFilter, setStatusFilter] = useState<RadarStatusFilter>("all");
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const hasDraftChanges =
     draftFilter.from !== filter.from ||
@@ -151,90 +153,35 @@ export function TikTokMonitoringTab({
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <MobileFilterToggle
-            open={mobileFilterOpen}
-            onToggle={() => setMobileFilterOpen((o) => !o)}
-            activeCount={filter.outlet ? 1 : 0}
-            desktopTitle="Filter Periode Monitoring"
-            loading={filterPending}
-          />
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-2",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {showReset && (
-              <button
-                type="button"
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-                onClick={onResetFilter}
-              >
-                <X size={14} />
-                Reset
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={() => {
-                onApplyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-
-        <MobileDateSummary
-          open={mobileFilterOpen}
-          from={filter.from}
-          to={filter.to}
-        />
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => onSelectPreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => onSelectPreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => onSelectPreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => onSelectPreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => onSelectPreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-        </div>
-
-        <div
-          className={cn(
-            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3",
-            mobileFilterOpen ? "grid" : "hidden sm:grid",
-          )}
-        >
+      <FilterBar
+        title="Filter Periode Monitoring"
+        from={filter.from}
+        to={filter.to}
+        presets={STANDARD_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={onSelectPreset}
+        activeChips={
+          (role === "super_admin" && filter.outlet
+            ? [
+                {
+                  key: "outlet",
+                  label: "Outlet",
+                  value:
+                    outlets.find((o) => o.id === filter.outlet)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ outlet: "" }),
+                },
+              ]
+            : []) satisfies ActiveFilterChip[]
+        }
+        hasDraftChanges={hasDraftChanges}
+        showReset={showReset}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={onApplyFilter}
+        onReset={onResetFilter}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -262,7 +209,7 @@ export function TikTokMonitoringTab({
             </div>
           )}
         </div>
-      </div>
+      </FilterBar>
 
       {filter.rangeWasReversed && (
         <div className="card p-3 flex items-center gap-2 text-sm">
@@ -381,13 +328,13 @@ export function TikTokMonitoringTab({
                     { key: "active", label: `Aktif (${summary.activeOutlets})` },
                   ] as const
                 ).map((item) => (
-                  <PresetButton
+                  <StatusFilterButton
                     key={item.key}
                     active={statusFilter === item.key}
                     onClick={() => setStatusFilter(item.key)}
                   >
                     {item.label}
-                  </PresetButton>
+                  </StatusFilterButton>
                 ))}
               </div>
             </div>

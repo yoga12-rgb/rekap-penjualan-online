@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import {
   AlertTriangle,
   Gift,
@@ -8,16 +8,16 @@ import {
   Store,
   Trophy,
   Users,
-  X,
 } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import {
-  MobileDateSummary,
-  MobileFilterToggle,
-} from "@/components/ui/MobileFilterToggle";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import { isoToWIBDisplay } from "@/lib/date";
+import {
+  STANDARD_DATE_PRESETS,
+  isDateRangeInvalid,
+} from "@/lib/filterPresets";
 import { cn, formatIDR } from "@/lib/utils";
 import {
   hasActiveBundlingFilter,
@@ -28,31 +28,6 @@ import {
 } from "./bundlingData";
 
 type Option = { id: string; name: string };
-
-function PresetButton({
-  active = false,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors",
-        active &&
-          "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
-      )}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
 
 export function BundlingReportTab({
   role,
@@ -65,6 +40,7 @@ export function BundlingReportTab({
   filterPending,
   onDraftChange,
   onApplyFilter,
+  onApplyPatch,
   onResetFilter,
   onSelectPreset,
   isPresetActive,
@@ -81,6 +57,7 @@ export function BundlingReportTab({
   filterPending: boolean;
   onDraftChange: (key: "from" | "to" | "outlet" | "pkg", value: string) => void;
   onApplyFilter: () => void;
+  onApplyPatch: (patch: Partial<BundlingFilter>) => void;
   onResetFilter: () => void;
   onSelectPreset: (preset: BundlingDatePreset) => void;
   isPresetActive: (preset: BundlingDatePreset) => boolean;
@@ -89,7 +66,6 @@ export function BundlingReportTab({
 }) {
   const outletFilterId = useId();
   const packageFilterId = useId();
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const hasDraftChanges =
     draftFilter.from !== filter.from ||
@@ -106,90 +82,48 @@ export function BundlingReportTab({
 
   return (
     <div className="space-y-4">
-      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <MobileFilterToggle
-            open={mobileFilterOpen}
-            onToggle={() => setMobileFilterOpen((o) => !o)}
-            activeCount={activeExtraFilterCount}
-            desktopTitle="Filter Laporan Bundling"
-            loading={filterPending}
-          />
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-2",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {showReset && (
-              <button
-                type="button"
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-                onClick={onResetFilter}
-              >
-                <X size={14} />
-                Reset
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={() => {
-                onApplyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-
-        <MobileDateSummary
-          open={mobileFilterOpen}
-          from={filter.from}
-          to={filter.to}
-        />
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => onSelectPreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => onSelectPreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => onSelectPreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => onSelectPreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => onSelectPreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-        </div>
-
-        <div
-          className={cn(
-            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4",
-            mobileFilterOpen ? "grid" : "hidden sm:grid",
-          )}
-        >
+      <FilterBar
+        title="Filter Laporan Bundling"
+        from={filter.from}
+        to={filter.to}
+        presets={STANDARD_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={onSelectPreset}
+        activeCount={activeExtraFilterCount}
+        activeChips={[
+          ...(role === "super_admin" && filter.outlet
+            ? [
+                {
+                  key: "outlet",
+                  label: "Outlet",
+                  value:
+                    outlets.find((o) => o.id === filter.outlet)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ outlet: "" }),
+                },
+              ]
+            : []),
+          ...(filter.pkg
+            ? [
+                {
+                  key: "pkg",
+                  label: "Paket",
+                  value:
+                    packages.find((p) => p.id === filter.pkg)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ pkg: "" }),
+                },
+              ]
+            : []),
+        ] satisfies ActiveFilterChip[]}
+        hasDraftChanges={hasDraftChanges}
+        showReset={showReset}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={onApplyFilter}
+        onReset={onResetFilter}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -235,7 +169,7 @@ export function BundlingReportTab({
             </select>
           </div>
         </div>
-      </div>
+      </FilterBar>
 
       {filter.rangeWasReversed && (
         <div className="card p-3 flex items-center gap-2 text-sm">

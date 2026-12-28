@@ -5,15 +5,10 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { toast } from "@/components/Toast";
-import { cn, formatIDR } from "@/lib/utils";
+import { formatIDR } from "@/lib/utils";
 import {
   todayWIBKey,
   daysAgoWIBKey,
-  startOfMonthWIBKey,
-  endOfMonthWIBKey,
-  startOfPreviousMonthWIBKey,
-  endOfPreviousMonthWIBKey,
-  startOfYearWIBKey,
   formatDateKeyID,
 } from "@/lib/date";
 
@@ -25,14 +20,18 @@ import {
   Pencil,
   RefreshCw,
   Trash2,
-  X,
 } from "lucide-react";
 import { deleteAdCost, updateAdCost, upsertAdCost } from "./actions";
+import { Combobox } from "@/components/ui/Combobox";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import {
-  MobileDateSummary,
-  MobileFilterToggle,
-} from "@/components/ui/MobileFilterToggle";
+  STANDARD_DATE_PRESETS,
+  getDatePresetRange,
+  isDatePresetActive,
+  isDateRangeInvalid,
+  type StandardDatePresetKey,
+} from "@/lib/filterPresets";
 import {
   clearScopedFilterParams,
   copyPersistentUrlParams,
@@ -53,7 +52,7 @@ type Row = {
   outlets: { name: string } | null;
   food_merchants: { name: string; color: string | null } | null;
 };
-type DatePreset = "today" | "7d" | "30d" | "month" | "lastMonth" | "ytd";
+type DatePreset = StandardDatePresetKey;
 type AdCostsFilter = {
   from: string;
   to: string;
@@ -137,8 +136,15 @@ export function AdCostsClient({
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, start] = useTransition();
   const [filterPending, startFilterTransition] = useTransition();
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ROWS);
+  const outletOptions = useMemo(
+    () => outlets.map((o) => ({ value: o.id, label: o.name })),
+    [outlets],
+  );
+  const merchantOptions = useMemo(
+    () => merchants.map((m) => ({ value: m.id, label: m.name })),
+    [merchants],
+  );
   const [draftFilter, setDraftFilter] = useState<AdCostsFilter>({
     from: filter.from,
     to: filter.to,
@@ -207,27 +213,12 @@ export function AdCostsClient({
     startFilterTransition(() => router.push(`/ad-costs${queryString(next)}`));
   }
 
-  function getPresetRange(preset: DatePreset) {
-    if (preset === "today") return { from: todayWIBKey(), to: todayWIBKey() };
-    if (preset === "7d") return { from: daysAgoWIBKey(6), to: todayWIBKey() };
-    if (preset === "30d") return { from: daysAgoWIBKey(29), to: todayWIBKey() };
-    if (preset === "month")
-      return { from: startOfMonthWIBKey(), to: endOfMonthWIBKey() };
-    if (preset === "lastMonth")
-      return {
-        from: startOfPreviousMonthWIBKey(),
-        to: endOfPreviousMonthWIBKey(),
-      };
-    return { from: startOfYearWIBKey(), to: todayWIBKey() };
-  }
-
   function isPresetActive(preset: DatePreset) {
-    const range = getPresetRange(preset);
-    return filter.from === range.from && filter.to === range.to;
+    return isDatePresetActive(filter, preset);
   }
 
   function setRangePreset(preset: DatePreset) {
-    const range = getPresetRange(preset);
+    const range = getDatePresetRange(preset);
     const nextFilter = { ...filter, from: range.from, to: range.to };
     setDraftFilter(nextFilter);
     applyFilter(nextFilter);
@@ -294,90 +285,55 @@ export function AdCostsClient({
         </button>
       </div>
 
-      <div className="card p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <MobileFilterToggle
-            open={mobileFilterOpen}
-            onToggle={() => setMobileFilterOpen((o) => !o)}
-            activeCount={[Boolean(filter.outlet), Boolean(filter.merchant)].filter(Boolean).length}
-            desktopTitle="Filter"
-            loading={filterPending}
-          />
-          <div
-            className={cn(
-              "flex flex-wrap gap-2 sm:w-auto",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {showResetFilter && (
-              <button
-                onClick={clearFilter}
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-              >
-                <X size={14} /> Reset
-              </button>
-            )}
-            <button
-              className="btn-primary h-9 flex-1 px-3 text-xs font-semibold shadow-sm sm:flex-none sm:text-sm"
-              onClick={() => {
-                applyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-        <MobileDateSummary
-          open={mobileFilterOpen}
-          from={filter.from}
-          to={filter.to}
-        />
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => setRangePreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => setRangePreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => setRangePreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => setRangePreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => setRangePreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("ytd")}
-            onClick={() => setRangePreset("ytd")}
-          >
-            YTD
-          </PresetButton>
-        </div>
-        <div
-          className={cn(
-            "grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4",
-            mobileFilterOpen ? "grid" : "hidden sm:grid",
-          )}
-        >
+      <FilterBar
+        title="Filter"
+        from={filter.from}
+        to={filter.to}
+        presets={STANDARD_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={setRangePreset}
+        activeChips={[
+          ...(role === "super_admin" && filter.outlet
+            ? [
+                {
+                  key: "outlet",
+                  label: "Outlet",
+                  value:
+                    outlets.find((o) => o.id === filter.outlet)?.name ??
+                    "Terpilih",
+                  onRemove: () => {
+                    const nextFilter = { ...filter, outlet: "" };
+                    setDraftFilter(nextFilter);
+                    applyFilter(nextFilter);
+                  },
+                },
+              ]
+            : []),
+          ...(filter.merchant
+            ? [
+                {
+                  key: "merchant",
+                  label: "Merchant",
+                  value:
+                    merchants.find((m) => m.id === filter.merchant)?.name ??
+                    "Terpilih",
+                  onRemove: () => {
+                    const nextFilter = { ...filter, merchant: "" };
+                    setDraftFilter(nextFilter);
+                    applyFilter(nextFilter);
+                  },
+                },
+              ]
+            : []),
+        ] satisfies ActiveFilterChip[]}
+        hasDraftChanges={hasDraftChanges}
+        showReset={showResetFilter}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={() => applyFilter()}
+        onReset={clearFilter}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <DateRangePicker
             from={draftFilter.from}
             to={draftFilter.to}
@@ -387,39 +343,29 @@ export function AdCostsClient({
           {role === "super_admin" && (
             <div>
               <label htmlFor="ad-filter-outlet" className="label">Outlet</label>
-              <select
+              <Combobox
                 id="ad-filter-outlet"
-                className="input"
+                options={outletOptions}
                 value={draftFilter.outlet}
-                onChange={(e) => setDraftParam("outlet", e.target.value)}
-              >
-                <option value="">Semua outlet</option>
-                {outlets.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setDraftParam("outlet", v)}
+                placeholder="Semua Outlet"
+                clearable
+              />
             </div>
           )}
           <div>
             <label htmlFor="ad-filter-merchant" className="label">Merchant</label>
-            <select
+            <Combobox
               id="ad-filter-merchant"
-              className="input"
+              options={merchantOptions}
               value={draftFilter.merchant}
-              onChange={(e) => setDraftParam("merchant", e.target.value)}
-            >
-              <option value="">Semua merchant</option>
-              {merchants.map((merchant) => (
-                <option key={merchant.id} value={merchant.id}>
-                  {merchant.name}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setDraftParam("merchant", v)}
+              placeholder="Semua Merchant"
+              clearable
+            />
           </div>
         </div>
-      </div>
+      </FilterBar>
 
       {filter.rangeWasReversed && (
         <div className="card p-3 flex items-center gap-2 text-sm">
@@ -653,37 +599,6 @@ export function AdCostsClient({
         busy={pending}
       />
     </div>
-  );
-}
-
-function PresetButton({
-  active = false,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={`btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors ${
-        active
-          ? "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700"
-          : ""
-      }`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {active && (
-        <span
-          className="h-1.5 w-1.5 rounded-full bg-current"
-          aria-hidden="true"
-        />
-      )}
-      {children}
-    </button>
   );
 }
 

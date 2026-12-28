@@ -1,26 +1,21 @@
 import {
   WIB_OFFSET,
   WIB_TZ,
-  daysAgoWIBKey,
   endOfMonthWIBKey,
-  endOfPreviousMonthWIBKey,
   isValidDateKey,
   startOfMonthWIBKey,
-  startOfPreviousMonthWIBKey,
-  todayWIBKey,
 } from "@/lib/date";
+import {
+  getDatePresetRange,
+  type StandardDatePresetKey,
+} from "@/lib/filterPresets";
 import type { GoogleReviewSnapshot } from "@/lib/googleReview";
 
 export type { GoogleReviewSnapshot };
 
 export type StatementTab = "list" | "input" | "report" | "manage";
 export type StatementStatus = "pending_spv" | "approved" | "rejected";
-export type StatementDatePreset =
-  | "today"
-  | "7d"
-  | "30d"
-  | "month"
-  | "lastMonth";
+export type StatementDatePreset = StandardDatePresetKey;
 
 export type StatementCategory = {
   id: string;
@@ -218,23 +213,7 @@ export function getStatementDefaultRange(): { from: string; to: string } {
 export function getStatementPresetRange(
   preset: StatementDatePreset,
 ): { from: string; to: string } {
-  switch (preset) {
-    case "today": {
-      const today = todayWIBKey();
-      return { from: today, to: today };
-    }
-    case "7d":
-      return { from: daysAgoWIBKey(6), to: todayWIBKey() };
-    case "30d":
-      return { from: daysAgoWIBKey(29), to: todayWIBKey() };
-    case "month":
-      return { from: startOfMonthWIBKey(), to: endOfMonthWIBKey() };
-    case "lastMonth":
-      return {
-        from: startOfPreviousMonthWIBKey(),
-        to: endOfPreviousMonthWIBKey(),
-      };
-  }
+  return getDatePresetRange(preset);
 }
 
 export function hasActiveStatementFilter(filter: StatementFilter): boolean {

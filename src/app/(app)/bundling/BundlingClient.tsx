@@ -172,6 +172,19 @@ export function BundlingClient({
     [filter, navigate, visibleTab],
   );
 
+  const applyFilterPatch = useCallback(
+    (patch: Partial<BundlingFilter>) => {
+      const nextFilter: BundlingFilter = {
+        ...filter,
+        ...patch,
+        tab: visibleTab,
+      };
+      setDraftFilter(nextFilter);
+      navigate(nextFilter);
+    },
+    [filter, navigate, visibleTab],
+  );
+
   const isPresetActive = useCallback(
     (preset: BundlingDatePreset) => {
       const range = getBundlingPresetRange(preset);
@@ -245,6 +258,7 @@ export function BundlingClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onSelectPreset={selectPreset}
           isPresetActive={isPresetActive}
@@ -265,6 +279,7 @@ export function BundlingClient({
           filterPending={filterPending}
           onDraftChange={setDraftParam}
           onApplyFilter={() => applyFilter()}
+          onApplyPatch={applyFilterPatch}
           onResetFilter={resetFilter}
           onSelectPreset={selectPreset}
           isPresetActive={isPresetActive}

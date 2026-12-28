@@ -25,11 +25,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import { Modal } from "@/components/ui/Modal";
 import {
-  MobileDateSummary,
-  MobileFilterToggle,
-} from "@/components/ui/MobileFilterToggle";
+  STANDARD_DATE_PRESETS,
+  isDateRangeInvalid,
+} from "@/lib/filterPresets";
 import { SignaturePad } from "@/components/ui/SignaturePad";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
@@ -236,31 +237,6 @@ function useStatementSignatures(statement: ProductStatement) {
   };
 }
 
-function PresetButton({
-  active = false,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "btn-outline px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors",
-        active &&
-          "border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
-      )}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
-
 type EditItem = {
   key: string;
   mode: "master" | "manual";
@@ -292,6 +268,7 @@ export function StatementListTab({
   filterPending,
   onDraftChange,
   onApplyFilter,
+  onApplyPatch,
   onResetFilter,
   onQuickFilterPending,
   onSelectPreset,
@@ -317,6 +294,7 @@ export function StatementListTab({
     value: string,
   ) => void;
   onApplyFilter: () => void;
+  onApplyPatch: (patch: Partial<StatementFilter>) => void;
   onResetFilter: () => void;
   onQuickFilterPending: () => void;
   onSelectPreset: (preset: StatementDatePreset) => void;
@@ -327,7 +305,6 @@ export function StatementListTab({
   const baseId = useId();
   const isAdmin = role === "super_admin";
   const [searchQuery, setSearchQuery] = useState("");
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   // Active modals
   const [detailStatement, setDetailStatement] = useState<ProductStatement | null>(
@@ -448,168 +425,158 @@ export function StatementListTab({
       )}
 
       {/* Filter Bar */}
-      <div className="card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <MobileFilterToggle
-            open={mobileFilterOpen}
-            onToggle={() => setMobileFilterOpen((o) => !o)}
-            activeCount={activeExtraFilterCount}
-            desktopTitle="Filter Surat Pernyataan"
-            loading={filterPending}
+      <FilterBar
+        title="Filter Surat Pernyataan"
+        from={filter.from}
+        to={filter.to}
+        presets={STANDARD_DATE_PRESETS}
+        isPresetActive={isPresetActive}
+        onSelectPreset={onSelectPreset}
+        activeCount={activeExtraFilterCount}
+        activeChips={[
+          ...(isAdmin && filter.outlet
+            ? [
+                {
+                  key: "outlet",
+                  label: "Outlet",
+                  value:
+                    outlets.find((o) => o.id === filter.outlet)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ outlet: "" }),
+                },
+              ]
+            : []),
+          ...(filter.category
+            ? [
+                {
+                  key: "category",
+                  label: "Kategori",
+                  value:
+                    categories.find((c) => c.id === filter.category)?.name ??
+                    "Terpilih",
+                  onRemove: () => onApplyPatch({ category: "" }),
+                },
+              ]
+            : []),
+          ...(filter.status
+            ? [
+                {
+                  key: "status",
+                  label: "Status",
+                  value:
+                    filter.status === "pending_spv"
+                      ? "Menunggu SPV"
+                      : filter.status === "approved"
+                        ? "Disetujui SPV"
+                        : "Ditolak SPV",
+                  onRemove: () => onApplyPatch({ status: "" }),
+                },
+              ]
+            : []),
+          ...(searchQuery.trim()
+            ? [
+                {
+                  key: "search",
+                  label: "Cari",
+                  value: searchQuery.trim(),
+                  onRemove: () => setSearchQuery(""),
+                },
+              ]
+            : []),
+        ] satisfies ActiveFilterChip[]}
+        hasDraftChanges={hasDraftChanges}
+        showReset={showReset}
+        loading={filterPending}
+        applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
+        onApply={onApplyFilter}
+        onReset={onResetFilter}
+        secondarySection={{
+          label: "Pencarian cepat (langsung berlaku)",
+          children: (
+            <div className="relative w-full sm:w-80">
+              <label className="sr-only" htmlFor={`${baseId}-search`}>
+                Cari surat pernyataan
+              </label>
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                style={{ color: "var(--muted)" }}
+              />
+              <input
+                id={`${baseId}-search`}
+                type="search"
+                className="input pl-9 h-9 text-base sm:text-sm"
+                placeholder="Cari no. surat, kasir, produk..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+          ),
+        }}
+      >
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <DateRangePicker
+            from={draftFilter.from}
+            to={draftFilter.to}
+            onFromChange={(val) => onDraftChange("from", val)}
+            onToChange={(val) => onDraftChange("to", val)}
           />
-          <div
-            className={cn(
-              "flex flex-wrap gap-2",
-              !mobileFilterOpen && !hasDraftChanges && "hidden sm:flex",
-            )}
-          >
-            {showReset && (
-              <button
-                type="button"
-                className="btn-ghost h-9 px-3 text-xs sm:text-sm"
-                onClick={onResetFilter}
-              >
-                <X size={14} />
-                Reset
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-primary h-9 px-3 text-xs sm:text-sm"
-              onClick={() => {
-                onApplyFilter();
-                setMobileFilterOpen(false);
-              }}
-              disabled={!hasDraftChanges || filterPending}
-            >
-              Terapkan Filter
-            </button>
-          </div>
-        </div>
-
-        <MobileDateSummary
-          open={mobileFilterOpen}
-          from={filter.from}
-          to={filter.to}
-        />
-
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          <PresetButton
-            active={isPresetActive("today")}
-            onClick={() => onSelectPreset("today")}
-          >
-            Hari ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("7d")}
-            onClick={() => onSelectPreset("7d")}
-          >
-            7H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("30d")}
-            onClick={() => onSelectPreset("30d")}
-          >
-            30H
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("month")}
-            onClick={() => onSelectPreset("month")}
-          >
-            Bulan ini
-          </PresetButton>
-          <PresetButton
-            active={isPresetActive("lastMonth")}
-            onClick={() => onSelectPreset("lastMonth")}
-          >
-            Bulan lalu
-          </PresetButton>
-        </div>
-
-        <div className={cn("space-y-2.5", !mobileFilterOpen && "hidden sm:block")}>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <DateRangePicker
-              from={draftFilter.from}
-              to={draftFilter.to}
-              onFromChange={(val) => onDraftChange("from", val)}
-              onToChange={(val) => onDraftChange("to", val)}
-            />
-            {isAdmin && (
-              <div>
-                <label className="label" htmlFor={`${baseId}-outlet`}>
-                  Outlet
-                </label>
-                <select
-                  id={`${baseId}-outlet`}
-                  className="input"
-                  value={draftFilter.outlet}
-                  onChange={(e) => onDraftChange("outlet", e.target.value)}
-                >
-                  <option value="">Semua outlet</option>
-                  {outlets.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+          {isAdmin && (
             <div>
-              <label className="label" htmlFor={`${baseId}-category`}>
-                Kategori
+              <label className="label" htmlFor={`${baseId}-outlet`}>
+                Outlet
               </label>
               <select
-                id={`${baseId}-category`}
+                id={`${baseId}-outlet`}
                 className="input"
-                value={draftFilter.category}
-                onChange={(e) => onDraftChange("category", e.target.value)}
+                value={draftFilter.outlet}
+                onChange={(e) => onDraftChange("outlet", e.target.value)}
               >
-                <option value="">Semua kategori</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
+                <option value="">Semua outlet</option>
+                {outlets.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
                   </option>
                 ))}
               </select>
             </div>
-            <div>
-              <label className="label" htmlFor={`${baseId}-status`}>
-                Status
-              </label>
-              <select
-                id={`${baseId}-status`}
-                className="input"
-                value={draftFilter.status}
-                onChange={(e) => onDraftChange("status", e.target.value)}
-              >
-                <option value="">Semua status</option>
-                <option value="pending_spv">Menunggu SPV</option>
-                <option value="approved">Disetujui SPV</option>
-                <option value="rejected">Ditolak SPV</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="relative w-full sm:w-72">
-            <label className="sr-only" htmlFor={`${baseId}-search`}>
-              Cari surat pernyataan
+          )}
+          <div>
+            <label className="label" htmlFor={`${baseId}-category`}>
+              Kategori
             </label>
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
-              style={{ color: "var(--muted)" }}
-            />
-            <input
-              id={`${baseId}-search`}
-              type="search"
-              className="input pl-9 h-9 text-base sm:text-sm"
-              placeholder="Cari no. surat, kasir, produk..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+            <select
+              id={`${baseId}-category`}
+              className="input"
+              value={draftFilter.category}
+              onChange={(e) => onDraftChange("category", e.target.value)}
+            >
+              <option value="">Semua kategori</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor={`${baseId}-status`}>
+              Status
+            </label>
+            <select
+              id={`${baseId}-status`}
+              className="input"
+              value={draftFilter.status}
+              onChange={(e) => onDraftChange("status", e.target.value)}
+            >
+              <option value="">Semua status</option>
+              <option value="pending_spv">Menunggu SPV</option>
+              <option value="approved">Disetujui SPV</option>
+              <option value="rejected">Ditolak SPV</option>
+            </select>
           </div>
         </div>
-      </div>
+      </FilterBar>
 
       {loadError && (
         <ErrorState

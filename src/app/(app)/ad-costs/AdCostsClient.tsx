@@ -633,7 +633,7 @@ function AdCostForm({
       }}
       className="space-y-3"
     >
-      <div>
+      <div className="min-w-0">
         <label htmlFor="ad-cost-date" className="label">Tanggal</label>
         <input
           id="ad-cost-date"

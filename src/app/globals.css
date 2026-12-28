@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --bg: #f8fafc;
   --fg: #0f172a;
   --card: #ffffff;
@@ -15,6 +16,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg: #0b1220;
   --fg: #e2e8f0;
   --card: #111827;
@@ -85,11 +87,53 @@ html, body { background: var(--bg); color: var(--fg); }
   .btn-danger  { @apply btn bg-red-600 text-white hover:bg-red-700; }
 
   .input {
-    @apply w-full rounded-xl px-3 py-2 text-base outline-none focus:border-brand focus:ring-2 focus:ring-red-100 dark:focus:ring-red-900/30 sm:text-sm;
+    @apply block w-full max-w-full min-w-0 rounded-xl px-3 py-2 text-base outline-none focus:border-brand focus:ring-2 focus:ring-red-100 dark:focus:ring-red-900/30 sm:text-sm;
+    box-sizing: border-box;
     background-color: color-mix(in oklab, var(--card) 94%, var(--bg));
     color: var(--fg);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-control);
+  }
+
+  input.input[type="date"],
+  input.input[type="datetime-local"],
+  input.input[type="time"],
+  input.input[type="month"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.625rem;
+    line-height: 1.5;
+    text-align: left;
+    overflow: hidden;
+  }
+
+  @media (min-width: 640px) {
+    input.input[type="date"],
+    input.input[type="datetime-local"],
+    input.input[type="time"],
+    input.input[type="month"] {
+      min-height: 2.375rem;
+    }
+  }
+
+  input.input[type="date"]::-webkit-date-and-time-value,
+  input.input[type="datetime-local"]::-webkit-date-and-time-value,
+  input.input[type="time"]::-webkit-date-and-time-value,
+  input.input[type="month"]::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+    min-height: 1.5em;
+  }
+
+  input.input[type="date"]::-webkit-datetime-edit,
+  input.input[type="datetime-local"]::-webkit-datetime-edit,
+  input.input[type="time"]::-webkit-datetime-edit,
+  input.input[type="month"]::-webkit-datetime-edit {
+    padding: 0;
   }
   .label { @apply text-sm font-medium; color: var(--fg); }
 

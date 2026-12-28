@@ -100,7 +100,8 @@ Jangan gunakan `rounded-md` atau `rounded` polos untuk kartu, panel, tombol, inp
 - **Tabel Lebar → Kartu di Layar Kecil:**
   - Tabel sedang (≤ 5 kolom): kartu di `sm:hidden`, tabel di `hidden sm:block`.
   - Tabel sangat lebar (multi-merchant/produk): kartu `grid-cols-1 gap-3 md:grid-cols-2 lg:hidden`, tabel di `hidden lg:block`.
-- **Filter Mobile:** Gunakan pola collapsible dengan `MobileFilterToggle` dan `MobileDateSummary` (`src/components/ui/MobileFilterToggle.tsx`).
+- **Filter Mobile:** Gunakan pola collapsible dengan `MobileFilterToggle` / `FilterBar` (`src/components/ui/FilterBar.tsx`).
+- **Input Tanggal/Waktu di iOS Safari:** Seluruh wrapper grid/flex untuk `<input type="date">` / `<input type="datetime-local">` wajib memakai `min-w-0` agar tidak *offside* di WebKit (aturan `-webkit-appearance: none`, `color-scheme`, dan rata kiri sudah dikelola global di `src/app/globals.css`).
 - **Peta Pihak Ketiga (Leaflet):**
   - Muat dengan `next/dynamic(..., { ssr: false })`.
   - Gunakan custom SVG `L.divIcon` (jangan gambar default Leaflet).

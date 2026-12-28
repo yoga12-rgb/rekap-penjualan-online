@@ -140,7 +140,7 @@ export function FilterBar<T extends DatePresetKey = DatePresetKey>({
   const dateSummary = formatDateRangeSummary(from, to);
 
   return (
-    <div className="card p-3 sm:p-3.5 space-y-2.5">
+    <div className="card min-w-0 p-3 sm:p-3.5 space-y-2.5">
       {/* Baris 1: Header & tombol aksi */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -241,7 +241,7 @@ export function FilterBar<T extends DatePresetKey = DatePresetKey>({
       )}
 
       {/* Baris 4: Field input utama (+ lanjutan & saringan cepat) */}
-      <div className={cn("space-y-2.5", !mobileOpen && "hidden sm:block")}>
+      <div className={cn("min-w-0 space-y-2.5", !mobileOpen && "hidden sm:block")}>
         {children}
 
         {advancedSection && (

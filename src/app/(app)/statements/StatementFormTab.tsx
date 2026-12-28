@@ -637,7 +637,7 @@ export function StatementFormTab({
           </div>
         )}
 
-        <div>
+        <div className="min-w-0">
           <label className="label" htmlFor={`${baseId}-date`}>
             Tanggal Surat
           </label>

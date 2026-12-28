@@ -413,7 +413,7 @@ export function TikTokLogsTab({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <label className="label" htmlFor={`${baseId}-uploaded-at`}>
                 Tanggal &amp; Jam Upload (WIB)
@@ -1082,7 +1082,7 @@ function EditLogForm({
         />
       </div>
 
-      <div>
+      <div className="min-w-0">
         <label className="label" htmlFor={`${editId}-uploaded-at`}>
           Tanggal &amp; Jam Upload (WIB)
         </label>

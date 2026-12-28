@@ -27,8 +27,8 @@ export function DateRangePicker({
 
   return (
     <>
-      <div>
-        <label className="label" htmlFor={fromId}>
+      <div className="min-w-0">
+        <label className="label mb-1 block" htmlFor={fromId}>
           {fromLabel}
         </label>
         <input
@@ -40,8 +40,8 @@ export function DateRangePicker({
           aria-invalid={invalid || undefined}
         />
       </div>
-      <div>
-        <label className="label" htmlFor={toId}>
+      <div className="min-w-0">
+        <label className="label mb-1 block" htmlFor={toId}>
           {toLabel}
         </label>
         <input

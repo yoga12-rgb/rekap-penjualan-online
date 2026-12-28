@@ -351,7 +351,7 @@ export function BundlingInputTab({
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
               <label className="label" htmlFor={`${baseId}-sold-at`}>
                 Tanggal &amp; Jam (WIB)
@@ -1075,7 +1075,7 @@ function EditSaleForm({
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label className="label" htmlFor={`${editId}-sold-at`}>
             Tanggal &amp; Jam (WIB)
           </label>

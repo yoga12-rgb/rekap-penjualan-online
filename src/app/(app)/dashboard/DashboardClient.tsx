@@ -21,6 +21,7 @@ import {
   daysAgoWIBKey,
 } from "@/lib/date";
 import { AlertCircle, FileSpreadsheet, RefreshCw } from "lucide-react";
+import { RefreshButton } from "@/components/ui/RefreshButton";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import {
@@ -612,19 +613,22 @@ export function DashboardClient({
             Ringkasan omset, potongan, biaya iklan, dan performa outlet.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-outline h-9 shrink-0 px-3 text-xs sm:text-sm"
-          onClick={exportCsv}
-          disabled={
-            !hasSummaryRows ||
-            isExporting ||
-            (activeTab === "insights" && (filter.compMode || "auto") === "none")
-          }
-        >
-          <FileSpreadsheet size={15} aria-hidden="true" />
-          {isExporting ? "Exporting..." : `Export ${TAB_LABELS[activeTab]}`}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <RefreshButton />
+          <button
+            type="button"
+            className="btn-outline h-9 shrink-0 px-3 text-xs sm:text-sm"
+            onClick={exportCsv}
+            disabled={
+              !hasSummaryRows ||
+              isExporting ||
+              (activeTab === "insights" && (filter.compMode || "auto") === "none")
+            }
+          >
+            <FileSpreadsheet size={15} aria-hidden="true" />
+            {isExporting ? "Exporting..." : `Export ${TAB_LABELS[activeTab]}`}
+          </button>
+        </div>
       </div>
 
       <FilterBar

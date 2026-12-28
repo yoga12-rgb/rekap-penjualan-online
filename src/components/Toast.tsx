@@ -170,13 +170,14 @@ export function ToastHost() {
                 resumeTimer(i.id);
               }
             }}
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-sm shadow-lg transition-all ${TONE[i.t]}`}
+            className={`animate-toast-in pointer-events-auto flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm transition-all ${TONE[i.t]}`}
+            style={{ boxShadow: "var(--shadow-popover)" }}
           >
             <Icon size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1 break-words leading-snug">{i.m}</span>
             <button
               type="button"
-              className="inline-flex h-7 w-7 -mr-1.5 -mt-0.5 shrink-0 items-center justify-center rounded-md opacity-80 transition hover:bg-white/15 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              className="inline-flex h-7 w-7 -mr-1.5 -mt-0.5 shrink-0 items-center justify-center rounded-lg opacity-80 transition hover:bg-white/15 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
               onClick={() => dismiss(i.id)}
               aria-label="Tutup notifikasi"
             >

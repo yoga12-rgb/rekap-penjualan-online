@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { isTopModal, popModal, pushModal } from "@/lib/modalStack";
@@ -41,8 +41,24 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   const modalIdRef = useRef<symbol | null>(null);
   const titleId = useId();
+  const [isMounted, setIsMounted] = useState(open);
 
   useScrollLock(open);
+
+  useEffect(() => {
+    if (open) {
+      setIsMounted(true);
+      return;
+    }
+    if (!isMounted) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      setIsMounted(false);
+    }, prefersReduced ? 0 : 160);
+    return () => window.clearTimeout(timer);
+  }, [open, isMounted]);
 
   // Selalu simpan onClose terbaru agar listener tidak perlu di-rebind.
   useEffect(() => {
@@ -108,7 +124,7 @@ export function Modal({
     triggerRef.current = null;
   }, [open]);
 
-  if (!open) return null;
+  if (!open && !isMounted) return null;
 
   const maxWidth = size === "xl" ? "56rem" : size === "lg" ? "42rem" : "32rem";
   const panelSizeClass = bodyScroll
@@ -117,7 +133,12 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/65 sm:p-4"
+      aria-hidden={!open || undefined}
+      className={`fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/65 sm:p-4 ${
+        open
+          ? "animate-modal-backdrop-in pointer-events-auto"
+          : "animate-modal-backdrop-out pointer-events-none"
+      }`}
       onClick={() => {
         if (closeOnBackdrop) onClose();
       }}
@@ -128,7 +149,9 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`card flex w-screen max-w-[100vw] flex-col overflow-hidden p-4 shadow-2xl outline-none sm:w-full sm:max-w-[var(--modal-max-width)] sm:p-5 ${panelSizeClass}`}
+        className={`card flex w-screen max-w-[100vw] flex-col overflow-hidden p-4 shadow-2xl outline-none sm:w-full sm:max-w-[var(--modal-max-width)] sm:p-5 ${panelSizeClass} ${
+          open ? "animate-modal-panel-in" : "animate-modal-panel-out"
+        }`}
         style={{ "--modal-max-width": maxWidth } as CSSProperties}
         onClick={(e) => e.stopPropagation()}
       >

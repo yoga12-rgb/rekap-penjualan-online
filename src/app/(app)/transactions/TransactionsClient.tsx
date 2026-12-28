@@ -11,6 +11,8 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { RefreshButton } from "@/components/ui/RefreshButton";
+import { BackToTop } from "@/components/ui/BackToTop";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import {
@@ -38,6 +40,9 @@ import {
   AlertCircle,
   Loader2,
   FileSpreadsheet,
+  Copy,
+  Check,
+  CopyPlus,
 } from "lucide-react";
 import { createOrder, updateOrder, deleteOrder } from "./actions";
 import { MerchantBadge } from "@/components/MerchantBadge";
@@ -63,6 +68,18 @@ import {
   type TransactionSummary,
   type TransactionVariant,
 } from "./transactionData";
+import {
+  buildDuplicateOrderSeed,
+  buildSaveAndNewResetState,
+  formatNumberInput,
+  getMerchantVariantPrice,
+  isCreateOrderDirty,
+  isEditOrderDirty,
+  parseNumberInput,
+  type EditOrderSnapshot,
+  type OrderCreateSeed,
+  type OrderFormItem,
+} from "./transactionFormUtils";
 
 type Option = TransactionOption;
 type Merchant = TransactionMerchant;
@@ -99,7 +116,7 @@ type SavedOrderDraft = {
   netIncome: string;
   isFake: boolean;
   companyExpense: string;
-  items: Item[];
+  items: OrderFormItem[];
 };
 const VIRTUAL_CARD_STYLE = {
   contentVisibility: "auto",
@@ -148,10 +165,18 @@ export function TransactionsClient({
   const addTransactionButtonRef = useRef<HTMLButtonElement>(null);
   const filterBarRef = useRef<HTMLDivElement>(null);
   const [openCreate, setOpenCreate] = useState(false);
+  const [duplicateSeed, setDuplicateSeed] = useState<OrderCreateSeed | null>(
+    null,
+  );
+  const [createModalKey, setCreateModalKey] = useState(0);
   const [createFormDirty, setCreateFormDirty] = useState(false);
   const [confirmCloseCreate, setConfirmCloseCreate] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Group | null>(null);
+  const [editFormDirty, setEditFormDirty] = useState(false);
+  const [confirmCloseEdit, setConfirmCloseEdit] = useState(false);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [filterPending, startFilterTransition] = useTransition();
   const [deletePending, startDelete] = useTransition();
   const [deletingOrder, setDeletingOrder] = useState<Group | null>(null);
@@ -421,6 +446,45 @@ export function TransactionsClient({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function copyOrderNumber(orderId: string, orderNumber: string) {
+    try {
+      await navigator.clipboard.writeText(orderNumber);
+      setCopiedOrderId(orderId);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedOrderId(null);
+        copyTimerRef.current = null;
+      }, 1500);
+      toast(`Nomor pesanan ${orderNumber} disalin`, "success");
+    } catch {
+      toast("Gagal menyalin nomor pesanan", "error");
+    }
+  }
+
+  function handleDuplicateOrder(group: Group) {
+    const seed = buildDuplicateOrderSeed(
+      group,
+      role,
+      myOutletId,
+      variants,
+      new Date().toISOString(),
+    );
+    setDuplicateSeed(seed);
+    setCreateFormDirty(false);
+    setCreateModalKey((k) => k + 1);
+    setOpenCreate(true);
+  }
+
   async function onConfirmDeleteOrder() {
     if (!deletingOrder) return;
     startDelete(async () => {
@@ -435,6 +499,7 @@ export function TransactionsClient({
   function closeCreateModalAndFocusAddButton() {
     setConfirmCloseCreate(false);
     setCreateFormDirty(false);
+    setDuplicateSeed(null);
     setOpenCreate(false);
     requestAnimationFrame(() => {
       addTransactionButtonRef.current?.focus();
@@ -453,6 +518,7 @@ export function TransactionsClient({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Transaksi</h1>
         <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton />
           <button
             className="btn-outline"
             onClick={exportExcel}
@@ -468,7 +534,12 @@ export function TransactionsClient({
           <button
             ref={addTransactionButtonRef}
             className="btn-primary"
-            onClick={() => setOpenCreate(true)}
+            onClick={() => {
+              setDuplicateSeed(null);
+              setCreateFormDirty(false);
+              setCreateModalKey((k) => k + 1);
+              setOpenCreate(true);
+            }}
           >
             <Plus size={16} /> Tambah Transaksi
           </button>
@@ -708,10 +779,9 @@ export function TransactionsClient({
                 style={{ backgroundColor: theme.bg }}
               />
               <div
-                className="flex flex-col gap-2 mb-3 rounded-md border px-3 py-2.5"
+                className="flex flex-col gap-2 mb-3 rounded-xl px-3 py-2.5"
                 style={{
-                  borderColor: theme.ring,
-                  backgroundColor: `color-mix(in srgb, ${theme.bg} 5%, var(--card))`,
+                  backgroundColor: `color-mix(in srgb, ${theme.bg} 7%, var(--card))`,
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -720,9 +790,32 @@ export function TransactionsClient({
                       {g.outlet}
                     </div>
                     <div className="text-xs sm:text-sm flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-700 dark:text-slate-300">
-                      <span>{isoToWIBDisplay(g.date)}</span>
+                      <span className="tabular-nums">{isoToWIBDisplay(g.date)}</span>
                       {g.orderNumber && (
-                        <span className="badge">No. {g.orderNumber}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyOrderNumber(g.order_id, g.orderNumber!)
+                          }
+                          title="Salin nomor pesanan"
+                          aria-label={`Salin nomor pesanan ${g.orderNumber}`}
+                          className="badge inline-flex items-center gap-1 tabular-nums transition hover:bg-slate-200/80 dark:hover:bg-slate-700/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                        >
+                          <span>No. {g.orderNumber}</span>
+                          {copiedOrderId === g.order_id ? (
+                            <Check
+                              size={11}
+                              className="text-emerald-600 dark:text-emerald-400"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Copy
+                              size={11}
+                              className="opacity-70"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
                       )}
                       {g.is_fake && (
                         <span className="badge border-red-200 bg-red-100 text-red-800 dark:border-red-900/30 dark:bg-red-900/40 dark:text-red-200">
@@ -734,32 +827,48 @@ export function TransactionsClient({
                         color={g.merchantColor}
                         solid
                       />
-                      <span className="badge">
+                      <span className="badge tabular-nums">
                         {g.qty.toLocaleString("id-ID")} QTY
                       </span>
-                      <span className="badge">
+                      <span className="badge tabular-nums">
                         {g.rows.length.toLocaleString("id-ID")} item
                       </span>
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <button
+                      type="button"
                       className="btn-ghost"
-                      onClick={() => setEditingOrder(g)}
+                      onClick={() => handleDuplicateOrder(g)}
+                      title="Duplikat transaksi"
+                      aria-label="Duplikat transaksi"
+                    >
+                      <CopyPlus size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        setEditFormDirty(false);
+                        setEditingOrder(g);
+                      }}
                       title="Edit transaksi"
+                      aria-label="Edit transaksi"
                     >
                       <Pencil size={16} />
                     </button>
                     <button
+                      type="button"
                       className="btn-ghost text-red-600 dark:text-red-400"
                       onClick={() => setDeletingOrder(g)}
                       title="Hapus transaksi"
+                      aria-label="Hapus transaksi"
                     >
                       <Trash2 size={16} />
                     </button>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm tabular-nums">
                   <span className="text-slate-700 dark:text-slate-300">
                     Omset:{" "}
                     <b className="font-bold text-slate-950 dark:text-white">
@@ -789,22 +898,21 @@ export function TransactionsClient({
                   {g.rows.map((r) => (
                     <div
                       key={r.id}
-                      className="rounded-md border p-2.5 flex items-start justify-between gap-2"
-                      style={{ borderColor: "var(--border)" }}
+                      className="rounded-xl bg-slate-50/90 p-2.5 dark:bg-slate-800/45 flex items-start justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-medium truncate">
                           {r.product_variants?.name}
                         </div>
                         <div
-                          className="text-xs mt-0.5"
+                          className="text-xs mt-0.5 tabular-nums"
                           style={{ color: "var(--muted)" }}
                         >
                           {r.qty} × {formatIDR(r.initial_price)} ={" "}
                           <b>{formatIDR(r.qty * r.initial_price)}</b>
                         </div>
                         <div
-                          className="text-xs"
+                          className="text-xs tabular-nums"
                           style={{ color: "var(--muted)" }}
                         >
                           Potongan/Komisi: {formatIDR(r.deduction_fee)} (
@@ -835,8 +943,8 @@ export function TransactionsClient({
                 <div
                   className={
                     isDesktop === null
-                      ? "hidden sm:block overflow-auto rounded-md border"
-                      : "overflow-auto rounded-md border"
+                      ? "hidden sm:block overflow-auto rounded-xl border"
+                      : "overflow-auto rounded-xl border"
                   }
                   style={{ borderColor: "var(--border)" }}
                 >
@@ -931,20 +1039,24 @@ export function TransactionsClient({
           if (createFormDirty) {
             setConfirmCloseCreate(true);
           } else {
+            setDuplicateSeed(null);
             setOpenCreate(false);
           }
         }}
-        title="Tambah Transaksi"
+        title={duplicateSeed ? "Duplikat Transaksi" : "Tambah Transaksi"}
         size="xl"
         bodyScroll={false}
       >
         <CreateOrderForm
+          key={createModalKey}
           role={role}
           myOutletId={myOutletId}
           outlets={outlets}
           merchants={merchants}
           variants={variants}
+          initialSeed={duplicateSeed}
           onDirtyChange={setCreateFormDirty}
+          onSavedContinue={() => router.refresh()}
           onDone={closeCreateModalAndFocusAddButton}
         />
       </Modal>
@@ -955,6 +1067,7 @@ export function TransactionsClient({
         onConfirm={() => {
           setConfirmCloseCreate(false);
           setCreateFormDirty(false);
+          setDuplicateSeed(null);
           setOpenCreate(false);
         }}
         title="Tutup form tambah transaksi?"
@@ -966,7 +1079,13 @@ export function TransactionsClient({
 
       <Modal
         open={!!editingOrder}
-        onClose={() => setEditingOrder(null)}
+        onClose={() => {
+          if (editFormDirty) {
+            setConfirmCloseEdit(true);
+          } else {
+            setEditingOrder(null);
+          }
+        }}
         title="Edit Transaksi"
         size="xl"
       >
@@ -978,12 +1097,29 @@ export function TransactionsClient({
             merchants={merchants}
             variants={variants}
             group={editingOrder}
+            onDirtyChange={setEditFormDirty}
             onDone={() => {
+              setEditFormDirty(false);
               setEditingOrder(null);
             }}
           />
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmCloseEdit}
+        onClose={() => setConfirmCloseEdit(false)}
+        onConfirm={() => {
+          setConfirmCloseEdit(false);
+          setEditFormDirty(false);
+          setEditingOrder(null);
+        }}
+        title="Buang perubahan transaksi?"
+        message="Perubahan yang belum disimpan akan hilang jika jendela ditutup."
+        confirmText="Buang Perubahan"
+        cancelText="Lanjut Mengedit"
+        danger={true}
+      />
 
       <Modal
         open={!!deletingOrder}
@@ -995,7 +1131,7 @@ export function TransactionsClient({
       >
         {deletingOrder && (
           <div className="space-y-4">
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
               <div className="flex items-start gap-2">
                 <AlertCircle size={18} className="mt-0.5 shrink-0" />
                 <div className="space-y-1">
@@ -1011,13 +1147,13 @@ export function TransactionsClient({
             </div>
 
             <div
-              className="rounded-md border p-3 text-sm"
+              className="rounded-xl border p-3 text-sm"
               style={{
                 borderColor: "var(--border)",
                 backgroundColor: "var(--bg)",
               }}
             >
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 tabular-nums">
                 <div style={{ color: "var(--muted)" }}>Outlet</div>
                 <div className="text-right font-medium">
                   {deletingOrder.outlet || "-"}
@@ -1064,19 +1200,23 @@ export function TransactionsClient({
       </Modal>
 
       {showFloatingFilter && (
-        <button
-          type="button"
-          className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-6 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg transition hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-red-300 dark:focus:ring-red-900"
-          style={{
-            backgroundColor: "var(--card)",
-            borderColor: "var(--border)",
-            color: "var(--fg)",
-          }}
-          onClick={scrollToFilterBar}
-        >
-          <Filter size={16} />
-          Filter
-        </button>
+        <div className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-6 z-40 flex items-center gap-2 print:hidden">
+          <BackToTop inline />
+          <button
+            type="button"
+            className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+            style={{
+              backgroundColor: "var(--card)",
+              borderColor: "var(--border)",
+              color: "var(--fg)",
+              boxShadow: "var(--shadow-popover)",
+            }}
+            onClick={scrollToFilterBar}
+          >
+            <Filter size={16} aria-hidden="true" />
+            Filter
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1086,47 +1226,12 @@ export function TransactionsClient({
  * Create form: multi-varian dengan 1 nominal pendapatan bersih
  * ============================================================ */
 
-type Item = {
-  key: number;
-  id?: string;
-  product_variant_id: string;
-  qty: number;
-  initial_price: string;
-};
-
-function onlyDigits(value: string) {
-  return value.replace(/\D/g, "");
-}
-
-function formatNumberInput(value: string | number) {
-  const digits = onlyDigits(String(value));
-  return digits ? Number(digits).toLocaleString("id-ID") : "";
-}
-
-function parseNumberInput(value: string) {
-  const digits = onlyDigits(value);
-  return digits ? Number(digits) : 0;
-}
-
 function formatPercent(value: number) {
   return `${value.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
 }
 
 function feePercent(fee: number, gross: number) {
   return gross > 0 ? (fee / gross) * 100 : 0;
-}
-
-function getMerchantVariantPrice(
-  variants: Variant[],
-  variantId: string,
-  merchantId: string,
-) {
-  const variant = variants.find((item) => item.id === variantId);
-  if (!variant) return 0;
-  const merchantPrice = variant.product_variant_prices?.find(
-    (price) => price.food_merchant_id === merchantId,
-  );
-  return Number(merchantPrice?.price ?? variant.base_price);
 }
 
 function getVariantHint(variant: Variant, merchantId: string) {
@@ -1150,7 +1255,7 @@ function CurrencyInput({
 }) {
   return (
     <div
-      className="flex h-10 w-full overflow-hidden rounded-md border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
+      className="flex h-10 w-full overflow-hidden rounded-xl border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
       style={{
         backgroundColor: "var(--bg)",
         borderColor: "var(--border)",
@@ -1181,7 +1286,9 @@ function CreateOrderForm({
   outlets,
   merchants,
   variants,
+  initialSeed = null,
   onDirtyChange,
+  onSavedContinue,
   onDone,
 }: {
   role: "super_admin" | "kasir";
@@ -1189,40 +1296,65 @@ function CreateOrderForm({
   outlets: Option[];
   merchants: Option[];
   variants: Variant[];
+  initialSeed?: OrderCreateSeed | null;
   onDirtyChange?: (dirty: boolean) => void;
+  onSavedContinue?: () => void;
   onDone: () => void;
 }) {
   const [pending, start] = useTransition();
-  const [outletId, setOutletId] = useState<string>(
-    role === "kasir" ? (myOutletId ?? "") : "",
+  const [pendingMode, setPendingMode] = useState<"close" | "continue" | null>(
+    null,
   );
-  const [orderNumber, setOrderNumber] = useState("");
-  const [merchantId, setMerchantId] = useState<string>("");
-  const [date, setDate] = useState<string>(() =>
-    isoToWIBLocalInput(new Date().toISOString()),
+  const [outletId, setOutletId] = useState<string>(() =>
+    role === "kasir"
+      ? (myOutletId ?? "")
+      : (initialSeed?.outletId ?? ""),
   );
-  const [netIncome, setNetIncome] = useState<string>("");
-  const [isFake, setIsFake] = useState(false);
-  const [companyExpense, setCompanyExpense] = useState<string>("");
-  const [items, setItems] = useState<Item[]>([
-    { key: 1, product_variant_id: "", qty: 1, initial_price: "" },
-  ]);
+  const [orderNumber, setOrderNumber] = useState(
+    () => initialSeed?.orderNumber ?? "",
+  );
+  const [merchantId, setMerchantId] = useState<string>(
+    () => initialSeed?.merchantId ?? "",
+  );
+  const [date, setDate] = useState<string>(
+    () => initialSeed?.date ?? isoToWIBLocalInput(new Date().toISOString()),
+  );
+  const [netIncome, setNetIncome] = useState<string>(
+    () => initialSeed?.netIncome ?? "",
+  );
+  const [isFake, setIsFake] = useState(() => Boolean(initialSeed?.isFake));
+  const [companyExpense, setCompanyExpense] = useState<string>(
+    () => initialSeed?.companyExpense ?? "",
+  );
+  const [items, setItems] = useState<OrderFormItem[]>(() =>
+    initialSeed?.items?.length
+      ? initialSeed.items
+      : [{ key: 1, product_variant_id: "", qty: 1, initial_price: "" }],
+  );
+  const [retainedMerchantId, setRetainedMerchantId] = useState<string | null>(
+    null,
+  );
+  const [savedSessionCount, setSavedSessionCount] = useState(0);
+  const orderNumberInputRef = useRef<HTMLInputElement>(null);
   const [restorableDraft, setRestorableDraft] = useState<{
     data: SavedOrderDraft;
     savedAt: number;
   } | null>(null);
-  const [draftChecked, setDraftChecked] = useState(false);
+  const [draftChecked, setDraftChecked] = useState(Boolean(initialSeed));
 
   const isDirty = useMemo(
     () =>
-      isOrderDraftMeaningful({
-        orderNumber,
-        merchantId,
-        netIncome,
-        companyExpense,
-        items,
-      }),
-    [orderNumber, merchantId, netIncome, companyExpense, items],
+      isCreateOrderDirty(
+        {
+          orderNumber,
+          merchantId,
+          netIncome,
+          companyExpense,
+          items,
+        },
+        retainedMerchantId,
+      ),
+    [orderNumber, merchantId, netIncome, companyExpense, items, retainedMerchantId],
   );
 
   useEffect(() => {
@@ -1230,6 +1362,7 @@ function CreateOrderForm({
   }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
+    if (initialSeed) return;
     const loaded = loadDraft<SavedOrderDraft>(
       ORDER_DRAFT_KEY,
       ORDER_DRAFT_VERSION,
@@ -1238,7 +1371,7 @@ function CreateOrderForm({
       setRestorableDraft(loaded);
     }
     setDraftChecked(true);
-  }, []);
+  }, [initialSeed]);
 
   useEffect(() => {
     if (!draftChecked || restorableDraft) return;
@@ -1308,7 +1441,7 @@ function CreateOrderForm({
     [variants, merchantId],
   );
 
-  function setItem(i: number, patch: Partial<Item>) {
+  function setItem(i: number, patch: Partial<OrderFormItem>) {
     setItems((prev) =>
       prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)),
     );
@@ -1360,8 +1493,7 @@ function CreateOrderForm({
     };
   }, [items, netIncome]);
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function submitOrder(mode: "close" | "continue") {
     if (!outletId) return toast("Outlet wajib dipilih", "error");
     if (!merchantId) return toast("Merchant wajib dipilih", "error");
     for (const it of items) {
@@ -1381,45 +1513,98 @@ function CreateOrderForm({
         "Pendapatan bersih tidak boleh lebih besar dari total omset",
         "error",
       );
-      
+
     if (isFake && parseNumberInput(companyExpense) < netValue) {
       return toast("Pengeluaran perusahaan tidak boleh lebih kecil dari pendapatan bersih", "error");
     }
 
     const feeValue = grossValue - netValue;
+    setPendingMode(mode);
     start(async () => {
-      const res = await createOrder({
-        outlet_id: outletId,
-        order_number: orderNumber,
-        food_merchant_id: merchantId,
-        transaction_date: date,
-        deduction_fee: feeValue,
-        is_fake: isFake,
-        company_expense: parseNumberInput(companyExpense),
-        items: items.map((it) => ({
-          product_variant_id: it.product_variant_id,
-          qty: it.qty,
-          initial_price: parseNumberInput(it.initial_price),
-        })),
-      });
-      if ((res as any)?.error) toast((res as any).error, "error");
-      else {
+      try {
+        const res = await createOrder({
+          outlet_id: outletId,
+          order_number: orderNumber,
+          food_merchant_id: merchantId,
+          transaction_date: date,
+          deduction_fee: feeValue,
+          is_fake: isFake,
+          company_expense: parseNumberInput(companyExpense),
+          items: items.map((it) => ({
+            product_variant_id: it.product_variant_id,
+            qty: it.qty,
+            initial_price: parseNumberInput(it.initial_price),
+          })),
+        });
+        if ((res as any)?.error) {
+          toast((res as any).error, "error");
+          return;
+        }
         clearDraft(ORDER_DRAFT_KEY);
+        if (mode === "continue") {
+          const next = buildSaveAndNewResetState(
+            { outletId, merchantId, date },
+            Date.now(),
+          );
+          setOrderNumber(next.orderNumber);
+          setNetIncome(next.netIncome);
+          setIsFake(next.isFake);
+          setCompanyExpense(next.companyExpense);
+          setItems(next.items);
+          setRetainedMerchantId(next.merchantId || null);
+          setSavedSessionCount((c) => c + 1);
+          onDirtyChange?.(false);
+          onSavedContinue?.();
+          toast("Transaksi tersimpan — siap input berikutnya", "success");
+          requestAnimationFrame(() => orderNumberInputRef.current?.focus());
+          return;
+        }
         onDirtyChange?.(false);
         toast("Transaksi tersimpan", "success");
         onDone();
+      } finally {
+        setPendingMode(null);
       }
     });
   }
 
-  const submitText = pending ? "Menyimpan..." : "Simpan Transaksi";
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    submitOrder("close");
+  }
+
+  const submitText =
+    pending && pendingMode === "close" ? "Menyimpan..." : "Simpan Transaksi";
+  const saveAndNewText =
+    pending && pendingMode === "continue"
+      ? "Menyimpan..."
+      : "Simpan & Input Lagi";
   const netTooHighMessage =
     "Pendapatan bersih tidak boleh lebih besar dari total omset.";
 
   return (
     <form onSubmit={onSubmit} className="flex h-full min-h-0 min-w-0 flex-col">
+      {initialSeed && (
+        <div className="mb-2.5 rounded-xl bg-sky-50/90 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950/35 dark:text-sky-200">
+          Mode duplikat — nomor pesanan dikosongkan dan waktu diperbarui ke saat ini.
+        </div>
+      )}
+      {savedSessionCount > 0 && (
+        <div
+          className="mb-2.5 flex items-center gap-2 rounded-xl bg-emerald-50/90 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200"
+          role="status"
+        >
+          <span
+            className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+            aria-hidden="true"
+          />
+          <span className="tabular-nums">
+            Tersimpan di sesi ini: {savedSessionCount} transaksi
+          </span>
+        </div>
+      )}
       {restorableDraft && (
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           <span>
             Ditemukan draft transaksi tersimpan (
             {isoToWIBDisplay(new Date(restorableDraft.savedAt).toISOString())}{" "}
@@ -1446,7 +1631,7 @@ function CreateOrderForm({
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:flex-row lg:gap-3">
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:gap-3">
           <div
-            className="grid shrink-0 grid-cols-2 gap-1.5 rounded-md border p-1.5 min-w-0 sm:gap-3 sm:p-4 md:grid-cols-3"
+            className="grid shrink-0 grid-cols-2 gap-1.5 rounded-xl border p-1.5 min-w-0 sm:gap-3 sm:p-4 md:grid-cols-3"
             style={{
               borderColor: "var(--border)",
               backgroundColor:
@@ -1485,6 +1670,7 @@ function CreateOrderForm({
             <div className="min-w-0">
               <label htmlFor="create-order-number" className="label">Nomor Pesanan</label>
               <input
+                ref={orderNumberInputRef}
                 id="create-order-number"
                 className="input"
                 value={orderNumber}
@@ -1524,7 +1710,7 @@ function CreateOrderForm({
           </div>
 
           <div
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border p-2.5 min-w-0 sm:p-4"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border p-2.5 min-w-0 sm:p-4"
             style={{
               borderColor: "var(--border)",
               backgroundColor:
@@ -1546,7 +1732,7 @@ function CreateOrderForm({
               {items.map((it, i) => (
                 <div
                   key={it.key}
-                  className="relative grid grid-cols-2 gap-2 items-end rounded-md border p-2.5 min-w-0 sm:grid-cols-12"
+                  className="relative grid grid-cols-2 gap-2 items-end rounded-xl border p-2.5 min-w-0 sm:grid-cols-12"
                   style={{
                     borderColor: "var(--border)",
                     backgroundColor: "var(--card)",
@@ -1626,7 +1812,7 @@ function CreateOrderForm({
               Tandai sebagai Fake Order
             </label>
             {isFake && (
-              <div className="min-w-0 rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 space-y-3">
+              <div className="min-w-0 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 space-y-3">
                 <div>
                   <label
                     htmlFor="mobile-company-expense"
@@ -1643,7 +1829,7 @@ function CreateOrderForm({
                 </div>
                 <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
                   <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>
-                  <div className="text-lg font-black text-red-700 dark:text-red-400">
+                  <div className="text-lg font-black tabular-nums text-red-700 dark:text-red-400">
                     {formatIDR(Math.max(0, parseNumberInput(companyExpense) - parseNumberInput(netIncome)))}
                   </div>
                 </div>
@@ -1654,14 +1840,14 @@ function CreateOrderForm({
 
         <aside className="hidden min-w-0 shrink-0 space-y-3 lg:sticky lg:top-0 lg:block lg:w-80">
           <div
-            className="grid grid-cols-1 gap-3 rounded-md border p-4 min-w-0"
+            className="grid grid-cols-1 gap-3 rounded-xl border p-4 min-w-0"
             style={{
               borderColor: "var(--border)",
               backgroundColor:
                 "color-mix(in oklab, var(--bg) 55%, var(--card))",
             }}
           >
-              <div className="min-w-0 rounded-md border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+              <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
               <label
                 className="mb-2 block text-sm font-bold text-emerald-800 dark:text-emerald-200"
                 htmlFor="net-income"
@@ -1686,7 +1872,7 @@ function CreateOrderForm({
               Tandai sebagai Fake Order
             </label>
             {isFake && (
-              <div className="min-w-0 rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 space-y-3">
+              <div className="min-w-0 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 space-y-3">
                 <div>
                   <label
                     htmlFor="desktop-company-expense"
@@ -1703,7 +1889,7 @@ function CreateOrderForm({
                 </div>
                 <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
                   <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>
-                  <div className="text-lg font-black text-red-700 dark:text-red-400">
+                  <div className="text-lg font-black tabular-nums text-red-700 dark:text-red-400">
                     {formatIDR(Math.max(0, parseNumberInput(companyExpense) - parseNumberInput(netIncome)))}
                   </div>
                 </div>
@@ -1735,13 +1921,23 @@ function CreateOrderForm({
             )}
           </div>
 
-          <button
-            type="submit"
-            className="btn-primary h-11 w-full"
-            disabled={pending}
-          >
-            {submitText}
-          </button>
+          <div className="space-y-2">
+            <button
+              type="submit"
+              className="btn-primary h-11 w-full"
+              disabled={pending}
+            >
+              {submitText}
+            </button>
+            <button
+              type="button"
+              className="btn-outline h-10 w-full text-sm"
+              disabled={pending}
+              onClick={() => submitOrder("continue")}
+            >
+              {saveAndNewText}
+            </button>
+          </div>
         </aside>
       </div>
 
@@ -1761,7 +1957,7 @@ function CreateOrderForm({
           </div>
           {!isFake && (
             <div
-              className="min-w-[6.5rem] rounded-md border px-2.5 py-2 text-right"
+              className="min-w-[6.5rem] rounded-xl border px-2.5 py-2 text-right tabular-nums"
               style={{
                 borderColor: "var(--border)",
                 backgroundColor: "var(--bg)",
@@ -1781,7 +1977,7 @@ function CreateOrderForm({
         </div>
         {!isFake && (
           <div
-            className="mt-2 grid grid-cols-2 gap-2 rounded-md border px-2.5 py-2 text-xs"
+            className="mt-2 grid grid-cols-2 gap-2 rounded-xl border px-2.5 py-2 text-xs tabular-nums"
             style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
           >
             <div className="min-w-0">
@@ -1811,13 +2007,25 @@ function CreateOrderForm({
             {netTooHighMessage}
           </div>
         )}
-        <button
-          type="submit"
-          className="btn-primary mt-2 h-11 w-full"
-          disabled={pending}
-        >
-          {submitText}
-        </button>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            className="btn-outline h-11 w-full px-2 text-xs sm:text-sm"
+            disabled={pending}
+            onClick={() => submitOrder("continue")}
+          >
+            {pending && pendingMode === "continue"
+              ? "Menyimpan..."
+              : "Simpan & Lagi"}
+          </button>
+          <button
+            type="submit"
+            className="btn-primary h-11 w-full px-2 text-xs sm:text-sm"
+            disabled={pending}
+          >
+            {pending && pendingMode === "close" ? "Menyimpan..." : "Simpan"}
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -1840,19 +2048,19 @@ function SummaryMetric({
 }) {
   return (
     <div
-      className={`min-w-0 rounded-md border p-2.5 ${wide ? "col-span-2 lg:col-span-1" : ""}`}
+      className={`min-w-0 rounded-xl border p-2.5 ${wide ? "col-span-2 lg:col-span-1" : ""}`}
       style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}
     >
       <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
         {label}
       </div>
       <div
-        className={`mt-0.5 break-words text-base font-bold ${danger ? "text-red-700 dark:text-red-300" : valueClassName}`}
+        className={`mt-0.5 break-words text-base font-bold tabular-nums ${danger ? "text-red-700 dark:text-red-300" : valueClassName}`}
       >
         {value}
       </div>
       {sub && (
-        <div className="mt-0.5 text-[11px]" style={{ color: "var(--muted)" }}>
+        <div className="mt-0.5 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
           {sub}
         </div>
       )}
@@ -1870,6 +2078,7 @@ function EditOrderForm({
   merchants,
   variants,
   group,
+  onDirtyChange,
   onDone,
 }: {
   role: "super_admin" | "kasir";
@@ -1878,28 +2087,40 @@ function EditOrderForm({
   merchants: Option[];
   variants: Variant[];
   group: Group;
+  onDirtyChange?: (dirty: boolean) => void;
   onDone: () => void;
 }) {
-  const firstRow = group.rows[0];
+  const initialSnapshot = useMemo<EditOrderSnapshot>(() => {
+    const firstRow = group.rows[0];
+    return {
+      outletId:
+        role === "kasir" ? (myOutletId ?? "") : (firstRow?.outlet_id ?? ""),
+      orderNumber: group.orderNumber ?? "",
+      merchantId: firstRow?.food_merchant_id ?? "",
+      date: isoToWIBLocalInput(group.date),
+      netIncome: formatNumberInput(group.net),
+      isFake: group.is_fake ?? false,
+      companyExpense: formatNumberInput(group.company_expense || 0),
+      items: group.rows.map((row) => ({
+        product_variant_id: row.product_variant_id,
+        qty: row.qty,
+        initial_price: formatNumberInput(row.initial_price),
+      })),
+    };
+  }, [group, role, myOutletId]);
   const [pending, start] = useTransition();
-  const [outletId, setOutletId] = useState<string>(
-    role === "kasir" ? (myOutletId ?? "") : (firstRow?.outlet_id ?? ""),
-  );
-  const [orderNumber, setOrderNumber] = useState(group.orderNumber ?? "");
+  const [outletId, setOutletId] = useState<string>(initialSnapshot.outletId);
+  const [orderNumber, setOrderNumber] = useState(initialSnapshot.orderNumber);
   const [merchantId, setMerchantId] = useState<string>(
-    firstRow?.food_merchant_id ?? "",
+    initialSnapshot.merchantId,
   );
-  const [date, setDate] = useState<string>(() =>
-    isoToWIBLocalInput(group.date),
+  const [date, setDate] = useState<string>(initialSnapshot.date);
+  const [netIncome, setNetIncome] = useState<string>(initialSnapshot.netIncome);
+  const [isFake, setIsFake] = useState(initialSnapshot.isFake);
+  const [companyExpense, setCompanyExpense] = useState<string>(
+    initialSnapshot.companyExpense,
   );
-  const [netIncome, setNetIncome] = useState<string>(() =>
-    formatNumberInput(group.net),
-  );
-  const [isFake, setIsFake] = useState(group.is_fake ?? false);
-  const [companyExpense, setCompanyExpense] = useState<string>(() => 
-    formatNumberInput(group.company_expense || 0)
-  );
-  const [items, setItems] = useState<Item[]>(() =>
+  const [items, setItems] = useState<OrderFormItem[]>(() =>
     group.rows.map((row, index) => ({
       key: index + 1,
       id: row.id,
@@ -1908,6 +2129,39 @@ function EditOrderForm({
       initial_price: formatNumberInput(row.initial_price),
     })),
   );
+  const isDirty = useMemo(
+    () =>
+      isEditOrderDirty(initialSnapshot, {
+        outletId,
+        orderNumber,
+        merchantId,
+        date,
+        netIncome,
+        isFake,
+        companyExpense,
+        items: items.map((item) => ({
+          product_variant_id: item.product_variant_id,
+          qty: item.qty,
+          initial_price: item.initial_price,
+        })),
+      }),
+    [
+      initialSnapshot,
+      outletId,
+      orderNumber,
+      merchantId,
+      date,
+      netIncome,
+      isFake,
+      companyExpense,
+      items,
+    ],
+  );
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
   const variantOptions = useMemo(
     () =>
       variants.map((v) => ({
@@ -1918,7 +2172,7 @@ function EditOrderForm({
     [variants, merchantId],
   );
 
-  function setItem(i: number, patch: Partial<Item>) {
+  function setItem(i: number, patch: Partial<OrderFormItem>) {
     setItems((prev) =>
       prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)),
     );
@@ -2006,6 +2260,7 @@ function EditOrderForm({
       });
       if ((res as any)?.error) toast((res as any).error, "error");
       else {
+        onDirtyChange?.(false);
         toast("Transaksi diperbarui", "success");
         onDone();
       }
@@ -2015,7 +2270,7 @@ function EditOrderForm({
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div
-        className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-md border p-3 min-w-0"
+        className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border p-3 min-w-0"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
@@ -2092,7 +2347,7 @@ function EditOrderForm({
       </div>
 
       <div
-        className="rounded-md border p-3 min-w-0"
+        className="rounded-xl border p-3 min-w-0"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
@@ -2112,7 +2367,7 @@ function EditOrderForm({
           {items.map((it, i) => (
             <div
               key={it.key}
-              className="relative grid grid-cols-1 sm:grid-cols-12 gap-2 items-end rounded-md border p-2.5 min-w-0"
+              className="relative grid grid-cols-1 sm:grid-cols-12 gap-2 items-end rounded-xl border p-2.5 min-w-0"
               style={{
                 borderColor: "var(--border)",
                 backgroundColor: "var(--card)",
@@ -2173,13 +2428,13 @@ function EditOrderForm({
       </div>
 
       <div
-        className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border p-3 min-w-0"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border p-3 min-w-0"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
         }}
       >
-        <div className="min-w-0 rounded-md border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+        <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
           <label htmlFor="edit-net-income" className="mb-2 block text-sm font-bold text-emerald-800 dark:text-emerald-200">
             Pendapatan Bersih (1 transaksi)
           </label>
@@ -2198,7 +2453,7 @@ function EditOrderForm({
           </label>
           
           {isFake && (
-            <div className="min-w-0 rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 mb-2 text-left space-y-3">
+            <div className="min-w-0 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 mb-2 text-left space-y-3">
               <div>
                 <label htmlFor="edit-company-expense" className="mb-2 block text-sm font-bold text-red-800 dark:text-red-200">
                   Pengeluaran Dana Perusahaan
@@ -2207,7 +2462,7 @@ function EditOrderForm({
               </div>
               <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
                 <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>
-                <div className="text-lg font-black text-red-700 dark:text-red-400">
+                <div className="text-lg font-black tabular-nums text-red-700 dark:text-red-400">
                   {formatIDR(Math.max(0, parseNumberInput(companyExpense) - parseNumberInput(netIncome)))}
                 </div>
               </div>
@@ -2297,7 +2552,7 @@ function Stat({
 }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-lg border border-l-4 px-3 py-2.5 shadow-sm ring-1 ${STAT_TONES[tone]}`}
+      className={`relative overflow-hidden rounded-2xl border border-l-4 px-3 py-2.5 shadow-sm ring-1 ${STAT_TONES[tone]}`}
     >
       <div
         className={`text-xs uppercase font-bold tracking-wide ${STAT_META_TONES[tone]}`}
@@ -2305,13 +2560,13 @@ function Stat({
         {title}
       </div>
       <div
-        className={`mt-1 text-lg sm:text-xl font-extrabold leading-tight break-words ${STAT_VALUE_TONES[tone]}`}
+        className={`mt-1 text-lg sm:text-xl font-extrabold leading-tight break-words tabular-nums ${STAT_VALUE_TONES[tone]}`}
       >
         {value}
       </div>
       {sub && (
         <div
-          className={`mt-0.5 text-xs sm:text-sm font-semibold ${STAT_META_TONES[tone]}`}
+          className={`mt-0.5 text-xs sm:text-sm font-semibold tabular-nums ${STAT_META_TONES[tone]}`}
         >
           {sub}
         </div>

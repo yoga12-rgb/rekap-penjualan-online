@@ -34,6 +34,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
+import { BackToTop } from "@/components/ui/BackToTop";
 import { createMerchant } from "@/app/(app)/masters/merchants/actions";
 import { resolvedHex } from "@/lib/merchantColors";
 import { cn } from "@/lib/utils";
@@ -47,12 +48,14 @@ import {
   calculateDistanceMeters,
   computeOutletAdminSummary,
   DEFAULT_GEOFENCE_RADIUS_M,
+  isMerchantAccountFormDirty,
   isWithinGeofence,
   maskBankAccountNumber,
   MAX_GEOFENCE_RADIUS_M,
   MERCHANT_ACCOUNT_STATUS_META,
   MIN_GEOFENCE_RADIUS_M,
   parseCoordinatesFromInput,
+  type MerchantAccountFormSnapshot,
   type MerchantAccountStatus,
   type OutletAdminMerchantOption,
   type OutletAdminOption,
@@ -223,32 +226,75 @@ function MerchantAccountModal({
   presetMerchantId: string;
   onSaved: () => void;
 }) {
+  const initialSnapshot = useMemo<MerchantAccountFormSnapshot>(
+    () => ({
+      foodMerchantId:
+        editing?.food_merchant_id ?? presetMerchantId ?? merchants[0]?.id ?? "",
+      storeName: editing?.merchant_store_name ?? "",
+      storeId: editing?.merchant_store_id ?? "",
+      email: editing?.account_email ?? "",
+      password: "",
+      clearPassword: false,
+      phone: editing?.registered_phone ?? "",
+      ownerName: editing?.owner_name ?? "",
+      bankName: editing?.bank_name ?? "",
+      bankNumber: editing?.bank_account_number ?? "",
+      bankHolder: editing?.bank_account_holder ?? "",
+      storeUrl: editing?.store_url ?? "",
+      status: editing?.status ?? "active",
+      notes: editing?.notes ?? "",
+    }),
+    [editing, presetMerchantId, merchants],
+  );
   const [foodMerchantId, setFoodMerchantId] = useState(
-    editing?.food_merchant_id ?? presetMerchantId ?? merchants[0]?.id ?? "",
+    initialSnapshot.foodMerchantId,
   );
-  const [storeName, setStoreName] = useState(
-    editing?.merchant_store_name ?? "",
-  );
-  const [storeId, setStoreId] = useState(editing?.merchant_store_id ?? "");
-  const [email, setEmail] = useState(editing?.account_email ?? "");
-  const [password, setPassword] = useState("");
+  const [storeName, setStoreName] = useState(initialSnapshot.storeName);
+  const [storeId, setStoreId] = useState(initialSnapshot.storeId);
+  const [email, setEmail] = useState(initialSnapshot.email);
+  const [password, setPassword] = useState(initialSnapshot.password);
   const [showPassword, setShowPassword] = useState(false);
-  const [clearPassword, setClearPassword] = useState(false);
-  const [phone, setPhone] = useState(editing?.registered_phone ?? "");
-  const [ownerName, setOwnerName] = useState(editing?.owner_name ?? "");
-  const [bankName, setBankName] = useState(editing?.bank_name ?? "");
-  const [bankNumber, setBankNumber] = useState(
-    editing?.bank_account_number ?? "",
+  const [clearPassword, setClearPassword] = useState(
+    initialSnapshot.clearPassword,
   );
-  const [bankHolder, setBankHolder] = useState(
-    editing?.bank_account_holder ?? "",
-  );
-  const [storeUrl, setStoreUrl] = useState(editing?.store_url ?? "");
+  const [phone, setPhone] = useState(initialSnapshot.phone);
+  const [ownerName, setOwnerName] = useState(initialSnapshot.ownerName);
+  const [bankName, setBankName] = useState(initialSnapshot.bankName);
+  const [bankNumber, setBankNumber] = useState(initialSnapshot.bankNumber);
+  const [bankHolder, setBankHolder] = useState(initialSnapshot.bankHolder);
+  const [storeUrl, setStoreUrl] = useState(initialSnapshot.storeUrl);
   const [status, setStatus] = useState<MerchantAccountStatus>(
-    editing?.status ?? "active",
+    initialSnapshot.status,
   );
-  const [notes, setNotes] = useState(editing?.notes ?? "");
+  const [notes, setNotes] = useState(initialSnapshot.notes);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [pending, start] = useTransition();
+
+  const isDirty = isMerchantAccountFormDirty(initialSnapshot, {
+    foodMerchantId,
+    storeName,
+    storeId,
+    email,
+    password,
+    clearPassword,
+    phone,
+    ownerName,
+    bankName,
+    bankNumber,
+    bankHolder,
+    storeUrl,
+    status,
+    notes,
+  });
+
+  function requestClose() {
+    if (pending) return;
+    if (isDirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
+  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -285,11 +331,10 @@ function MerchantAccountModal({
   }
 
   return (
+    <>
     <Modal
       open={open}
-      onClose={() => {
-        if (!pending) onClose();
-      }}
+      onClose={requestClose}
       title={
         editing
           ? `Edit Akun Merchant · ${outletName}`
@@ -540,7 +585,7 @@ function MerchantAccountModal({
           <button
             type="button"
             className="btn-outline"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={pending}
           >
             Batal
@@ -555,6 +600,21 @@ function MerchantAccountModal({
         </div>
       </form>
     </Modal>
+
+    <ConfirmDialog
+      open={confirmClose}
+      onClose={() => setConfirmClose(false)}
+      onConfirm={() => {
+        setConfirmClose(false);
+        onClose();
+      }}
+      title="Buang perubahan akun merchant?"
+      message="Isian yang belum disimpan akan hilang jika jendela ditutup."
+      confirmText="Buang Perubahan"
+      cancelText="Lanjut Mengisi"
+      danger={true}
+    />
+    </>
   );
 }
 
@@ -1834,6 +1894,7 @@ export function OutletAdminClient({
         }
         busy={deletingPending}
       />
+      <BackToTop />
     </div>
   );
 }

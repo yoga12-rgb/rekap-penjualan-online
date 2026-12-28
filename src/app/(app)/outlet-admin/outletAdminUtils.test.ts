@@ -4,10 +4,12 @@ import {
   calculateDistanceMeters,
   computeOutletAdminSummary,
   DEFAULT_GEOFENCE_RADIUS_M,
+  isMerchantAccountFormDirty,
   isWithinGeofence,
   maskBankAccountNumber,
   normalizeHttpUrl,
   parseCoordinatesFromInput,
+  type MerchantAccountFormSnapshot,
   type OutletMerchantAccountView,
   type OutletProfileRow,
 } from "./outletAdminUtils";
@@ -177,5 +179,38 @@ describe("computeOutletAdminSummary", () => {
     expect(emptySummary.hasGeofence).toBe(false);
     expect(emptySummary.accountCount).toBe(0);
     expect(emptySummary.missingMerchants).toHaveLength(3);
+  });
+});
+
+describe("isMerchantAccountFormDirty", () => {
+  const base: MerchantAccountFormSnapshot = {
+    foodMerchantId: "m-1",
+    storeName: "Rajaklana Jombang",
+    storeId: "GF-01",
+    email: "gf@rajaklana.id",
+    password: "",
+    clearPassword: false,
+    phone: "08123456789",
+    ownerName: "Yoga",
+    bankName: "BCA",
+    bankNumber: "1234567890",
+    bankHolder: "Yoga",
+    storeUrl: "https://gofood.co.id/jombang",
+    status: "active",
+    notes: "Catatan awal",
+  };
+
+  it("returns false when all fields match identically", () => {
+    expect(isMerchantAccountFormDirty(base, { ...base })).toBe(false);
+  });
+
+  it("returns true when any field changes including password or clearPassword", () => {
+    expect(isMerchantAccountFormDirty(base, { ...base, password: "secret" })).toBe(true);
+    expect(isMerchantAccountFormDirty(base, { ...base, clearPassword: true })).toBe(true);
+    expect(isMerchantAccountFormDirty(base, { ...base, storeName: "Rajaklana Baru" })).toBe(true);
+    expect(isMerchantAccountFormDirty(base, { ...base, foodMerchantId: "m-2" })).toBe(true);
+    expect(isMerchantAccountFormDirty(base, { ...base, status: "suspended" })).toBe(true);
+    expect(isMerchantAccountFormDirty(base, { ...base, notes: "Berubah" })).toBe(true);
+    expect(isMerchantAccountFormDirty(base, { ...base, bankNumber: "9999999999" })).toBe(true);
   });
 });

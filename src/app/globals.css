@@ -278,6 +278,101 @@ html, body { background: var(--bg); color: var(--fg); }
   animation: macos-item-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modal-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modal-sheet-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+}
+
+@keyframes modal-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modal-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-modal-backdrop-in {
+  animation: modal-backdrop-in 160ms ease-out;
+}
+
+.animate-modal-backdrop-out {
+  animation: modal-backdrop-out 140ms ease-in forwards;
+}
+
+.animate-modal-panel-in {
+  animation: modal-sheet-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-modal-panel-out {
+  animation: modal-sheet-out 150ms cubic-bezier(0.4, 0, 0.7, 0.2) forwards;
+}
+
+@media (min-width: 640px) {
+  .animate-modal-panel-in {
+    animation: modal-dialog-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .animate-modal-panel-out {
+    animation: modal-dialog-out 140ms ease-in forwards;
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-progress,
   .animate-fade-in,
@@ -286,7 +381,12 @@ html, body { background: var(--bg); color: var(--fg); }
   .animate-macos-popup-out,
   .animate-macos-backdrop-in,
   .animate-macos-backdrop-out,
-  .animate-macos-item-in {
+  .animate-macos-item-in,
+  .animate-modal-backdrop-in,
+  .animate-modal-backdrop-out,
+  .animate-modal-panel-in,
+  .animate-modal-panel-out,
+  .animate-toast-in {
     animation: none !important;
   }
   *, *::before, *::after {

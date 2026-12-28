@@ -9,6 +9,8 @@ import {
   Settings2,
 } from "lucide-react";
 import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
+import { BackToTop } from "@/components/ui/BackToTop";
+import { RefreshButton } from "@/components/ui/RefreshButton";
 import {
   clearScopedFilterParams,
   copyPersistentUrlParams,
@@ -237,13 +239,16 @@ export function StatementsClient({
   return (
     <div className="space-y-4">
       <div className="space-y-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            Berita Acara &amp; Surat Pernyataan
-          </h1>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
-            Catat berita acara produk dengan tanda tangan digital kasir &amp; SPV siap cetak A4.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Berita Acara &amp; Surat Pernyataan
+            </h1>
+            <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
+              Catat berita acara produk dengan tanda tangan digital kasir &amp; SPV siap cetak A4.
+            </p>
+          </div>
+          <RefreshButton />
         </div>
 
         <div
@@ -363,6 +368,7 @@ export function StatementsClient({
           onReload={() => router.refresh()}
         />
       )}
+      <BackToTop />
     </div>
   );
 }

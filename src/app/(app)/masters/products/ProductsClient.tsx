@@ -5,6 +5,7 @@ import { RotateCcw, Save, Search, SlidersHorizontal, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { BackToTop } from "@/components/ui/BackToTop";
 import { toast } from "@/components/Toast";
 import { formatIDR } from "@/lib/utils";
 import { formatDateKeyID, isoToWIBDateKey } from "@/lib/date";
@@ -1364,6 +1365,13 @@ export function ProductsClient({
           </>
         }
         busy={savingScope === "crud"}
+      />
+      <BackToTop
+        bottomOffsetClass={
+          dirtyProductIds.length > 0
+            ? "bottom-[calc(11.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-24"
+            : undefined
+        }
       />
     </div>
   );

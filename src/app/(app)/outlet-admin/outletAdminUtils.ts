@@ -240,3 +240,42 @@ export function computeOutletAdminSummary(
     missingMerchants,
   };
 }
+
+export type MerchantAccountFormSnapshot = {
+  foodMerchantId: string;
+  storeName: string;
+  storeId: string;
+  email: string;
+  password: string;
+  clearPassword: boolean;
+  phone: string;
+  ownerName: string;
+  bankName: string;
+  bankNumber: string;
+  bankHolder: string;
+  storeUrl: string;
+  status: MerchantAccountStatus;
+  notes: string;
+};
+
+export function isMerchantAccountFormDirty(
+  initial: MerchantAccountFormSnapshot,
+  current: MerchantAccountFormSnapshot,
+): boolean {
+  return (
+    initial.foodMerchantId !== current.foodMerchantId ||
+    initial.storeName !== current.storeName ||
+    initial.storeId !== current.storeId ||
+    initial.email !== current.email ||
+    initial.password !== current.password ||
+    initial.clearPassword !== current.clearPassword ||
+    initial.phone !== current.phone ||
+    initial.ownerName !== current.ownerName ||
+    initial.bankName !== current.bankName ||
+    initial.bankNumber !== current.bankNumber ||
+    initial.bankHolder !== current.bankHolder ||
+    initial.storeUrl !== current.storeUrl ||
+    initial.status !== current.status ||
+    initial.notes !== current.notes
+  );
+}

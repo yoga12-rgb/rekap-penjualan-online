@@ -299,14 +299,14 @@ export function TikTokLogsTab({
         </div>
 
         {role === "kasir" && !myOutletId && (
-          <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200">
             Akun kasir Anda belum terhubung ke outlet mana pun. Hubungi Super
             Admin untuk mengatur outlet.
           </div>
         )}
 
         {missingAccountsOrEditors && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs sm:text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs sm:text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-start gap-2">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <span>
@@ -758,7 +758,7 @@ export function TikTokLogsTab({
 
               {/* Desktop table */}
               <div
-                className="hidden sm:block overflow-auto rounded-md border"
+                className="hidden sm:block overflow-auto rounded-xl border"
                 style={{ borderColor: "var(--border)" }}
               >
                 <table className="table">

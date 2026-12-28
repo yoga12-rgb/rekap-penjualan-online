@@ -793,7 +793,7 @@ export function DashboardClient({
 
       <>
         {dashboardData.fakeOrder && (dashboardData.fakeOrder.expense > 0 || dashboardData.fakeOrder.loss > 0) && (
-          <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 dark:border-red-900/60 dark:bg-red-950/30">
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/60 dark:bg-red-950/30">
             <h3 className="font-bold text-red-800 dark:text-red-200 text-base sm:text-lg mb-3">Anggaran Fake Order (Promosi)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -994,7 +994,15 @@ function IncreaseTable({
 }) {
   return (
     <div className="card p-3">
-      <h3 className="text-sm font-semibold mb-2">{title}</h3>
+      <h3 className="text-sm font-semibold mb-2">
+        {title}{" "}
+        <span
+          className="ml-1 text-xs font-normal"
+          style={{ color: "var(--muted)" }}
+        >
+          ({metricLabel})
+        </span>
+      </h3>
       <div className="overflow-auto">
         <table className="table">
           <thead>
@@ -1097,7 +1105,7 @@ const InsightsTab = memo(function InsightsTab({
           {insights.map((item) => (
             <div
               key={item}
-              className="rounded-md border px-3 py-2"
+              className="rounded-xl border px-3 py-2"
               style={{ borderColor: "var(--border)" }}
             >
               {item}
@@ -1136,7 +1144,7 @@ function ComparisonCard({ item }: { item: ComparisonMetric }) {
   const isUp = item.delta >= 0;
   return (
     <div
-      className="rounded-md border px-3 py-2"
+      className="rounded-xl border px-3 py-2"
       style={{ borderColor: "var(--border)" }}
     >
       <div className="text-xs uppercase" style={{ color: "var(--muted)" }}>
@@ -1172,7 +1180,15 @@ function DeclineTable({
 }) {
   return (
     <div className="card p-3">
-      <h3 className="text-sm font-semibold mb-2">{title}</h3>
+      <h3 className="text-sm font-semibold mb-2">
+        {title}{" "}
+        <span
+          className="ml-1 text-xs font-normal"
+          style={{ color: "var(--muted)" }}
+        >
+          ({metricLabel})
+        </span>
+      </h3>
       <div className="overflow-auto">
         <table className="table">
           <thead>

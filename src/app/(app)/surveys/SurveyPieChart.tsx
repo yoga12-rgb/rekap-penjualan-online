@@ -74,7 +74,7 @@ const SurveyPieTooltip = memo(function SurveyPieTooltip({
 
   return (
     <div
-      className="-translate-y-16 rounded-md border px-3 py-2 text-sm shadow-xl"
+      className="-translate-y-16 rounded-xl border px-3 py-2 text-sm shadow-xl"
       style={{
         backgroundColor: "var(--card)",
         borderColor: "var(--border)",
@@ -114,7 +114,7 @@ export const SurveyPieChart = memo(function SurveyPieChart({
 
   return (
     <div
-      className="relative z-20 h-[236px] overflow-visible rounded-md border p-1.5 sm:h-72 sm:p-2 lg:h-80"
+      className="relative z-20 h-[236px] overflow-visible rounded-xl border p-1.5 sm:h-72 sm:p-2 lg:h-80"
       style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
     >
       <ResponsiveContainer width="100%" height="100%">

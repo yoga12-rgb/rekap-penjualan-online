@@ -2316,7 +2316,7 @@ function StatementEditModal({
         ) : (
           <div className="space-y-2">
             {sigError && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                 <span>
                   Preview tanda tangan sebelumnya gagal dimuat. Perubahan lain
                   tetap bisa disimpan tanpa mengubah tanda tangan.

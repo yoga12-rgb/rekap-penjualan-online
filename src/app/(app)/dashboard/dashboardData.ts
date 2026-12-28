@@ -566,7 +566,7 @@ function buildIncreases(
       type === "product"
         ? r.product_variants?.name ?? "-"
         : r.food_merchants?.name ?? "-";
-    const val = type === "product" ? r.qty : Number(r.net_profit || 0);
+    const val = metricKey === "qty" ? r.qty : Number(r.net_profit || 0);
     const existing = currentMap.get(key) ?? { name, val: 0 };
     existing.val += val;
     currentMap.set(key, existing);
@@ -580,7 +580,7 @@ function buildIncreases(
       type === "product"
         ? r.product_variants?.name ?? "-"
         : r.food_merchants?.name ?? "-";
-    const val = type === "product" ? r.qty : Number(r.net_profit || 0);
+    const val = metricKey === "qty" ? r.qty : Number(r.net_profit || 0);
     const existing = previousMap.get(key) ?? { name, val: 0 };
     existing.val += val;
     previousMap.set(key, existing);

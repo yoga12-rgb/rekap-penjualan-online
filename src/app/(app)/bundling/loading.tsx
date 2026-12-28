@@ -8,7 +8,7 @@ export default function BundlingLoading() {
           <h1 className="text-xl font-bold">Promo Bundling</h1>
         </div>
         <div
-          className="inline-flex flex-wrap rounded-md border p-1"
+          className="inline-flex flex-wrap rounded-xl border p-1"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--card)",

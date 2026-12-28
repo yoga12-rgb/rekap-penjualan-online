@@ -37,18 +37,17 @@ export default function GlobalError({
             )}
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={() => window.location.assign("/dashboard")}
-              className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+            <a
+              href="/dashboard"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
             >
               <Home size={15} />
               Kembali ke Dashboard
-            </button>
+            </a>
             <button
               type="button"
               onClick={reset}
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-red-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
             >
               <RotateCw size={15} />
               Muat Ulang

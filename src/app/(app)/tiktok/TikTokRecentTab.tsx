@@ -812,7 +812,7 @@ export function TikTokRecentTab({
                       type="button"
                       onClick={() => handleSelectLog(log.id)}
                       aria-pressed={isSelected}
-                      className="flex min-w-0 flex-1 items-start gap-3 text-left rounded-md p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left rounded-xl p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                     >
                       <div
                         className={cn(

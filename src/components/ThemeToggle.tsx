@@ -85,7 +85,7 @@ export function ThemeToggle() {
 
   return (
     <div
-      className="inline-flex items-center rounded-md border p-0.5"
+      className="inline-flex items-center rounded-xl border p-0.5"
       style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}
       role="group"
       aria-label="Pengaturan tema"
@@ -98,7 +98,7 @@ export function ThemeToggle() {
             key={o.v}
             type="button"
             onClick={() => setTheme(o.v)}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
+            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
               active
                 ? "bg-brand text-white"
                 : "hover:bg-[var(--hover)] text-slate-600 dark:text-slate-300"

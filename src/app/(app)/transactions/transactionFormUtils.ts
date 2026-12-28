@@ -155,6 +155,28 @@ export function isCreateOrderDirty(
   );
 }
 
+export function splitFeeProportional(
+  items: { gross: number }[],
+  totalFee: number,
+): number[] {
+  const totalGross = items.reduce((a, b) => a + b.gross, 0);
+  if (totalGross <= 0 || totalFee <= 0) return items.map(() => 0);
+  const raw = items.map((i) => Math.round((i.gross / totalGross) * totalFee));
+  const diff = totalFee - raw.reduce((a, b) => a + b, 0);
+  if (diff !== 0) {
+    let idx = 0;
+    let max = -1;
+    items.forEach((it, i) => {
+      if (it.gross > max) {
+        max = it.gross;
+        idx = i;
+      }
+    });
+    raw[idx] += diff;
+  }
+  return raw;
+}
+
 export function isEditOrderDirty(
   initial: EditOrderSnapshot,
   current: EditOrderSnapshot,

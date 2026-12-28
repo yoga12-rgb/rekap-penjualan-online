@@ -132,7 +132,7 @@ export function GoogleReviewCard({
 
       {snapshot?.comment ? (
         <blockquote
-          className="rounded-md border bg-white/90 p-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap dark:bg-slate-900/70"
+          className="rounded-xl border bg-white/90 p-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap dark:bg-slate-900/70"
           style={{ borderColor: "var(--border)" }}
         >
           &ldquo;{snapshot.comment}&rdquo;
@@ -360,7 +360,7 @@ export function GoogleReviewInputSection({
       {duplicate && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+          className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-2.5 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
         >
           <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden />
           <span>
@@ -373,7 +373,7 @@ export function GoogleReviewInputSection({
       )}
 
       {previewNote && !duplicate && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
           {previewNote}
         </div>
       )}
@@ -418,7 +418,7 @@ export function GoogleReviewInputSection({
                           rating: snapshot?.rating === star ? null : star,
                         })
                       }
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border hover:bg-[var(--hover)]"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:bg-[var(--hover)]"
                       style={{ borderColor: "var(--border)" }}
                     >
                       <Star

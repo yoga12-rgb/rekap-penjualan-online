@@ -55,7 +55,7 @@ const SurveyPieChart = dynamic(
   {
     ssr: false,
     loading: () => (
-      <Skeleton className="h-[236px] w-full rounded-md sm:h-72 lg:h-80" />
+      <Skeleton className="h-[236px] w-full rounded-xl sm:h-72 lg:h-80" />
     ),
   },
 );
@@ -374,7 +374,7 @@ const SurveyInput = memo(function SurveyInput({
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="space-y-3">
         <div
-          className="rounded-md border p-3"
+          className="rounded-xl border p-3"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--card)",
@@ -406,7 +406,7 @@ const SurveyInput = memo(function SurveyInput({
               )}
             </div>
             <div
-              className="rounded-md border px-3 py-2 text-sm"
+              className="rounded-xl border px-3 py-2 text-sm"
               style={{ borderColor: "var(--border)" }}
             >
               <div className="font-semibold">Input cepat</div>
@@ -418,15 +418,15 @@ const SurveyInput = memo(function SurveyInput({
         </div>
 
         {missingOutlet && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
             Akun kasir ini belum diassign ke outlet.
           </div>
         )}
 
         {isInitialLoading ? (
           <div className="space-y-3">
-            <Skeleton className="h-36 w-full rounded-md" />
-            <Skeleton className="h-36 w-full rounded-md" />
+            <Skeleton className="h-36 w-full rounded-xl" />
+            <Skeleton className="h-36 w-full rounded-xl" />
           </div>
         ) : (
           <>
@@ -452,7 +452,7 @@ const SurveyInput = memo(function SurveyInput({
       </div>
 
       <aside
-        className="rounded-md border p-4 text-sm lg:sticky lg:top-20 lg:self-start"
+        className="rounded-xl border p-4 text-sm lg:sticky lg:top-20 lg:self-start"
         style={{
           borderColor: "var(--border)",
           backgroundColor: "var(--card)",
@@ -520,7 +520,7 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
 
   return (
     <div
-      className="rounded-md border p-3"
+      className="rounded-xl border p-3"
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",
@@ -541,7 +541,7 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {!answers.length && (
           <div
-            className="col-span-2 rounded-md border p-3 text-sm sm:col-span-3 lg:col-span-4"
+            className="col-span-2 rounded-xl border p-3 text-sm sm:col-span-3 lg:col-span-4"
             style={{ borderColor: "var(--border)", color: "var(--muted)" }}
           >
             Belum ada template jawaban untuk pertanyaan ini. Gunakan Lainnya
@@ -554,7 +554,7 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
             type="button"
             disabled={disabled || pending}
             className={cn(
-              "min-h-11 rounded-md border px-3 py-2 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+              "min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
               selected === answer.id
                 ? "border-red-600 bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
                 : "hover:bg-[var(--hover)]",
@@ -571,7 +571,7 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
           type="button"
           disabled={disabled || pending}
           className={cn(
-            "min-h-11 rounded-md border px-3 py-2 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+            "min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
             isOther
               ? "border-red-600 bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
               : "hover:bg-[var(--hover)]",
@@ -719,7 +719,7 @@ const SurveyReport = memo(function SurveyReport({
 
       {reportLoadError && (
         <div
-          className="rounded-md border px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-200"
+          className="rounded-xl border px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-200"
           style={{
             borderColor: "color-mix(in oklab, #dc2626 45%, var(--border))",
             backgroundColor: "color-mix(in oklab, #dc2626 10%, var(--card))",
@@ -771,7 +771,7 @@ const SurveyReport = memo(function SurveyReport({
         groups.map((group) => (
           <div
             key={group.question}
-            className="min-w-0 rounded-md border p-3 sm:p-4"
+            className="min-w-0 rounded-xl border p-3 sm:p-4"
             style={{
               borderColor: "var(--border)",
               backgroundColor: "var(--card)",
@@ -869,7 +869,7 @@ const ReportStat = memo(function ReportStat({
 }) {
   return (
     <div
-      className="rounded-md border p-3"
+      className="rounded-xl border p-3"
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",
@@ -897,7 +897,7 @@ const OutletCountCard = memo(function OutletCountCard({
 }) {
   return (
     <div
-      className="rounded-md border p-3"
+      className="rounded-xl border p-3"
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",
@@ -936,7 +936,7 @@ const EmptyState = memo(function EmptyState({
 }) {
   return (
     <div
-      className="rounded-md border p-6 text-center"
+      className="rounded-xl border p-6 text-center"
       style={{
         borderColor: "var(--border)",
         backgroundColor: "var(--card)",

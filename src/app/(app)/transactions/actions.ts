@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isValidTransactionTimestamp, wibLocalToIso } from "@/lib/date";
 import { generateUUID } from "@/lib/utils";
+import { splitFeeProportional } from "./transactionFormUtils";
 
 const ItemSchema = z.object({
   id: z.string().uuid().optional(),
@@ -28,36 +29,15 @@ const OrderSchema = z.object({
   deduction_fee: z.coerce.number().nonnegative(),
   is_fake: z.boolean().default(false),
   company_expense: z.coerce.number().nonnegative().default(0),
-  items: z.array(ItemSchema).min(1),
+  items: z
+    .array(ItemSchema)
+    .min(1, "Minimal 1 item transaksi")
+    .max(100, "Maksimal 100 item per transaksi"),
 });
 
 const UpdateOrderSchema = OrderSchema.extend({
   order_id: z.string().uuid(),
 });
-
-/** Bagi nominal komisi proporsional ke tiap baris berdasarkan omset.
- *  Sisa pembulatan dimasukkan ke baris dengan omset terbesar. */
-function splitFeeProportional(
-  items: { gross: number }[],
-  totalFee: number,
-): number[] {
-  const totalGross = items.reduce((a, b) => a + b.gross, 0);
-  if (totalGross <= 0 || totalFee <= 0) return items.map(() => 0);
-  const raw = items.map((i) => Math.round((i.gross / totalGross) * totalFee));
-  const diff = totalFee - raw.reduce((a, b) => a + b, 0);
-  if (diff !== 0) {
-    let idx = 0;
-    let max = -1;
-    items.forEach((it, i) => {
-      if (it.gross > max) {
-        max = it.gross;
-        idx = i;
-      }
-    });
-    raw[idx] += diff;
-  }
-  return raw;
-}
 
 export async function createOrder(payload: unknown) {
   const profile = await requireProfile();
@@ -78,6 +58,16 @@ export async function createOrder(payload: unknown) {
     parsed.data;
   const order_number = parsed.data.order_number?.trim() || null;
   const grosses = items.map((it) => ({ gross: it.qty * it.initial_price }));
+  const totalGross = grosses.reduce((sum, item) => sum + item.gross, 0);
+  if (deduction_fee > totalGross) {
+    return { error: "Potongan/komisi tidak boleh melebihi total omset" };
+  }
+  const netTotal = totalGross - deduction_fee;
+  if (is_fake && (company_expense || 0) < netTotal) {
+    return {
+      error: "Pengeluaran perusahaan tidak boleh lebih kecil dari pendapatan bersih",
+    };
+  }
   const fees = splitFeeProportional(grosses, deduction_fee);
   const companyExpenses = splitFeeProportional(grosses, company_expense || 0);
 
@@ -123,6 +113,17 @@ export async function updateOrder(payload: unknown) {
   const { order_id, items, food_merchant_id, transaction_date, deduction_fee, is_fake, company_expense } =
     parsed.data;
   const order_number = parsed.data.order_number?.trim() || null;
+  const grosses = items.map((it) => ({ gross: it.qty * it.initial_price }));
+  const totalGross = grosses.reduce((sum, item) => sum + item.gross, 0);
+  if (deduction_fee > totalGross) {
+    return { error: "Potongan/komisi tidak boleh melebihi total omset" };
+  }
+  const netTotal = totalGross - deduction_fee;
+  if (is_fake && (company_expense || 0) < netTotal) {
+    return {
+      error: "Pengeluaran perusahaan tidak boleh lebih kecil dari pendapatan bersih",
+    };
+  }
 
   const variantIds = [...new Set(items.map((it) => it.product_variant_id))];
   const [
@@ -143,7 +144,6 @@ export async function updateOrder(payload: unknown) {
     outlet_id = profile.outlet_id;
   }
 
-  const grosses = items.map((it) => ({ gross: it.qty * it.initial_price }));
   const fees = splitFeeProportional(grosses, deduction_fee);
   const companyExpenses = splitFeeProportional(grosses, company_expense || 0);
   const tx_iso = wibLocalToIso(transaction_date);

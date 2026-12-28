@@ -496,7 +496,7 @@ export default function MatrixClient({
                                             c.key,
                                           )
                                         }
-                                        className="rounded-md border px-2 py-1 text-[11px] leading-tight text-left transition hover:bg-[var(--hover)]"
+                                        className="rounded-lg border px-2 py-1 text-[11px] leading-tight text-left transition hover:bg-[var(--hover)]"
                                         style={{ borderColor: "var(--border)" }}
                                       >
                                         <span className="block" style={{ color: "var(--muted)" }}>

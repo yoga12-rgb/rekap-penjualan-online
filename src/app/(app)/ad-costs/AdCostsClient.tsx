@@ -87,7 +87,7 @@ function CurrencyInput({
 }) {
   return (
     <div
-      className="flex h-10 w-full overflow-hidden rounded-md border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
+      className="flex h-10 w-full overflow-hidden rounded-xl border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
       style={{
         backgroundColor: "var(--bg)",
         borderColor: "var(--border)",

@@ -1,15 +1,31 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { z } from "zod";
 import { getProfile } from "@/lib/auth";
+import {
+  MAX_EXPORT_HEADERS,
+  MAX_EXPORT_ROWS,
+  sanitizeDownloadFilename,
+  sanitizeExcelCell,
+} from "@/lib/exportSecurity";
 
 export const dynamic = "force-dynamic";
 
-type ExportRow = Array<string | number | null>;
-
-function safeString(value: unknown) {
-  if (value == null) return "";
-  return String(value);
-}
+const CellSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const ExportBodySchema = z.object({
+  headers: z
+    .array(CellSchema)
+    .min(1, "Header export wajib diisi")
+    .max(MAX_EXPORT_HEADERS, `Maksimal ${MAX_EXPORT_HEADERS} kolom`),
+  rows: z
+    .array(
+      z
+        .array(CellSchema)
+        .max(MAX_EXPORT_HEADERS, `Maksimal ${MAX_EXPORT_HEADERS} kolom per baris`),
+    )
+    .max(MAX_EXPORT_ROWS, `Maksimal ${MAX_EXPORT_ROWS.toLocaleString("id-ID")} baris`),
+  filename: z.string().max(160).optional(),
+});
 
 export async function POST(request: Request) {
   const profile = await getProfile();
@@ -17,9 +33,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: { headers?: unknown; rows?: unknown; filename?: unknown };
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return NextResponse.json(
       { error: "Request body tidak valid" },
@@ -27,21 +43,21 @@ export async function POST(request: Request) {
     );
   }
 
-  const headers = Array.isArray(body.headers)
-    ? body.headers.map(safeString)
-    : [];
-  const rows = Array.isArray(body.rows)
-    ? (body.rows as unknown[]).filter((r) => Array.isArray(r)).map((r) =>
-        (r as unknown[]).map((cell) =>
-          cell == null ? "" : (cell as ExportRow[number]),
-        ),
-      )
-    : [];
+  const parsed = ExportBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Payload export tidak valid" },
+      { status: 400 },
+    );
+  }
 
-  const filename =
-    typeof body.filename === "string" && body.filename.trim()
-      ? body.filename.trim().replace(/\.(csv|xlsx)$/i, "") + ".xlsx"
-      : "dashboard_export.xlsx";
+  const headers = parsed.data.headers.map(sanitizeExcelCell);
+  const rows = parsed.data.rows.map((row) => row.map(sanitizeExcelCell));
+  const filename = sanitizeDownloadFilename(
+    parsed.data.filename,
+    "dashboard_export",
+    ".xlsx",
+  );
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Rajaklana Ops";
@@ -62,12 +78,12 @@ export async function POST(request: Request) {
   headerRow.height = 22;
 
   for (const row of rows) {
-    const excelRow = sheet.addRow(row as ExportRow);
+    const excelRow = sheet.addRow(row);
     excelRow.alignment = { vertical: "top", wrapText: true };
   }
 
   sheet.columns = headers.map((header) => ({
-    width: Math.max(14, Math.min(40, header.length + 4)),
+    width: Math.max(14, Math.min(40, String(header).length + 4)),
   }));
 
   sheet.autoFilter = {
@@ -95,6 +111,8 @@ export async function POST(request: Request) {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

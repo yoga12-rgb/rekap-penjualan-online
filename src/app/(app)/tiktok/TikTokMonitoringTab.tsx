@@ -410,7 +410,7 @@ export function TikTokMonitoringTab({
 
                     {outlet.accounts.length === 0 ? (
                       <div
-                        className="rounded-md border border-dashed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        className="rounded-xl border border-dashed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                         style={{
                           borderColor: "var(--border)",
                           color: "var(--muted)",
@@ -429,7 +429,7 @@ export function TikTokMonitoringTab({
                       </div>
                     ) : (
                       <div
-                        className="overflow-auto rounded-md border"
+                        className="overflow-auto rounded-xl border"
                         style={{ borderColor: "var(--border)" }}
                       >
                         <table className="table">
@@ -553,7 +553,7 @@ export function TikTokMonitoringTab({
                 }
               />
             ) : zeroContentEditors.length === 0 ? (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200 flex items-center gap-2">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200 flex items-center gap-2">
                 <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
                 <span>
                   Semua anggota tim aktif ({summary.totalActiveEditors} orang)
@@ -562,7 +562,7 @@ export function TikTokMonitoringTab({
               </div>
             ) : (
               <div
-                className="overflow-auto rounded-md border"
+                className="overflow-auto rounded-xl border"
                 style={{ borderColor: "var(--border)" }}
               >
                 <table className="table">
@@ -630,7 +630,7 @@ export function TikTokMonitoringTab({
                 />
               ) : (
                 <div
-                  className="overflow-auto rounded-md border"
+                  className="overflow-auto rounded-xl border"
                   style={{ borderColor: "var(--border)" }}
                 >
                   <table className="table">
@@ -714,7 +714,7 @@ export function TikTokMonitoringTab({
                 />
               ) : (
                 <div
-                  className="overflow-auto rounded-md border"
+                  className="overflow-auto rounded-xl border"
                   style={{ borderColor: "var(--border)" }}
                 >
                   <table className="table">

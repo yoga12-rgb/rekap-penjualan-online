@@ -6,7 +6,7 @@ import { z } from "zod";
 
 const CreateSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(8, "Password minimal 8 karakter"),
   full_name: z.string().min(1),
   role: z.enum(["super_admin", "kasir"]),
   outlet_id: z.string().uuid().optional().or(z.literal("").transform(() => undefined))
@@ -42,16 +42,19 @@ const UpdateSchema = z.object({
   full_name: z.string().min(1),
   role: z.enum(["super_admin", "kasir"]),
   outlet_id: z.string().uuid().optional().or(z.literal("").transform(() => undefined)),
-  password: z.literal("").or(z.string().min(6)).optional()
+  password: z.literal("").or(z.string().min(8, "Password minimal 8 karakter")).optional()
 });
 
 export async function updateUser(id: string, formData: FormData) {
-  await requireAdmin();
+  const adminProfile = await requireAdmin();
   const idResult = IdSchema.safeParse(id);
   if (!idResult.success) return { error: "ID user tidak valid" };
   const parsed = UpdateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Data tidak valid" };
   const { full_name, role, outlet_id, password } = parsed.data;
+  if (idResult.data === adminProfile.id && role !== "super_admin") {
+    return { error: "Tidak dapat menurunkan role akun Anda sendiri" };
+  }
   if (role === "kasir" && !outlet_id) return { error: "Kasir harus diassign ke outlet" };
 
   const supabase = await createClient();
@@ -69,9 +72,12 @@ export async function updateUser(id: string, formData: FormData) {
 }
 
 export async function deleteUser(id: string) {
-  await requireAdmin();
+  const adminProfile = await requireAdmin();
   const idResult = IdSchema.safeParse(id);
   if (!idResult.success) return { error: "ID user tidak valid" };
+  if (idResult.data === adminProfile.id) {
+    return { error: "Tidak dapat menghapus akun Anda sendiri" };
+  }
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.deleteUser(idResult.data);
   if (error) return { error: error.message };

@@ -177,14 +177,14 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="user-password" className="label">Password</label>
-                <input id="user-password" className="input" name="password" type="password" minLength={6} required />
+                <input id="user-password" className="input" name="password" type="password" minLength={8} required />
               </div>
             </>
           )}
           {editing && (
             <div className="sm:col-span-2">
               <label htmlFor="user-new-password" className="label">Password Baru (opsional)</label>
-              <input id="user-new-password" className="input" name="password" type="password" minLength={6} placeholder="Kosongkan jika tidak diubah" />
+              <input id="user-new-password" className="input" name="password" type="password" minLength={8} placeholder="Kosongkan jika tidak diubah" />
             </div>
           )}
           <div className="sm:col-span-2">

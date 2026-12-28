@@ -346,7 +346,7 @@ export function BundlingReportTab({
 
                 {/* Desktop table */}
                 <div
-                  className="hidden sm:block overflow-auto rounded-md border"
+                  className="hidden sm:block overflow-auto rounded-xl border"
                   style={{ borderColor: "var(--border)" }}
                 >
                   <table className="table">
@@ -448,7 +448,7 @@ export function BundlingReportTab({
                 />
               ) : (
                 <div
-                  className="overflow-auto rounded-md border"
+                  className="overflow-auto rounded-xl border"
                   style={{ borderColor: "var(--border)" }}
                 >
                   <table className="table">
@@ -526,7 +526,7 @@ export function BundlingReportTab({
                 />
               ) : (
                 <div
-                  className="overflow-auto rounded-md border"
+                  className="overflow-auto rounded-xl border"
                   style={{ borderColor: "var(--border)" }}
                 >
                   <table className="table">

@@ -1,22 +1,31 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
+import {
+  detectImageMimeFromBytes,
+  type DetectedImageMime,
+} from "@/lib/imageMagicBytes";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 const BUCKET_NAME = "product-statement-evidence";
 const MAX_PHOTOS_PER_STATEMENT = 3;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_EXT: Record<string, string> = {
+const ALLOWED_MIME_EXT: Record<DetectedImageMime, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
 };
 
 const UuidSchema = z.string().uuid();
+let bucketEnsured = false;
 
 async function ensureBucketExists(admin: ReturnType<typeof createAdminClient>) {
+  if (bucketEnsured) return null;
   const { data: bucket, error: getError } = await admin.storage.getBucket(BUCKET_NAME);
-  if (bucket && !getError) return null;
+  if (bucket && !getError) {
+    bucketEnsured = true;
+    return null;
+  }
 
   const { error: createError } = await admin.storage.createBucket(BUCKET_NAME, {
     public: false,
@@ -26,6 +35,7 @@ async function ensureBucketExists(admin: ReturnType<typeof createAdminClient>) {
   if (createError && !createError.message.toLowerCase().includes("already exists")) {
     return createError.message;
   }
+  bucketEnsured = true;
   return null;
 }
 
@@ -60,9 +70,16 @@ export async function POST(req: Request) {
     );
   }
 
+  const validatedFiles: Array<{
+    file: File;
+    bytes: Uint8Array;
+    mime: DetectedImageMime;
+    ext: string;
+  }> = [];
+
   for (const file of rawFiles) {
-    const mime = (file.type || "").toLowerCase();
-    if (!ALLOWED_MIME_EXT[mime]) {
+    const claimedMime = (file.type || "").toLowerCase();
+    if (!(claimedMime in ALLOWED_MIME_EXT)) {
       return NextResponse.json(
         { error: `Format file "${file.name}" harus JPG, PNG, atau WebP` },
         { status: 400 },
@@ -74,6 +91,20 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const detectedMime = detectImageMimeFromBytes(bytes);
+    if (!detectedMime) {
+      return NextResponse.json(
+        { error: `Isi file "${file.name}" bukan gambar JPG, PNG, atau WebP yang valid` },
+        { status: 400 },
+      );
+    }
+    validatedFiles.push({
+      file,
+      bytes,
+      mime: detectedMime,
+      ext: ALLOWED_MIME_EXT[detectedMime],
+    });
   }
 
   const supabase = await createClient();
@@ -143,12 +174,9 @@ export async function POST(req: Request) {
   }> = [];
 
   try {
-    for (let i = 0; i < rawFiles.length; i++) {
-      const file = rawFiles[i];
-      const mime = (file.type || "image/jpeg").toLowerCase();
-      const ext = ALLOWED_MIME_EXT[mime] ?? "jpg";
+    for (let i = 0; i < validatedFiles.length; i++) {
+      const { file, bytes, mime, ext } = validatedFiles[i];
       const storagePath = `${statement.outlet_id}/${statement.id}/${crypto.randomUUID()}.${ext}`;
-      const bytes = new Uint8Array(await file.arrayBuffer());
 
       const { error: uploadError } = await admin.storage
         .from(BUCKET_NAME)

@@ -54,7 +54,7 @@ export default function AdCostsLoading() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <span
-              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold sm:hidden opacity-75"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold sm:hidden opacity-75"
               style={{
                 borderColor: "var(--border)",
                 backgroundColor: "var(--bg)",
@@ -125,8 +125,8 @@ export default function AdCostsLoading() {
                 <Skeleton className="h-5 w-20 rounded-full" />
               </div>
               <div className="flex shrink-0 gap-1">
-                <Skeleton className="h-9 w-9 rounded-md" />
-                <Skeleton className="h-9 w-9 rounded-md" />
+                <Skeleton className="h-9 w-9 rounded-xl" />
+                <Skeleton className="h-9 w-9 rounded-xl" />
               </div>
             </div>
             <div className="flex items-center justify-between pt-1">

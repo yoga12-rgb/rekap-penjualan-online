@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { getProfile } from "@/lib/auth";
 import {
+  MAX_TRANSACTIONS_EXPORT_ROWS,
+  sanitizeDownloadFilename,
+  sanitizeExcelCell,
+} from "@/lib/exportSecurity";
+import {
   getCachedMerchantOptions,
   getCachedOutlets,
   getCachedPublicProducts,
@@ -152,6 +157,15 @@ export async function GET(request: Request) {
     }
     const pageRows = (data ?? []) as unknown as TransactionRow[];
     rows.push(...pageRows);
+    if (rows.length > MAX_TRANSACTIONS_EXPORT_ROWS) {
+      return NextResponse.json(
+        {
+          error:
+            "Data melebihi batas export (50.000 baris). Perkecil rentang tanggal atau tambahkan filter.",
+        },
+        { status: 413 },
+      );
+    }
     if (pageRows.length < PAGE_SIZE) break;
   }
 
@@ -195,15 +209,15 @@ export async function GET(request: Request) {
       const gross = Number(tx.qty || 0) * Number(tx.initial_price || 0);
       const row = sheet.addRow([
         isoToWIBDisplay(tx.transaction_date),
-        tx.order_number ?? "",
-        tx.outlets?.name ?? "",
-        tx.food_merchants?.name ?? "",
-        tx.product_variants?.name ?? "",
-        tx.qty,
-        tx.initial_price,
+        sanitizeExcelCell(tx.order_number ?? ""),
+        sanitizeExcelCell(tx.outlets?.name ?? ""),
+        sanitizeExcelCell(tx.food_merchants?.name ?? ""),
+        sanitizeExcelCell(tx.product_variants?.name ?? ""),
+        Number(tx.qty || 0),
+        Number(tx.initial_price || 0),
         gross,
-        tx.deduction_fee,
-        tx.net_profit,
+        Number(tx.deduction_fee || 0),
+        Number(tx.net_profit || 0),
       ]);
       row.alignment = { vertical: "top", wrapText: true };
       row.getCell(6).numFmt = "#,##0";
@@ -233,13 +247,19 @@ export async function GET(request: Request) {
 
     const buffer = await workbook.xlsx.writeBuffer();
     const body = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
-    const filename = `detail_transaksi_${filter.from}_to_${filter.to}.xlsx`;
+    const filename = sanitizeDownloadFilename(
+      `detail_transaksi_${filter.from}_to_${filter.to}`,
+      "detail_transaksi",
+      ".xlsx",
+    );
 
     return new NextResponse(body, {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   }
@@ -301,12 +321,12 @@ export async function GET(request: Request) {
       const subtotal = Number(tx.qty || 0) * Number(tx.initial_price || 0);
       const row = sheet.addRow([
         index === 0 ? isoToWIBDisplay(tx.transaction_date) : null,
-        index === 0 ? (tx.order_number ?? tx.order_id) : null,
-        index === 0 ? (tx.outlets?.name ?? "") : null,
-        index === 0 ? (tx.food_merchants?.name ?? "") : null,
-        tx.product_variants?.name ?? "-",
-        tx.qty,
-        tx.initial_price,
+        index === 0 ? sanitizeExcelCell(tx.order_number ?? tx.order_id) : null,
+        index === 0 ? sanitizeExcelCell(tx.outlets?.name ?? "") : null,
+        index === 0 ? sanitizeExcelCell(tx.food_merchants?.name ?? "") : null,
+        sanitizeExcelCell(tx.product_variants?.name ?? "-"),
+        Number(tx.qty || 0),
+        Number(tx.initial_price || 0),
         subtotal,
         index === 0 ? subtotalTotal : null,
         index === 0 ? feeTotal : null,
@@ -357,13 +377,19 @@ export async function GET(request: Request) {
 
   const buffer = await workbook.xlsx.writeBuffer();
   const body = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
-  const filename = `transaksi_${filter.from}_to_${filter.to}.xlsx`;
+  const filename = sanitizeDownloadFilename(
+    `transaksi_${filter.from}_to_${filter.to}`,
+    "transaksi",
+    ".xlsx",
+  );
 
   return new NextResponse(body, {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

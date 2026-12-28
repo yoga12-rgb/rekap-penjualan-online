@@ -415,7 +415,7 @@ function BulkPriceAdjustModal({
 
         {source === "current_merchant" && (
           <div
-            className="rounded-md border p-2.5 text-xs"
+            className="rounded-xl border p-2.5 text-xs"
             style={{ borderColor: "var(--border)", color: "var(--muted)" }}
           >
             Produk tanpa harga khusus merchant akan menggunakan Harga Default sebagai dasar.

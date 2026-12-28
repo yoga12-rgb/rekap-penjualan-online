@@ -1,0 +1,191 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const requireProfileMock = vi.fn();
+const revalidatePathMock = vi.fn();
+const fromMock = vi.fn();
+const createClientMock = vi.fn(async () => ({
+  from: fromMock,
+}));
+
+vi.mock("next/cache", () => ({
+  revalidatePath: revalidatePathMock,
+}));
+
+vi.mock("@/lib/auth", () => ({
+  requireProfile: requireProfileMock,
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: createClientMock,
+}));
+
+const OUTLET_ADMIN = "11111111-1111-4111-8111-111111111111";
+const OUTLET_KASIR = "22222222-2222-4222-8222-222222222222";
+const MERCHANT_ID = "33333333-3333-4333-8333-333333333333";
+const VARIANT_1 = "44444444-4444-4444-8444-444444444444";
+const ORDER_ID = "55555555-5555-4555-8555-555555555555";
+
+describe("transactions/actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fromMock.mockReset();
+  });
+
+  it("splitFeeProportional distributes fee proportionally and puts rounding remainder on largest line", async () => {
+    const { splitFeeProportional } = await import("./transactionFormUtils");
+    expect(
+      splitFeeProportional([{ gross: 100 }, { gross: 100 }, { gross: 100 }], 10),
+    ).toEqual([4, 3, 3]);
+    expect(splitFeeProportional([{ gross: 10000 }, { gross: 50000 }], 1000)).toEqual([
+      167, 833,
+    ]);
+    expect(splitFeeProportional([{ gross: 0 }], 500)).toEqual([0]);
+    expect(splitFeeProportional([{ gross: 50000 }], 0)).toEqual([0]);
+  });
+
+  it("createOrder rejects deduction_fee greater than totalGross", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "u-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    const { createOrder } = await import("./actions");
+    const res = await createOrder({
+      outlet_id: OUTLET_ADMIN,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 60000,
+      items: [{ product_variant_id: VARIANT_1, qty: 2, initial_price: 25000 }],
+    });
+    expect(res).toEqual({
+      error: "Potongan/komisi tidak boleh melebihi total omset",
+    });
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("createOrder rejects fake order when company_expense is less than net total", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "u-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    const { createOrder } = await import("./actions");
+    const res = await createOrder({
+      outlet_id: OUTLET_ADMIN,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 10000,
+      is_fake: true,
+      company_expense: 30000, // net is 40000
+      items: [{ product_variant_id: VARIANT_1, qty: 2, initial_price: 25000 }],
+    });
+    expect(res).toEqual({
+      error: "Pengeluaran perusahaan tidak boleh lebih kecil dari pendapatan bersih",
+    });
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("createOrder forces kasir outlet_id and inserts rows with HPP", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "u-kasir",
+      role: "kasir",
+      outlet_id: OUTLET_KASIR,
+    });
+    const insertMock = vi.fn(async () => ({ error: null }));
+    fromMock.mockImplementation((table: string) => {
+      if (table === "product_variants") {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [{ id: VARIANT_1, hpp: 12000 }],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === "transactions") {
+        return { insert: insertMock };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const { createOrder } = await import("./actions");
+    const res = await createOrder({
+      outlet_id: OUTLET_ADMIN, // must be overridden by OUTLET_KASIR
+      order_number: " GF-001 ",
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 10000,
+      items: [{ product_variant_id: VARIANT_1, qty: 2, initial_price: 25000 }],
+    });
+    expect(res).toEqual({ ok: true });
+    expect(insertMock).toHaveBeenCalledTimes(1);
+    const insertedRows = (insertMock.mock.calls as unknown[][])[0][0] as Array<
+      Record<string, unknown>
+    >;
+    expect(insertedRows[0].outlet_id).toBe(OUTLET_KASIR);
+    expect(insertedRows[0].order_number).toBe("GF-001");
+    expect(insertedRows[0].total_hpp).toBe(24000);
+    expect(revalidatePathMock).toHaveBeenCalledWith("/transactions");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("updateOrder rejects deduction_fee > gross and missing orders", async () => {
+    requireProfileMock.mockResolvedValue({
+      id: "u-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    const { updateOrder } = await import("./actions");
+
+    const invalidFeeRes = await updateOrder({
+      order_id: ORDER_ID,
+      outlet_id: OUTLET_ADMIN,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 999999,
+      items: [{ product_variant_id: VARIANT_1, qty: 1, initial_price: 25000 }],
+    });
+    expect(invalidFeeRes).toEqual({
+      error: "Potongan/komisi tidak boleh melebihi total omset",
+    });
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "transactions") {
+        return {
+          select: () => ({
+            eq: async () => ({ data: [], error: null }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          in: async () => ({ data: [], error: null }),
+        }),
+      };
+    });
+
+    const missingRes = await updateOrder({
+      order_id: ORDER_ID,
+      outlet_id: OUTLET_ADMIN,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 5000,
+      items: [{ product_variant_id: VARIANT_1, qty: 1, initial_price: 25000 }],
+    });
+    expect(missingRes).toEqual({ error: "Transaksi tidak ditemukan" });
+  });
+
+  it("deleteOrder rejects invalid UUID", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "u-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    const { deleteOrder } = await import("./actions");
+    expect(await deleteOrder("bad-id")).toEqual({
+      error: "ID transaksi tidak valid",
+    });
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+});

@@ -5,6 +5,8 @@ import {
 } from "@/lib/filterPresets";
 
 export type TikTokTab = "recent" | "monitoring" | "logs" | "manage";
+export type TikTokManageSubTab = "accounts" | "editors";
+export type TikTokActiveStatusFilter = "all" | "active" | "inactive";
 export type TikTokMonitoringSubTab =
   | "radar"
   | "zero_content"
@@ -220,6 +222,85 @@ export function normalizeTikTokMonitoringSubTab(
     return raw;
   }
   return "radar";
+}
+
+export function normalizeTikTokManageSubTab(
+  raw?: string | null,
+): TikTokManageSubTab {
+  if (raw === "accounts" || raw === "editors") {
+    return raw;
+  }
+  return "accounts";
+}
+
+export function filterTikTokAccounts(
+  accounts: TikTokAccount[],
+  {
+    outletId,
+    status,
+    query,
+  }: {
+    outletId: string;
+    status: TikTokActiveStatusFilter;
+    query: string;
+  },
+): TikTokAccount[] {
+  const q = query.trim().toLowerCase();
+  return accounts.filter((acc) => {
+    if (outletId && acc.outlet_id !== outletId) return false;
+    if (status === "active" && !acc.is_active) return false;
+    if (status === "inactive" && acc.is_active) return false;
+    if (!q) return true;
+    const haystack = [
+      acc.username,
+      acc.display_name ?? "",
+      acc.outlets?.name ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export function filterTikTokEditors(
+  editors: TikTokEditor[],
+  {
+    outletId,
+    status,
+    query,
+  }: {
+    outletId: string;
+    status: TikTokActiveStatusFilter;
+    query: string;
+  },
+): TikTokEditor[] {
+  const q = query.trim().toLowerCase();
+  return editors.filter((ed) => {
+    if (outletId && ed.outlet_id !== outletId) return false;
+    if (status === "active" && !ed.is_active) return false;
+    if (status === "inactive" && ed.is_active) return false;
+    if (!q) return true;
+    const haystack = [ed.name, ed.outlets?.name ?? ""].join(" ").toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export function formatTikTokAccountLinkLabel(
+  username: string,
+  accountUrl?: string | null,
+): string | null {
+  const raw = accountUrl?.trim();
+  if (!raw) return null;
+  const canonical = `https://www.tiktok.com/@${username}`.toLowerCase();
+  try {
+    const parsed = new URL(raw);
+    const cleanPath = parsed.pathname.replace(/\/+$/, "");
+    const normalized = `${parsed.protocol}//${parsed.hostname}${cleanPath}`.toLowerCase();
+    if (normalized === canonical) return null;
+    return `${parsed.hostname}${cleanPath}`;
+  } catch {
+    return null;
+  }
 }
 
 export function getTikTokMonitoringTabCounts(

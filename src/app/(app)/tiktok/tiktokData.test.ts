@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_TIKTOK_MONITORING,
   extractTikTokUsernameFromUrl,
+  filterTikTokAccounts,
+  filterTikTokEditors,
   formatDaysAgoID,
+  formatTikTokAccountLinkLabel,
   getTikTokAccountHref,
   getTikTokMonitoringTabCounts,
   getUploadHealthStatus,
+  normalizeTikTokManageSubTab,
   normalizeTikTokMonitoringSubTab,
   normalizeTikTokTab,
   normalizeTikTokUsername,
@@ -294,5 +298,167 @@ describe("resolveTikTokKpiAction", () => {
         staleAccounts: 1,
       }),
     ).toEqual({ subTab: "radar", radarStatus: "all" });
+  });
+});
+
+describe("normalizeTikTokManageSubTab", () => {
+  it("defaults to accounts for missing or invalid values and preserves valid sub-tabs", () => {
+    expect(normalizeTikTokManageSubTab(undefined)).toBe("accounts");
+    expect(normalizeTikTokManageSubTab(null)).toBe("accounts");
+    expect(normalizeTikTokManageSubTab("invalid")).toBe("accounts");
+    expect(normalizeTikTokManageSubTab("accounts")).toBe("accounts");
+    expect(normalizeTikTokManageSubTab("editors")).toBe("editors");
+  });
+});
+
+describe("filterTikTokAccounts", () => {
+  const sampleAccounts = [
+    {
+      id: "a1",
+      outlet_id: "o1",
+      username: "rajaklana.dago",
+      display_name: "Akun Utama Dago",
+      account_url: null,
+      is_active: true,
+      created_at: "2026-12-01T00:00:00Z",
+      outlets: { name: "Dago" },
+    },
+    {
+      id: "a2",
+      outlet_id: "o1",
+      username: "promo.malam",
+      display_name: "Promo Spesial",
+      account_url: "https://vt.tiktok.com/ZSyAbCd/",
+      is_active: false,
+      created_at: "2026-12-02T00:00:00Z",
+      outlets: { name: "Dago" },
+    },
+    {
+      id: "a3",
+      outlet_id: "o2",
+      username: "rajaklana.sawangan",
+      display_name: null,
+      account_url: null,
+      is_active: true,
+      created_at: "2026-12-03T00:00:00Z",
+      outlets: { name: "Sawangan" },
+    },
+  ];
+
+  it("filters by outletId, active/inactive status, and case-insensitive query across username, display_name, and outlet", () => {
+    expect(
+      filterTikTokAccounts(sampleAccounts, {
+        outletId: "o1",
+        status: "all",
+        query: "",
+      }).map((a) => a.id),
+    ).toEqual(["a1", "a2"]);
+
+    expect(
+      filterTikTokAccounts(sampleAccounts, {
+        outletId: "",
+        status: "active",
+        query: "",
+      }).map((a) => a.id),
+    ).toEqual(["a1", "a3"]);
+
+    expect(
+      filterTikTokAccounts(sampleAccounts, {
+        outletId: "",
+        status: "inactive",
+        query: "spesial",
+      }).map((a) => a.id),
+    ).toEqual(["a2"]);
+
+    expect(
+      filterTikTokAccounts(sampleAccounts, {
+        outletId: "",
+        status: "all",
+        query: "SAWANGAN",
+      }).map((a) => a.id),
+    ).toEqual(["a3"]);
+  });
+});
+
+describe("filterTikTokEditors", () => {
+  const sampleEditors = [
+    {
+      id: "e1",
+      outlet_id: "o1",
+      name: "Rina Sari",
+      profile_id: "p1",
+      is_active: true,
+      created_at: "2026-12-01T00:00:00Z",
+      outlets: { name: "Dago" },
+    },
+    {
+      id: "e2",
+      outlet_id: "o1",
+      name: "Bagus Pratama",
+      profile_id: null,
+      is_active: false,
+      created_at: "2026-12-02T00:00:00Z",
+      outlets: { name: "Dago" },
+    },
+    {
+      id: "e3",
+      outlet_id: "o2",
+      name: "Dewi Lestari",
+      profile_id: null,
+      is_active: true,
+      created_at: "2026-12-03T00:00:00Z",
+      outlets: { name: "Sawangan" },
+    },
+  ];
+
+  it("filters by outletId, active/inactive status, and case-insensitive query across name and outlet", () => {
+    expect(
+      filterTikTokEditors(sampleEditors, {
+        outletId: "o1",
+        status: "all",
+        query: "",
+      }).map((e) => e.id),
+    ).toEqual(["e1", "e2"]);
+
+    expect(
+      filterTikTokEditors(sampleEditors, {
+        outletId: "",
+        status: "active",
+        query: "rina",
+      }).map((e) => e.id),
+    ).toEqual(["e1"]);
+
+    expect(
+      filterTikTokEditors(sampleEditors, {
+        outletId: "",
+        status: "inactive",
+        query: "dago",
+      }).map((e) => e.id),
+    ).toEqual(["e2"]);
+  });
+});
+
+describe("formatTikTokAccountLinkLabel", () => {
+  it("returns null for empty or canonical @username URLs (case-insensitive, ignoring trailing slash)", () => {
+    expect(formatTikTokAccountLinkLabel("rajaklana.solo", null)).toBeNull();
+    expect(formatTikTokAccountLinkLabel("rajaklana.solo", "   ")).toBeNull();
+    expect(
+      formatTikTokAccountLinkLabel(
+        "rajaklana.solo",
+        "https://www.tiktok.com/@Rajaklana.Solo/",
+      ),
+    ).toBeNull();
+  });
+
+  it("returns compact hostname + pathname for shortlinks or custom TikTok URLs", () => {
+    expect(
+      formatTikTokAccountLinkLabel("rajaklana", "https://vt.tiktok.com/ZSyAbCd/"),
+    ).toBe("vt.tiktok.com/ZSyAbCd");
+    expect(
+      formatTikTokAccountLinkLabel(
+        "rajaklana",
+        "https://www.tiktok.com/@brand.official?lang=id",
+      ),
+    ).toBe("www.tiktok.com/@brand.official");
   });
 });

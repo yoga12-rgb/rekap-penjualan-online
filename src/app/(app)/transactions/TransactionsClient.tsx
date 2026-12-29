@@ -515,8 +515,13 @@ export function TransactionsClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Transaksi</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Transaksi</h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Catat, pantau, dan ekspor seluruh pesanan penjualan online per outlet.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <RefreshButton />
           <button
@@ -525,7 +530,7 @@ export function TransactionsClient({
             disabled={isExporting}
           >
             {isExporting ? (
-              <Loader2 size={16} className="animate-spin" />
+              <Loader2 size={16} className="motion-safe:animate-spin" />
             ) : (
               <FileSpreadsheet size={16} />
             )}
@@ -642,6 +647,11 @@ export function TransactionsClient({
           onReset={clearFilter}
           mobileOpen={mobileFilterOpen}
           onMobileOpenChange={setMobileFilterOpen}
+          extraHeaderBadge={
+            filter.rangeWasReversed ? (
+              <span className="badge">Rentang tanggal disesuaikan</span>
+            ) : undefined
+          }
         >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             <DateRangePicker
@@ -719,15 +729,6 @@ export function TransactionsClient({
       </div>
 
       {/* SUMMARY */}
-      {filter.rangeWasReversed && (
-        <div className="card p-3 flex items-center gap-2 text-sm">
-          <AlertCircle size={16} className="text-amber-600" />
-          <span>
-            Tanggal "Dari" lebih besar dari "Sampai"; sistem otomatis menukar
-            untuk query.
-          </span>
-        </div>
-      )}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
         <Stat
           title="Transaksi"

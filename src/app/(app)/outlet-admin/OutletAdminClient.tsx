@@ -453,7 +453,7 @@ function MerchantAccountModal({
                 />
                 <button
                   type="button"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:bg-[var(--hover)] dark:text-slate-400"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-500 hover:bg-[var(--hover)] dark:text-slate-400"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
                   disabled={clearPassword}
@@ -792,7 +792,7 @@ function MerchantAccountCard({
             {account.has_password ? (
               <code
                 className={cn(
-                  "truncate rounded px-1.5 py-0.5 text-xs",
+                  "truncate rounded-lg px-1.5 py-0.5 text-xs",
                   revealedPassword !== null
                     ? "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
                     : "text-slate-600 dark:text-slate-300",
@@ -1453,7 +1453,7 @@ export function OutletAdminClient({
   if (loadError) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-bold">Administrasi Outlet</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Administrasi Outlet</h1>
         <ErrorState
           title="Gagal memuat data administrasi outlet"
           message={loadError}
@@ -1466,18 +1466,16 @@ export function OutletAdminClient({
   if (!activeOutlet) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-bold">Administrasi Outlet</h1>
-        <div className="card p-6">
-          <EmptyState
-            icon={Building2}
-            title="Outlet belum tersedia"
-            description={
-              isAdmin
-                ? "Tambahkan outlet terlebih dahulu di menu Master Outlet."
-                : "Akun kasir Anda belum dikaitkan dengan outlet mana pun. Hubungi Super Admin."
-            }
-          />
-        </div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Administrasi Outlet</h1>
+        <EmptyState
+          icon={Building2}
+          title="Outlet belum tersedia"
+          description={
+            isAdmin
+              ? "Tambahkan outlet terlebih dahulu di menu Master Outlet."
+              : "Akun kasir Anda belum dikaitkan dengan outlet mana pun. Hubungi Super Admin."
+          }
+        />
       </div>
     );
   }
@@ -1748,7 +1746,7 @@ export function OutletAdminClient({
                 {search && (
                   <button
                     type="button"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:bg-[var(--hover)] dark:text-slate-400"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-500 hover:bg-[var(--hover)] dark:text-slate-400"
                     aria-label="Hapus pencarian"
                     onClick={() => setSearch("")}
                   >

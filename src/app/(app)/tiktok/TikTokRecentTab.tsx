@@ -242,13 +242,7 @@ function TikTokPlayerView({
         )}
       </div>
 
-      <div
-        className="rounded-lg border p-3 space-y-2 text-xs"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
-        }}
-      >
+      <div className="rounded-xl bg-slate-50/90 p-3 space-y-2 text-xs dark:bg-slate-800/45">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
             <div className="font-bold text-sm truncate">
@@ -636,6 +630,11 @@ export function TikTokRecentTab({
         applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
         onApply={onApplyFilter}
         onReset={resetAllFilters}
+        extraHeaderBadge={
+          filter.rangeWasReversed ? (
+            <span className="badge">Rentang tanggal disesuaikan</span>
+          ) : undefined
+        }
         secondarySection={{
           label: "Saringan cepat (langsung berlaku)",
           children: (
@@ -725,19 +724,6 @@ export function TikTokRecentTab({
           </div>
         </div>
       </FilterBar>
-
-      {filter.rangeWasReversed && (
-        <div
-          className="card px-3 py-2 flex items-center gap-2 text-xs sm:text-sm"
-          style={{ borderColor: "#f59e0b" }}
-        >
-          <AlertCircle size={16} className="text-amber-600 dark:text-amber-400" />
-          <span>
-            Tanggal &quot;Dari&quot; lebih besar dari &quot;Sampai&quot;; sistem
-            otomatis menukar urutan untuk query.
-          </span>
-        </div>
-      )}
 
       {loadError ? (
         <ErrorState

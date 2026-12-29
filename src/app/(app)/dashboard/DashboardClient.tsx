@@ -22,6 +22,8 @@ import {
 } from "@/lib/date";
 import { AlertCircle, FileSpreadsheet, RefreshCw } from "lucide-react";
 import { RefreshButton } from "@/components/ui/RefreshButton";
+import { BackToTop } from "@/components/ui/BackToTop";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
 import {
@@ -646,6 +648,11 @@ export function DashboardClient({
         applyDisabled={draftDateInvalid}
         onApply={() => applyFilter()}
         onReset={clearFilter}
+        extraHeaderBadge={
+          filter.rangeWasReversed ? (
+            <span className="badge">Rentang tanggal disesuaikan</span>
+          ) : undefined
+        }
         advancedSection={{
           label: "Pembanding Periode",
           activeCount: (filter.compMode || "auto") !== "auto" ? 1 : 0,
@@ -721,19 +728,6 @@ export function DashboardClient({
           </Field>
         </div>
       </FilterBar>
-
-      {filter.rangeWasReversed && (
-        <div
-          className="card px-3 py-2 flex items-center gap-2 text-xs sm:text-sm"
-          style={{ borderColor: "#f59e0b" }}
-        >
-          <AlertCircle size={16} className="text-amber-600" />
-          <span>
-            Tanggal "Dari" lebih besar dari "Sampai"; sistem otomatis menukar
-            urutan untuk query.
-          </span>
-        </div>
-      )}
 
       {loadErrors && loadErrors.length > 0 && (
         <div
@@ -930,6 +924,7 @@ export function DashboardClient({
         )}
         {activeTab === "details" && <DetailTransactions filter={filter} />}
       </>
+      <BackToTop />
     </div>
   );
 }
@@ -1003,7 +998,34 @@ function IncreaseTable({
           ({metricLabel})
         </span>
       </h3>
-      <div className="overflow-auto">
+      <div className="space-y-2 sm:hidden">
+        {rows.map((row) => (
+          <div
+            key={row.name}
+            className="rounded-xl bg-slate-50/90 p-3 space-y-1 text-xs dark:bg-slate-800/45"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-sm truncate text-slate-950 dark:text-white">
+                {row.name}
+              </span>
+              <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400 shrink-0">
+                +{formatPercent(row.percentChange)}
+              </span>
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 tabular-nums" style={{ color: "var(--muted)" }}>
+              <span>Saat Ini: {currency ? formatIDR(row.current) : row.current.toLocaleString("id-ID")}</span>
+              <span>Sblm: {currency ? formatIDR(row.previous) : row.previous.toLocaleString("id-ID")}</span>
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                +{currency ? formatIDR(row.delta) : row.delta.toLocaleString("id-ID")}
+              </span>
+            </div>
+          </div>
+        ))}
+        {!rows.length && (
+          <EmptyState embedded title="Tidak ada data" description={`Belum ada kenaikan ${metricLabel.toLowerCase()} pada periode ini.`} />
+        )}
+      </div>
+      <div className="hidden sm:block overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
@@ -1018,32 +1040,28 @@ function IncreaseTable({
             {rows.map((row) => (
               <tr key={row.name}>
                 <td>{row.name}</td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {currency
                     ? formatIDR(row.current)
                     : row.current.toLocaleString("id-ID")}
                 </td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {currency
                     ? formatIDR(row.previous)
                     : row.previous.toLocaleString("id-ID")}
                 </td>
-                <td className="text-right text-emerald-600 dark:text-emerald-400 font-medium">
+                <td className="text-right tabular-nums text-emerald-600 dark:text-emerald-400 font-medium">
                   +{currency ? formatIDR(row.delta) : row.delta.toLocaleString("id-ID")}
                 </td>
-                <td className="text-right text-emerald-600 dark:text-emerald-400">
+                <td className="text-right tabular-nums text-emerald-600 dark:text-emerald-400">
                   +{formatPercent(row.percentChange)}
                 </td>
               </tr>
             ))}
             {!rows.length && (
               <tr>
-                <td
-                  colSpan={5}
-                  className="text-center py-4"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Tidak ada data
+                <td colSpan={5} className="p-3">
+                  <EmptyState embedded title="Tidak ada data" description={`Belum ada kenaikan ${metricLabel.toLowerCase()} pada periode ini.`} />
                 </td>
               </tr>
             )}
@@ -1189,7 +1207,38 @@ function DeclineTable({
           ({metricLabel})
         </span>
       </h3>
-      <div className="overflow-auto">
+      <div className="space-y-2 sm:hidden">
+        {rows.map((row) => (
+          <div
+            key={row.name}
+            className="rounded-xl bg-slate-50/90 p-3 space-y-1 text-xs dark:bg-slate-800/45"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-sm truncate text-slate-950 dark:text-white">
+                {row.name}
+              </span>
+              <span className="font-bold tabular-nums text-red-700 dark:text-red-300 shrink-0">
+                {formatPercent(row.percentChange)}
+              </span>
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 tabular-nums" style={{ color: "var(--muted)" }}>
+              <span>Saat Ini: {currency ? formatIDR(row.current) : row.current.toLocaleString("id-ID")}</span>
+              <span>Sblm: {currency ? formatIDR(row.previous) : row.previous.toLocaleString("id-ID")}</span>
+              <span className="font-medium text-red-700 dark:text-red-300">
+                -{currency ? formatIDR(Math.abs(row.delta)) : Math.abs(row.delta).toLocaleString("id-ID")}
+              </span>
+            </div>
+          </div>
+        ))}
+        {!rows.length && (
+          <EmptyState
+            embedded
+            title="Tidak ada penurunan"
+            description={`Tidak ada penurunan ${metricLabel.toLowerCase()} yang terdeteksi.`}
+          />
+        )}
+      </div>
+      <div className="hidden sm:block overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
@@ -1204,35 +1253,34 @@ function DeclineTable({
             {rows.map((row) => (
               <tr key={row.name}>
                 <td>{row.name}</td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {currency
                     ? formatIDR(row.current)
                     : row.current.toLocaleString("id-ID")}
                 </td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {currency
                     ? formatIDR(row.previous)
                     : row.previous.toLocaleString("id-ID")}
                 </td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {currency
                     ? formatIDR(Math.abs(row.delta))
                     : Math.abs(row.delta).toLocaleString("id-ID")}
                 </td>
-                <td className="text-right text-red-700 dark:text-red-300">
+                <td className="text-right tabular-nums text-red-700 dark:text-red-300">
                   {formatPercent(row.percentChange)}
                 </td>
               </tr>
             ))}
             {!rows.length && (
               <tr>
-                <td
-                  colSpan={5}
-                  className="text-center py-4"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Tidak ada penurunan {metricLabel.toLowerCase()} yang
-                  terdeteksi.
+                <td colSpan={5} className="p-3">
+                  <EmptyState
+                    embedded
+                    title="Tidak ada penurunan"
+                    description={`Tidak ada penurunan ${metricLabel.toLowerCase()} yang terdeteksi.`}
+                  />
                 </td>
               </tr>
             )}
@@ -1416,7 +1464,43 @@ const DetailTransactions = memo(function DetailTransactions({
               : "Belum dimuat"}
         </span>
       </div>
-      <div className="overflow-auto">
+      <div className="space-y-2 sm:hidden">
+        {rows.map((r) => (
+          <div
+            key={r.id}
+            className="rounded-xl bg-slate-50/90 p-3 space-y-1.5 text-xs dark:bg-slate-800/45"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-sm truncate text-slate-950 dark:text-white">
+                  {r.product_variants?.name}
+                </div>
+                <div className="tabular-nums" style={{ color: "var(--muted)" }}>
+                  {isoToWIBDisplay(r.transaction_date)} · {r.outlets?.name}
+                </div>
+              </div>
+              <MerchantBadge
+                name={r.food_merchants?.name}
+                color={r.food_merchants?.color}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-1 tabular-nums">
+              <div><span style={{ color: "var(--muted)" }}>Order: </span>{r.order_number ?? "-"}</div>
+              <div className="text-right"><span style={{ color: "var(--muted)" }}>Qty: </span><strong>{r.qty}</strong></div>
+              <div><span style={{ color: "var(--muted)" }}>Omset: </span>{formatIDR(getGross(r))}</div>
+              <div className="text-right font-bold">{formatIDR(r.net_profit)}</div>
+            </div>
+          </div>
+        ))}
+        {isActive && !loading && !error && !rows.length && (
+          <EmptyState
+            embedded
+            title="Belum ada transaksi"
+            description="Belum ada transaksi pada rentang ini."
+          />
+        )}
+      </div>
+      <div className="hidden sm:block overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
@@ -1435,8 +1519,8 @@ const DetailTransactions = memo(function DetailTransactions({
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>{isoToWIBDisplay(r.transaction_date)}</td>
-                <td>{r.order_number ?? "-"}</td>
+                <td className="tabular-nums">{isoToWIBDisplay(r.transaction_date)}</td>
+                <td className="tabular-nums">{r.order_number ?? "-"}</td>
                 <td>{r.outlets?.name}</td>
                 <td>
                   <MerchantBadge
@@ -1445,23 +1529,23 @@ const DetailTransactions = memo(function DetailTransactions({
                   />
                 </td>
                 <td>{r.product_variants?.name}</td>
-                <td className="text-right">{r.qty}</td>
-                <td className="text-right">{formatIDR(r.initial_price)}</td>
-                <td className="text-right">{formatIDR(getGross(r))}</td>
-                <td className="text-right">{formatIDR(r.deduction_fee)}</td>
-                <td className="text-right font-medium">
+                <td className="text-right tabular-nums">{r.qty}</td>
+                <td className="text-right tabular-nums">{formatIDR(r.initial_price)}</td>
+                <td className="text-right tabular-nums">{formatIDR(getGross(r))}</td>
+                <td className="text-right tabular-nums">{formatIDR(r.deduction_fee)}</td>
+                <td className="text-right font-medium tabular-nums">
                   {formatIDR(r.net_profit)}
                 </td>
               </tr>
             ))}
             {isActive && !loading && !error && !rows.length && (
               <tr>
-                <td
-                  colSpan={10}
-                  className="text-center py-6"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Belum ada transaksi pada rentang ini.
+                <td colSpan={10} className="p-3">
+                  <EmptyState
+                    embedded
+                    title="Belum ada transaksi"
+                    description="Belum ada transaksi pada rentang ini."
+                  />
                 </td>
               </tr>
             )}

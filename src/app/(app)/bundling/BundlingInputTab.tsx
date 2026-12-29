@@ -107,6 +107,8 @@ export function BundlingInputTab({
 
   // Edit & hapus
   const [editingSale, setEditingSale] = useState<BundlingSale | null>(null);
+  const [editDirty, setEditDirty] = useState(false);
+  const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
   const [deletingSale, setDeletingSale] = useState<BundlingSale | null>(null);
 
   useEffect(() => {
@@ -396,6 +398,7 @@ export function BundlingInputTab({
 
           {activePackages.length === 0 ? (
             <EmptyState
+              embedded
               title="Belum ada paket bundling aktif"
               description={
                 role === "super_admin"
@@ -430,15 +433,11 @@ export function BundlingInputTab({
                     aria-checked={selected}
                     onClick={() => setPackageId(pkg.id)}
                     className={cn(
-                      "rounded-lg border p-3 text-left transition flex items-start justify-between gap-3",
+                      "rounded-xl border p-3 text-left transition flex items-start justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
                       selected
-                        ? "border-red-700 bg-red-50/70 ring-2 ring-red-200 dark:border-red-500 dark:bg-red-950/30 dark:ring-red-900/40"
-                        : "hover:bg-[var(--hover)]",
+                        ? "border-brand bg-red-50/75 ring-2 ring-red-200 dark:border-red-500 dark:bg-red-950/30 dark:ring-red-900/40"
+                        : "border-transparent bg-slate-50/90 hover:bg-slate-100 dark:bg-slate-800/45 dark:hover:bg-slate-800/80",
                     )}
-                    style={{
-                      borderColor: selected ? undefined : "var(--border)",
-                      backgroundColor: selected ? undefined : "var(--card)",
-                    }}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="font-semibold text-sm leading-snug">
@@ -534,13 +533,7 @@ export function BundlingInputTab({
           </div>
         </div>
 
-        <div
-          className="rounded-lg border px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
-          style={{
-            borderColor: "var(--border)",
-            backgroundColor: "var(--bg)",
-          }}
-        >
+        <div className="rounded-xl bg-slate-50/90 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 dark:bg-slate-800/45">
           <div className="text-xs sm:text-sm">
             {selectedPackage ? (
               <span>
@@ -758,6 +751,7 @@ export function BundlingInputTab({
 
           {filteredSales.length === 0 ? (
             <EmptyState
+              embedded
               title="Belum ada riwayat penjualan bundling"
               description="Catat penjualan promo bundling di atas atau ubah rentang filter."
             />
@@ -768,8 +762,7 @@ export function BundlingInputTab({
                 {visibleSales.map((sale) => (
                   <div
                     key={sale.id}
-                    className="rounded-lg border p-3 space-y-2"
-                    style={{ borderColor: "var(--border)" }}
+                    className="rounded-xl bg-slate-50/90 p-3 space-y-2 dark:bg-slate-800/45"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
@@ -793,7 +786,10 @@ export function BundlingInputTab({
                           type="button"
                           className="btn-ghost p-2"
                           aria-label="Edit penjualan bundling"
-                          onClick={() => setEditingSale(sale)}
+                          onClick={() => {
+                            setEditDirty(false);
+                            setEditingSale(sale);
+                          }}
                         >
                           <Pencil size={15} />
                         </button>
@@ -828,10 +824,7 @@ export function BundlingInputTab({
               </div>
 
               {/* Desktop table */}
-              <div
-                className="hidden sm:block overflow-auto rounded-xl border"
-                style={{ borderColor: "var(--border)" }}
-              >
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="table">
                   <thead>
                     <tr>
@@ -880,7 +873,10 @@ export function BundlingInputTab({
                               className="btn-ghost px-2 py-1"
                               title="Edit catatan"
                               aria-label="Edit penjualan bundling"
-                              onClick={() => setEditingSale(sale)}
+                              onClick={() => {
+                                setEditDirty(false);
+                                setEditingSale(sale);
+                              }}
                             >
                               <Pencil size={15} />
                             </button>
@@ -924,7 +920,14 @@ export function BundlingInputTab({
       {/* Modal Edit Penjualan Bundling */}
       <Modal
         open={Boolean(editingSale)}
-        onClose={() => !editPending && setEditingSale(null)}
+        onClose={() => {
+          if (editPending) return;
+          if (editDirty) {
+            setConfirmDiscardEdit(true);
+            return;
+          }
+          setEditingSale(null);
+        }}
         title="Edit Penjualan Bundling"
         size="lg"
       >
@@ -937,11 +940,33 @@ export function BundlingInputTab({
             packages={packages}
             cashiers={cashiers}
             busy={editPending}
+            onDirtyChange={setEditDirty}
             onSubmit={handleEditSubmit}
-            onCancel={() => setEditingSale(null)}
+            onCancel={() => {
+              if (editDirty) {
+                setConfirmDiscardEdit(true);
+                return;
+              }
+              setEditingSale(null);
+            }}
           />
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmDiscardEdit}
+        title="Buang perubahan?"
+        message="Perubahan pada data penjualan bundling ini belum disimpan."
+        confirmText="Ya, buang"
+        cancelText="Kembali edit"
+        danger
+        onClose={() => setConfirmDiscardEdit(false)}
+        onConfirm={() => {
+          setConfirmDiscardEdit(false);
+          setEditDirty(false);
+          setEditingSale(null);
+        }}
+      />
 
       {/* Konfirmasi Hapus Penjualan */}
       <ConfirmDialog
@@ -978,6 +1003,7 @@ function EditSaleForm({
   packages,
   cashiers,
   busy,
+  onDirtyChange,
   onSubmit,
   onCancel,
 }: {
@@ -987,16 +1013,33 @@ function EditSaleForm({
   packages: BundlingPackage[];
   cashiers: BundlingCashier[];
   busy: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }) {
   const editId = useId();
+  const initialSoldAt = useMemo(
+    () => isoToWIBLocalInput(sale.sold_at),
+    [sale.sold_at],
+  );
   const [outletId, setOutletId] = useState(sale.outlet_id);
   const [cashierId, setCashierId] = useState(sale.cashier_id);
   const [packageId, setPackageId] = useState(sale.package_id);
   const [qty, setQty] = useState(sale.qty);
-  const [soldAt, setSoldAt] = useState(() => isoToWIBLocalInput(sale.sold_at));
+  const [soldAt, setSoldAt] = useState(initialSoldAt);
   const [note, setNote] = useState(sale.note ?? "");
+
+  const isDirty =
+    outletId !== sale.outlet_id ||
+    cashierId !== sale.cashier_id ||
+    packageId !== sale.package_id ||
+    qty !== sale.qty ||
+    soldAt !== initialSoldAt ||
+    note !== (sale.note ?? "");
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const availableCashiers = useMemo(
     () =>
@@ -1156,7 +1199,10 @@ function EditSaleForm({
         />
       </div>
 
-      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+      <div
+        className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+        style={{ borderColor: "var(--border)" }}
+      >
         <button
           type="button"
           className="btn-outline"

@@ -60,9 +60,9 @@ export function GoogleReviewCard({
   return (
     <div
       className={cn(
-        "rounded-lg border space-y-2.5",
+        "rounded-xl space-y-2.5",
         compact ? "p-2.5 text-xs" : "p-3.5 text-sm",
-        "border-blue-200 bg-blue-50/60 dark:border-blue-900/60 dark:bg-blue-950/25",
+        "bg-blue-50/75 dark:bg-blue-950/30",
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -289,10 +289,7 @@ export function GoogleReviewInputSection({
   const showSnapshotFields = Boolean(trimmedUrl || snapshot);
 
   return (
-    <div
-      className="rounded-lg border p-3.5 space-y-3"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-    >
+    <div className="rounded-xl bg-slate-50/90 p-3.5 space-y-3 dark:bg-slate-800/45">
       <div className="space-y-0.5">
         <div className="flex items-center gap-1.5 text-sm font-semibold">
           <MapPin size={15} className="text-blue-600 dark:text-blue-400" aria-hidden />

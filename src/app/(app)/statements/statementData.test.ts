@@ -9,6 +9,7 @@ import {
   formatStatementProductLine,
   hasActiveStatementFilter,
   normalizeStatementStatus,
+  normalizeStatementReportSubTab,
   normalizeStatementTab,
   statusMeta,
   validateSignatureDataUrl,
@@ -156,5 +157,14 @@ describe("statementData helpers", () => {
     expect(
       resolveMatchedCashierId("Kasir Sementara", "o-jombang", suggestions),
     ).toBeNull();
+  });
+
+  it("normalizes statement report sub-tab safely defaulting to category", () => {
+    expect(normalizeStatementReportSubTab(undefined)).toBe("category");
+    expect(normalizeStatementReportSubTab(null)).toBe("category");
+    expect(normalizeStatementReportSubTab("invalid")).toBe("category");
+    expect(normalizeStatementReportSubTab("category")).toBe("category");
+    expect(normalizeStatementReportSubTab("outlet")).toBe("outlet");
+    expect(normalizeStatementReportSubTab("product")).toBe("product");
   });
 });

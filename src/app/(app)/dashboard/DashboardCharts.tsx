@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { getMerchantTheme } from "@/lib/merchantColors";
 import { MerchantBadge } from "@/components/MerchantBadge";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 const DASHBOARD_CHART_MARGIN = { top: 8, right: 12, bottom: 8, left: 16 };
 const DASHBOARD_CHART_ANIMATION = false;
@@ -251,7 +252,30 @@ export const ProductsTab = memo(function ProductsTab({
           </ResponsiveContainer>
         )}
       </div>
-      <div className="overflow-auto mt-2">
+      <div className="mt-3 space-y-2 sm:hidden">
+        {leaderboard.map((p) => (
+          <div
+            key={p.name}
+            className="rounded-xl bg-slate-50/90 p-3 flex items-center justify-between gap-2 text-xs dark:bg-slate-800/45"
+          >
+            <div className="min-w-0">
+              <div className="font-semibold text-sm truncate text-slate-950 dark:text-white">
+                {p.name}
+              </div>
+              <div className="tabular-nums" style={{ color: "var(--muted)" }}>
+                Qty: {formatNumberID(p.qty)}
+              </div>
+            </div>
+            <div className="text-right font-bold tabular-nums shrink-0">
+              {formatIDR(p.net)}
+            </div>
+          </div>
+        ))}
+        {!leaderboard.length && (
+          <EmptyState embedded title="Tidak ada data" description="Belum ada data produk pada periode ini." />
+        )}
+      </div>
+      <div className="hidden sm:block overflow-x-auto mt-2">
         <table className="table">
           <thead>
             <tr>
@@ -264,18 +288,14 @@ export const ProductsTab = memo(function ProductsTab({
             {leaderboard.map((p) => (
               <tr key={p.name}>
                 <td>{p.name}</td>
-                <td className="text-right">{formatNumberID(p.qty)}</td>
-                <td className="text-right">{formatIDR(p.net)}</td>
+                <td className="text-right tabular-nums">{formatNumberID(p.qty)}</td>
+                <td className="text-right tabular-nums">{formatIDR(p.net)}</td>
               </tr>
             ))}
             {!leaderboard.length && (
               <tr>
-                <td
-                  colSpan={3}
-                  className="text-center py-4"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Tidak ada data
+                <td colSpan={3} className="p-3">
+                  <EmptyState embedded title="Tidak ada data" description="Belum ada data produk pada periode ini." />
                 </td>
               </tr>
             )}
@@ -406,7 +426,34 @@ export const OutletsTab = memo(function OutletsTab({
           </ResponsiveContainer>
         )}
       </div>
-      <div className="overflow-auto mt-2">
+      <div className="mt-3 space-y-2 sm:hidden">
+        {outletBreakdown.map((o) => (
+          <div
+            key={o.name}
+            className="rounded-xl bg-slate-50/90 p-3 space-y-1.5 text-xs dark:bg-slate-800/45"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-sm truncate text-slate-950 dark:text-white">
+                {o.name}
+              </span>
+              <span className="font-bold tabular-nums shrink-0">
+                {formatIDR(o.cleanProfit)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 tabular-nums">
+              <div><span style={{ color: "var(--muted)" }}>Trx: </span><strong>{formatNumberID(o.transactionCount)}</strong></div>
+              <div className="text-right"><span style={{ color: "var(--muted)" }}>Qty: </span><strong>{formatNumberID(o.qty)}</strong></div>
+              <div><span style={{ color: "var(--muted)" }}>Omset: </span>{formatIDR(o.gross)}</div>
+              <div className="text-right"><span style={{ color: "var(--muted)" }}>Net: </span>{formatIDR(o.net)}</div>
+              <div className="col-span-2"><span style={{ color: "var(--muted)" }}>Iklan: </span>{formatIDR(o.adCost)}</div>
+            </div>
+          </div>
+        ))}
+        {!outletBreakdown.length && (
+          <EmptyState embedded title="Tidak ada data" description="Belum ada data outlet pada periode ini." />
+        )}
+      </div>
+      <div className="hidden sm:block overflow-x-auto mt-2">
         <table className="table">
           <thead>
             <tr>
@@ -423,26 +470,22 @@ export const OutletsTab = memo(function OutletsTab({
             {outletBreakdown.map((o) => (
               <tr key={o.name}>
                 <td>{o.name}</td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {formatNumberID(o.transactionCount)}
                 </td>
-                <td className="text-right">{formatNumberID(o.qty)}</td>
-                <td className="text-right">{formatIDR(o.gross)}</td>
-                <td className="text-right font-medium">{formatIDR(o.net)}</td>
-                <td className="text-right">{formatIDR(o.adCost)}</td>
-                <td className="text-right font-medium">
+                <td className="text-right tabular-nums">{formatNumberID(o.qty)}</td>
+                <td className="text-right tabular-nums">{formatIDR(o.gross)}</td>
+                <td className="text-right font-medium tabular-nums">{formatIDR(o.net)}</td>
+                <td className="text-right tabular-nums">{formatIDR(o.adCost)}</td>
+                <td className="text-right font-medium tabular-nums">
                   {formatIDR(o.cleanProfit)}
                 </td>
               </tr>
             ))}
             {!outletBreakdown.length && (
               <tr>
-                <td
-                  colSpan={7}
-                  className="text-center py-4"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Tidak ada data
+                <td colSpan={7} className="p-3">
+                  <EmptyState embedded title="Tidak ada data" description="Belum ada data outlet pada periode ini." />
                 </td>
               </tr>
             )}
@@ -501,7 +544,30 @@ export const HoursTab = memo(function HoursTab({
           </ResponsiveContainer>
         )}
       </div>
-      <div className="overflow-auto mt-2">
+      <div className="mt-3 space-y-2 sm:hidden">
+        {visibleHours.map((h) => (
+          <div
+            key={h.label}
+            className="rounded-xl bg-slate-50/90 p-3 space-y-1 text-xs dark:bg-slate-800/45"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-sm tabular-nums text-slate-950 dark:text-white">
+                {h.label}
+              </span>
+              <span className="font-bold tabular-nums">{formatIDR(h.net)}</span>
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 tabular-nums" style={{ color: "var(--muted)" }}>
+              <span>Trx: {formatNumberID(h.transactionCount)}</span>
+              <span>Qty: {formatNumberID(h.qty)}</span>
+              <span>Omset: {formatIDR(h.gross)}</span>
+            </div>
+          </div>
+        ))}
+        {!visibleHours.length && (
+          <EmptyState embedded title="Tidak ada data" description="Belum ada jam transaksi pada periode ini." />
+        )}
+      </div>
+      <div className="hidden sm:block overflow-x-auto mt-2">
         <table className="table">
           <thead>
             <tr>
@@ -515,23 +581,19 @@ export const HoursTab = memo(function HoursTab({
           <tbody>
             {visibleHours.map((h) => (
               <tr key={h.label}>
-                <td>{h.label}</td>
-                <td className="text-right">
+                <td className="tabular-nums">{h.label}</td>
+                <td className="text-right tabular-nums">
                   {formatNumberID(h.transactionCount)}
                 </td>
-                <td className="text-right">{formatNumberID(h.qty)}</td>
-                <td className="text-right">{formatIDR(h.gross)}</td>
-                <td className="text-right font-medium">{formatIDR(h.net)}</td>
+                <td className="text-right tabular-nums">{formatNumberID(h.qty)}</td>
+                <td className="text-right tabular-nums">{formatIDR(h.gross)}</td>
+                <td className="text-right font-medium tabular-nums">{formatIDR(h.net)}</td>
               </tr>
             ))}
             {!visibleHours.length && (
               <tr>
-                <td
-                  colSpan={5}
-                  className="text-center py-4"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Tidak ada data
+                <td colSpan={5} className="p-3">
+                  <EmptyState embedded title="Tidak ada data" description="Belum ada jam transaksi pada periode ini." />
                 </td>
               </tr>
             )}
@@ -612,7 +674,36 @@ export const DayOfWeekTab = memo(function DayOfWeekTab({
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className="overflow-auto mt-2">
+      <div className="mt-3 space-y-2 sm:hidden">
+        {dayOfWeek.map((d) => (
+          <div
+            key={d.label}
+            className="rounded-xl bg-slate-50/90 p-3 space-y-1.5 text-xs dark:bg-slate-800/45"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="font-semibold text-sm"
+                style={
+                  d.transactionCount > 0
+                    ? { color: DAY_OF_WEEK_COLORS[d.dayIndex] }
+                    : { color: "var(--muted)" }
+                }
+              >
+                {d.label}
+              </span>
+              <span className="font-bold tabular-nums">{formatIDR(d.cleanProfit)}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 tabular-nums" style={{ color: "var(--muted)" }}>
+              <span>Trx: {formatNumberID(d.transactionCount)}</span>
+              <span className="text-right">Qty: {formatNumberID(d.qty)}</span>
+              <span>Omset: {formatIDR(d.gross)}</span>
+              <span className="text-right">Net: {formatIDR(d.net)}</span>
+              <span className="col-span-2">Iklan: {formatIDR(d.adCost)}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden sm:block overflow-x-auto mt-2">
         <table className="table">
           <thead>
             <tr>
@@ -637,14 +728,14 @@ export const DayOfWeekTab = memo(function DayOfWeekTab({
                 }
               >
                 <td>{d.label}</td>
-                <td className="text-right">
+                <td className="text-right tabular-nums">
                   {formatNumberID(d.transactionCount)}
                 </td>
-                <td className="text-right">{formatNumberID(d.qty)}</td>
-                <td className="text-right">{formatIDR(d.gross)}</td>
-                <td className="text-right">{formatIDR(d.net)}</td>
-                <td className="text-right">{formatIDR(d.adCost)}</td>
-                <td className="text-right font-semibold">
+                <td className="text-right tabular-nums">{formatNumberID(d.qty)}</td>
+                <td className="text-right tabular-nums">{formatIDR(d.gross)}</td>
+                <td className="text-right tabular-nums">{formatIDR(d.net)}</td>
+                <td className="text-right tabular-nums">{formatIDR(d.adCost)}</td>
+                <td className="text-right font-semibold tabular-nums">
                   {formatIDR(d.cleanProfit)}
                 </td>
               </tr>

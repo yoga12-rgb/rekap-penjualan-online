@@ -46,7 +46,7 @@ export function PrintStatementClient({
   return (
     <div className="py-4 px-3 sm:py-6 sm:px-6 print:p-0">
       {/* Toolbar Kontrol (disembunyikan saat cetak) */}
-      <div className="print:hidden mx-auto mb-4 max-w-[210mm] rounded-lg border border-slate-300 bg-white p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div className="print:hidden mx-auto mb-4 max-w-[210mm] rounded-xl border border-slate-300 bg-white p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/statements?tab=list"

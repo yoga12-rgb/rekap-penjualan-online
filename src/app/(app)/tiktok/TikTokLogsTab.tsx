@@ -110,6 +110,8 @@ export function TikTokLogsTab({
 
   // Modal edit & konfirmasi hapus
   const [editingLog, setEditingLog] = useState<TikTokContentLog | null>(null);
+  const [editDirty, setEditDirty] = useState(false);
+  const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
   const [deletingLog, setDeletingLog] = useState<TikTokContentLog | null>(null);
 
   useEffect(() => {
@@ -669,6 +671,7 @@ export function TikTokLogsTab({
 
           {filteredLogs.length === 0 ? (
             <EmptyState
+              embedded
               title="Belum ada catatan upload"
               description="Catat upload konten TikTok menggunakan form di atas atau ubah rentang filter."
             />
@@ -679,8 +682,7 @@ export function TikTokLogsTab({
                 {visibleLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="rounded-lg border p-3 space-y-2"
-                    style={{ borderColor: "var(--border)" }}
+                    className="rounded-xl bg-slate-50/90 p-3 space-y-2 dark:bg-slate-800/45"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
@@ -719,7 +721,10 @@ export function TikTokLogsTab({
                           type="button"
                           className="btn-ghost p-2"
                           aria-label="Edit catatan"
-                          onClick={() => setEditingLog(log)}
+                          onClick={() => {
+                            setEditDirty(false);
+                            setEditingLog(log);
+                          }}
                         >
                           <Pencil size={15} />
                         </button>
@@ -757,10 +762,7 @@ export function TikTokLogsTab({
               </div>
 
               {/* Desktop table */}
-              <div
-                className="hidden sm:block overflow-auto rounded-xl border"
-                style={{ borderColor: "var(--border)" }}
-              >
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="table">
                   <thead>
                     <tr>
@@ -847,7 +849,10 @@ export function TikTokLogsTab({
                               className="btn-ghost px-2 py-1"
                               title="Edit catatan"
                               aria-label="Edit catatan"
-                              onClick={() => setEditingLog(log)}
+                              onClick={() => {
+                                setEditDirty(false);
+                                setEditingLog(log);
+                              }}
                             >
                               <Pencil size={15} />
                             </button>
@@ -890,7 +895,14 @@ export function TikTokLogsTab({
       {/* Modal Edit Log */}
       <Modal
         open={Boolean(editingLog)}
-        onClose={() => !editPending && setEditingLog(null)}
+        onClose={() => {
+          if (editPending) return;
+          if (editDirty) {
+            setConfirmDiscardEdit(true);
+            return;
+          }
+          setEditingLog(null);
+        }}
         title="Edit Catatan Upload TikTok"
         size="lg"
       >
@@ -903,11 +915,33 @@ export function TikTokLogsTab({
             accounts={accounts}
             editors={editors}
             busy={editPending}
+            onDirtyChange={setEditDirty}
             onSubmit={handleEditSubmit}
-            onCancel={() => setEditingLog(null)}
+            onCancel={() => {
+              if (editDirty) {
+                setConfirmDiscardEdit(true);
+                return;
+              }
+              setEditingLog(null);
+            }}
           />
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmDiscardEdit}
+        title="Buang perubahan?"
+        message="Perubahan pada catatan upload TikTok ini belum disimpan."
+        confirmText="Ya, buang"
+        cancelText="Kembali edit"
+        danger
+        onClose={() => setConfirmDiscardEdit(false)}
+        onConfirm={() => {
+          setConfirmDiscardEdit(false);
+          setEditDirty(false);
+          setEditingLog(null);
+        }}
+      />
 
       {/* Konfirmasi Hapus Log */}
       <ConfirmDialog
@@ -942,6 +976,7 @@ function EditLogForm({
   accounts,
   editors,
   busy,
+  onDirtyChange,
   onSubmit,
   onCancel,
 }: {
@@ -951,19 +986,35 @@ function EditLogForm({
   accounts: TikTokAccount[];
   editors: TikTokEditor[];
   busy: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }) {
   const editId = useId();
+  const initialUploadedAt = useMemo(
+    () => isoToWIBLocalInput(log.uploaded_at),
+    [log.uploaded_at],
+  );
   const [outletId, setOutletId] = useState(log.outlet_id);
   const [accountId, setAccountId] = useState(log.tiktok_account_id);
   const [editorId, setEditorId] = useState(log.editor_id);
   const [videoUrl, setVideoUrl] = useState(log.video_url);
-  const [uploadedAt, setUploadedAt] = useState(() =>
-    isoToWIBLocalInput(log.uploaded_at),
-  );
+  const [uploadedAt, setUploadedAt] = useState(initialUploadedAt);
   const [title, setTitle] = useState(log.title ?? "");
   const [note, setNote] = useState(log.note ?? "");
+
+  const isDirty =
+    outletId !== log.outlet_id ||
+    accountId !== log.tiktok_account_id ||
+    editorId !== log.editor_id ||
+    videoUrl !== log.video_url ||
+    uploadedAt !== initialUploadedAt ||
+    title !== (log.title ?? "") ||
+    note !== (log.note ?? "");
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const availableAccounts = useMemo(
     () =>
@@ -1127,7 +1178,10 @@ function EditLogForm({
         />
       </div>
 
-      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+      <div
+        className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+        style={{ borderColor: "var(--border)" }}
+      >
         <button
           type="button"
           className="btn-outline"

@@ -910,7 +910,7 @@ export function ProductsClient({
           {search && (
             <button
               type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:bg-[var(--hover)] dark:text-slate-400"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-500 hover:bg-[var(--hover)] dark:text-slate-400"
               aria-label="Hapus pencarian"
               onClick={() => setSearch("")}
             >

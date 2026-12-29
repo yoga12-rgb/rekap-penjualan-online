@@ -8,6 +8,7 @@ import { todayWIBKey } from "@/lib/date";
 import { useRouter, usePathname } from "next/navigation";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { BackToTop } from "@/components/ui/BackToTop";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { MerchantBadge } from "@/components/MerchantBadge";
 import { copyPersistentUrlParams } from "@/lib/urlParams";
@@ -372,7 +373,9 @@ export default function MatrixClient({
             onClick={() => setMobileView("cards")}
             aria-pressed={mobileView === "cards"}
             className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-              mobileView === "cards" ? "bg-brand text-white" : "text-[color:var(--muted)]"
+              mobileView === "cards"
+                ? "bg-brand text-white"
+                : "text-slate-700 hover:bg-[var(--hover)] dark:text-slate-300"
             }`}
           >
             Ringkas
@@ -382,7 +385,9 @@ export default function MatrixClient({
             onClick={() => setMobileView("table")}
             aria-pressed={mobileView === "table"}
             className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-              mobileView === "table" ? "bg-brand text-white" : "text-[color:var(--muted)]"
+              mobileView === "table"
+                ? "bg-brand text-white"
+                : "text-slate-700 hover:bg-[var(--hover)] dark:text-slate-300"
             }`}
           >
             Tabel
@@ -403,7 +408,7 @@ export default function MatrixClient({
           </div>
         ) : data.length === 0 ? (
           <div className="p-4">
-            <EmptyState title="Tidak ada data transaksi" description="Tidak ada data transaksi pada periode ini." />
+            <EmptyState embedded title="Tidak ada data transaksi" description="Tidak ada data transaksi pada periode ini." />
           </div>
         ) : (
           <>
@@ -428,8 +433,7 @@ export default function MatrixClient({
                   return (
                     <div
                       key={group.merchant_id}
-                      className="rounded-lg border overflow-hidden"
-                      style={{ borderColor: "var(--border)" }}
+                      className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
                     >
                       <div
                         className="flex items-center justify-between gap-2 px-3 py-2.5 border-b"
@@ -496,8 +500,8 @@ export default function MatrixClient({
                                             c.key,
                                           )
                                         }
-                                        className="rounded-lg border px-2 py-1 text-[11px] leading-tight text-left transition hover:bg-[var(--hover)]"
-                                        style={{ borderColor: "var(--border)" }}
+                                        className="rounded-lg bg-[var(--card)] px-2 py-1 text-[11px] leading-tight text-left transition hover:bg-[var(--hover)]"
+                                        style={{ boxShadow: "var(--shadow-control)" }}
                                       >
                                         <span className="block" style={{ color: "var(--muted)" }}>
                                           {c.label}
@@ -694,6 +698,7 @@ export default function MatrixClient({
           </>
         )}
       </div>
+      <BackToTop />
     </div>
   );
 }

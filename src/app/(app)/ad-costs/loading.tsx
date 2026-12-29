@@ -10,19 +10,22 @@ export default function AdCostsLoading() {
       role="status"
       aria-label="Memuat biaya iklan harian"
     >
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
             Biaya Iklan Harian
           </h1>
-          <p className="text-sm" style={{ color: "var(--muted)" }}>
+          <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
             Satu record per tanggal, outlet, dan merchant. Terpisah dari
             potongan admin transaksi.
           </p>
         </div>
-        <button type="button" className="btn-primary" disabled>
-          <Plus size={16} aria-hidden="true" /> Tambah Biaya
-        </button>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-9 shrink-0 rounded-xl sm:w-28" aria-hidden="true" />
+          <button type="button" className="btn-primary" disabled>
+            <Plus size={16} aria-hidden="true" /> Tambah Biaya
+          </button>
+        </div>
       </div>
 
       <FilterBarSkeleton

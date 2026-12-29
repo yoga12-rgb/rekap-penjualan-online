@@ -14,6 +14,7 @@ import type { GoogleReviewSnapshot } from "@/lib/googleReview";
 export type { GoogleReviewSnapshot };
 
 export type StatementTab = "list" | "input" | "report" | "manage";
+export type StatementReportSubTab = "category" | "outlet" | "product";
 export type StatementStatus = "pending_spv" | "approved" | "rejected";
 export type StatementDatePreset = StandardDatePresetKey;
 
@@ -201,6 +202,15 @@ export function normalizeStatementStatus(raw?: string | null): "" | StatementSta
     return raw;
   }
   return "";
+}
+
+export function normalizeStatementReportSubTab(
+  raw?: string | null,
+): StatementReportSubTab {
+  if (raw === "category" || raw === "outlet" || raw === "product") {
+    return raw;
+  }
+  return "category";
 }
 
 export function getStatementDefaultRange(): { from: string; to: string } {

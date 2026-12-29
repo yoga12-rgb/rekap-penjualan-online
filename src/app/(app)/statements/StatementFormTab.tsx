@@ -771,11 +771,7 @@ export function StatementFormTab({
           {items.map((item, idx) => (
             <div
               key={item.key}
-              className="rounded-lg border p-3 space-y-2.5"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: "var(--bg)",
-              }}
+              className="rounded-xl bg-slate-50/90 p-3 space-y-2.5 dark:bg-slate-800/45"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -783,7 +779,7 @@ export function StatementFormTab({
                     Produk #{idx + 1}
                   </span>
                   <div
-                    className="inline-flex rounded border p-0.5 text-[11px]"
+                    className="inline-flex rounded-xl border p-0.5 text-[11px]"
                     style={{
                       borderColor: "var(--border)",
                       backgroundColor: "var(--card)",
@@ -792,10 +788,10 @@ export function StatementFormTab({
                     <button
                       type="button"
                       className={cn(
-                        "rounded px-2 py-0.5 font-medium transition",
+                        "rounded-lg px-2 py-0.5 font-medium transition",
                         item.mode === "master"
                           ? "bg-brand text-white"
-                          : "text-[color:var(--muted)]",
+                          : "text-slate-700 dark:text-slate-300",
                       )}
                       disabled={products.length === 0}
                       onClick={() =>
@@ -811,10 +807,10 @@ export function StatementFormTab({
                     <button
                       type="button"
                       className={cn(
-                        "rounded px-2 py-0.5 font-medium transition",
+                        "rounded-lg px-2 py-0.5 font-medium transition",
                         item.mode === "manual"
                           ? "bg-brand text-white"
-                          : "text-[color:var(--muted)]",
+                          : "text-slate-700 dark:text-slate-300",
                       )}
                       onClick={() =>
                         updateItem(item.key, {
@@ -991,11 +987,7 @@ export function StatementFormTab({
             {pendingPhotos.map((photo, idx) => (
               <div
                 key={photo.key}
-                className="rounded-lg border overflow-hidden"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--bg)",
-                }}
+                className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
               >
                 <div className="relative h-32 bg-slate-100 dark:bg-slate-900">
                   <img
@@ -1011,7 +1003,7 @@ export function StatementFormTab({
                   >
                     <X size={14} />
                   </button>
-                  <span className="absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                  <span className="absolute bottom-1.5 left-1.5 rounded-lg bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
                     {formatFileSize(photo.file.size)}
                   </span>
                 </div>

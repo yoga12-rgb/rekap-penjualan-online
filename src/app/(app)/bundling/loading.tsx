@@ -1,7 +1,7 @@
 import { BarChart3, PlusCircle, Settings2 } from "lucide-react";
 import { FilterBarSkeleton } from "@/components/ui/FilterBarSkeleton";
 import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
-import { SkeletonCard } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonCard } from "@/components/ui/Skeleton";
 import { STANDARD_DATE_PRESETS } from "@/lib/filterPresets";
 
 const BUNDLING_TABS = [
@@ -18,17 +18,23 @@ export default function BundlingLoading() {
       aria-label="Memuat promo bundling"
     >
       <div className="space-y-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            Promo Bundling
-          </h1>
-          <p
-            className="text-xs sm:text-sm mt-0.5"
-            style={{ color: "var(--muted)" }}
-          >
-            Catat penjualan paket bundling dan pantau performa per kasir &amp;
-            outlet.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Promo Bundling
+            </h1>
+            <p
+              className="text-xs sm:text-sm mt-0.5"
+              style={{ color: "var(--muted)" }}
+            >
+              Catat penjualan paket bundling dan pantau performa per kasir &amp;
+              outlet.
+            </p>
+          </div>
+          <Skeleton
+            className="h-9 w-9 shrink-0 rounded-xl sm:w-28"
+            aria-hidden="true"
+          />
         </div>
         <div
           className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"

@@ -695,14 +695,19 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
       <div className="space-y-2">
         {answers.map((answer) => {
           const link = linksByAnswer.get(answer.id);
+          const checkId = `map-ans-${question.id}-${answer.id}`;
+          const orderId = `map-ord-${question.id}-${answer.id}`;
           return (
-            <label
+            <div
               key={answer.id}
-              className="grid cursor-pointer gap-2 rounded-xl border p-3 transition-colors hover:bg-[var(--hover)]/40 sm:grid-cols-[minmax(0,1fr)_7rem] sm:items-center"
-              style={{ borderColor: "var(--border)" }}
+              className="grid gap-2 rounded-xl bg-slate-50/90 p-3 transition-colors hover:bg-slate-100/90 dark:bg-slate-800/45 dark:hover:bg-slate-800/75 sm:grid-cols-[minmax(0,1fr)_7rem] sm:items-center"
             >
-              <span className="flex min-w-0 items-start gap-2.5">
+              <label
+                htmlFor={checkId}
+                className="flex min-w-0 cursor-pointer items-start gap-2.5"
+              >
                 <input
+                  id={checkId}
                   type="checkbox"
                   name="answer_id"
                   value={answer.id}
@@ -719,15 +724,17 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
                       : "Jawaban global nonaktif"}
                   </span>
                 </span>
-              </span>
-              <span>
-                <span
+              </label>
+              <div>
+                <label
+                  htmlFor={orderId}
                   className="mb-1 block text-xs"
                   style={{ color: "var(--muted)" }}
                 >
                   Urutan
-                </span>
+                </label>
                 <input
+                  id={orderId}
                   className="input tabular-nums"
                   name={`sort_order_${answer.id}`}
                   type="number"
@@ -736,12 +743,13 @@ const QuestionAnswersForm = memo(function QuestionAnswersForm({
                   step={1}
                   defaultValue={link?.sort_order ?? answer.sort_order}
                 />
-              </span>
-            </label>
+              </div>
+            </div>
           );
         })}
         {!answers.length && (
           <EmptyState
+            embedded
             title="Belum ada template jawaban"
             description="Buat jawaban global terlebih dahulu."
           />

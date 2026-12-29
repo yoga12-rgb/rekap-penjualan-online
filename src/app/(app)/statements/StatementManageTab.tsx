@@ -272,6 +272,7 @@ export function StatementManageTab({
 
         {categories.length === 0 ? (
           <EmptyState
+            embedded
             title="Belum ada kategori berita acara"
             description="Tambahkan kategori seperti Expired, Rusak / Hama, atau Compliment."
             action={
@@ -291,8 +292,7 @@ export function StatementManageTab({
               {categories.map((cat) => (
                 <div
                   key={cat.id}
-                  className="rounded-lg border p-3 space-y-2"
-                  style={{ borderColor: "var(--border)" }}
+                  className="rounded-xl bg-slate-50/90 p-3 space-y-2 dark:bg-slate-800/45"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -316,10 +316,19 @@ export function StatementManageTab({
                     <span
                       className={
                         cat.is_active
-                          ? "badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-                          : "badge"
+                          ? "inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap text-emerald-700 dark:text-emerald-300"
+                          : "inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap"
                       }
+                      style={cat.is_active ? undefined : { color: "var(--muted)" }}
                     >
+                      <span
+                        className={
+                          cat.is_active
+                            ? "h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+                            : "h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-slate-500"
+                        }
+                        aria-hidden
+                      />
                       {cat.is_active ? "Aktif" : "Nonaktif"}
                     </span>
                   </div>
@@ -496,14 +505,17 @@ export function StatementManageTab({
                     type="checkbox"
                     checked={catActive}
                     onChange={(e) => setCatActive(e.target.checked)}
-                    className="h-4 w-4 rounded"
+                    className="h-4 w-4 rounded-lg"
                   />
                   <span>Kategori aktif</span>
                 </label>
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div
+              className="flex justify-end gap-2 border-t pt-3.5"
+              style={{ borderColor: "var(--border)" }}
+            >
               <button
                 type="button"
                 className="btn-outline"

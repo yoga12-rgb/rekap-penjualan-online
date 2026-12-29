@@ -269,7 +269,7 @@ export function SignaturePad({
       )}
 
       {showPreview && initialPreview ? (
-        <div className="rounded-lg border-2 border-dashed border-slate-300 bg-white p-3 text-center">
+        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-3 text-center">
           <img
             src={initialPreview}
             alt={label ?? "Preview tanda tangan"}
@@ -293,7 +293,7 @@ export function SignaturePad({
         <div
           ref={containerRef}
           className={cn(
-            "relative w-full overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-white transition",
+            "relative w-full overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-white transition",
             heightClassName,
             disabled && "opacity-60 pointer-events-none",
           )}

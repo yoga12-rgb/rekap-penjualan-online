@@ -5,6 +5,9 @@ import {
 } from "@/lib/filterPresets";
 
 export type BundlingTab = "report" | "input" | "manage";
+export type BundlingManageSubTab = "cashiers" | "packages";
+export type BundlingReportSubTab = "cashiers" | "outlets" | "packages";
+export type BundlingActiveStatusFilter = "all" | "active" | "inactive";
 export type BundlingDatePreset = StandardDatePresetKey;
 
 export type BundlingPackage = {
@@ -131,6 +134,67 @@ export function normalizeBundlingTab(
     return raw;
   }
   return role === "kasir" ? "input" : "report";
+}
+
+export function normalizeBundlingManageSubTab(
+  raw?: string | null,
+): BundlingManageSubTab {
+  if (raw === "cashiers" || raw === "packages") {
+    return raw;
+  }
+  return "cashiers";
+}
+
+export function normalizeBundlingReportSubTab(
+  raw?: string | null,
+): BundlingReportSubTab {
+  if (raw === "cashiers" || raw === "outlets" || raw === "packages") {
+    return raw;
+  }
+  return "cashiers";
+}
+
+export function filterBundlingCashiers(
+  cashiers: BundlingCashier[],
+  {
+    outletId,
+    status,
+    query,
+  }: {
+    outletId: string;
+    status: BundlingActiveStatusFilter;
+    query: string;
+  },
+): BundlingCashier[] {
+  const q = query.trim().toLowerCase();
+  return cashiers.filter((c) => {
+    if (outletId && c.outlet_id !== outletId) return false;
+    if (status === "active" && !c.is_active) return false;
+    if (status === "inactive" && c.is_active) return false;
+    if (!q) return true;
+    const haystack = [c.name, c.outlets?.name ?? ""].join(" ").toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export function filterBundlingPackages(
+  packages: BundlingPackage[],
+  {
+    status,
+    query,
+  }: {
+    status: BundlingActiveStatusFilter;
+    query: string;
+  },
+): BundlingPackage[] {
+  const q = query.trim().toLowerCase();
+  return packages.filter((p) => {
+    if (status === "active" && !p.is_active) return false;
+    if (status === "inactive" && p.is_active) return false;
+    if (!q) return true;
+    const haystack = [p.name, p.description ?? ""].join(" ").toLowerCase();
+    return haystack.includes(q);
+  });
 }
 
 export function calculateBundlingDiscount(

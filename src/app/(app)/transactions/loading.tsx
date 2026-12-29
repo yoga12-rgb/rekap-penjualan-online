@@ -10,10 +10,15 @@ export default function TransactionsLoading() {
       role="status"
       aria-label="Memuat transaksi"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-          Transaksi
-        </h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            Transaksi
+          </h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Catat, pantau, dan ekspor seluruh pesanan penjualan online per outlet.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"

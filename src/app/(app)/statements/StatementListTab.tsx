@@ -406,7 +406,7 @@ export function StatementListTab({
     <div className="space-y-4">
       {/* Banner Pending SPV untuk Admin */}
       {isAdmin && pendingCount > 0 && filter.status !== "pending_spv" && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs sm:text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl bg-amber-50/90 p-3 text-xs sm:text-sm text-amber-900 dark:bg-amber-950/35 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle size={16} className="shrink-0" />
             <span>
@@ -598,6 +598,7 @@ export function StatementListTab({
 
           {filteredStatements.length === 0 ? (
             <EmptyState
+              embedded
               title="Belum ada surat pernyataan produk"
               description="Buat surat baru dengan tanda tangan digital kasir atau ubah rentang filter."
               action={
@@ -623,8 +624,7 @@ export function StatementListTab({
                   return (
                     <div
                       key={s.id}
-                      className="rounded-lg border p-3 space-y-2"
-                      style={{ borderColor: "var(--border)" }}
+                      className="rounded-xl bg-slate-50/90 p-3 space-y-2 dark:bg-slate-800/45"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1174,10 +1174,7 @@ function StatementDetailModal({
         </div>
 
         {/* Ringkasan Surat */}
-        <div
-          className="grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm sm:grid-cols-2"
-          style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-        >
+        <div className="grid grid-cols-1 gap-2 rounded-xl bg-slate-50/90 p-3 text-sm sm:grid-cols-2 dark:bg-slate-800/45">
           <div>
             <span className="text-xs" style={{ color: "var(--muted)" }}>
               Tanggal
@@ -1232,7 +1229,7 @@ function StatementDetailModal({
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>
             Produk ({totalQty} pcs)
           </div>
-          <div className="rounded-lg border overflow-hidden" style={{ borderColor: "var(--border)" }}>
+          <div className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45">
             <table className="table">
               <thead>
                 <tr>
@@ -1272,10 +1269,7 @@ function StatementDetailModal({
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>
             Keterangan
           </div>
-          <div
-            className="rounded-lg border p-3 text-sm whitespace-pre-wrap"
-            style={{ borderColor: "var(--border)" }}
-          >
+          <div className="rounded-xl bg-slate-50/90 p-3 text-sm whitespace-pre-wrap dark:bg-slate-800/45">
             {statement.description}
           </div>
         </div>
@@ -1298,8 +1292,7 @@ function StatementDetailModal({
               {photos.map((photo) => (
                 <div
                   key={photo.id}
-                  className="rounded-lg border overflow-hidden"
-                  style={{ borderColor: "var(--border)" }}
+                  className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
                 >
                   <button
                     type="button"
@@ -1335,14 +1328,11 @@ function StatementDetailModal({
 
         {/* Tanda Tangan */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div
-            className="rounded-lg border p-3 text-center space-y-1"
-            style={{ borderColor: "var(--border)" }}
-          >
+          <div className="rounded-xl bg-slate-50/90 p-3 text-center space-y-1 dark:bg-slate-800/45">
             <div className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
               Yang Mengajukan (Kasir)
             </div>
-            <div className="mx-auto flex h-24 items-center justify-center rounded bg-white p-1 border border-slate-200">
+            <div className="mx-auto flex h-24 items-center justify-center rounded-xl bg-white p-1 border border-slate-200">
               {sigLoading ? (
                 <div className="flex items-center gap-1.5 text-xs text-slate-600">
                   <Loader2 size={14} className="animate-spin" />
@@ -1379,16 +1369,13 @@ function StatementDetailModal({
             </div>
           </div>
 
-          <div
-            className="rounded-lg border p-3 text-center space-y-1"
-            style={{ borderColor: "var(--border)" }}
-          >
+          <div className="rounded-xl bg-slate-50/90 p-3 text-center space-y-1 dark:bg-slate-800/45">
             <div className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
               Mengetahui (Supervisor / SPV)
             </div>
             {statement.status === "approved" ? (
               <>
-                <div className="mx-auto flex h-24 items-center justify-center rounded bg-white p-1 border border-slate-200">
+                <div className="mx-auto flex h-24 items-center justify-center rounded-xl bg-white p-1 border border-slate-200">
                   {sigLoading ? (
                     <div className="flex items-center gap-1.5 text-xs text-slate-600">
                       <Loader2 size={14} className="animate-spin" />
@@ -1427,7 +1414,7 @@ function StatementDetailModal({
                 )}
               </>
             ) : statement.status === "rejected" ? (
-              <div className="flex h-28 flex-col items-center justify-center rounded bg-red-50/70 p-2 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
+              <div className="flex h-28 flex-col items-center justify-center rounded-xl bg-red-50/75 p-2 text-xs text-red-700 dark:bg-red-950/35 dark:text-red-300">
                 <XCircle size={22} className="mb-1" />
                 <strong>Ditolak oleh {statement.spv_name ?? "SPV"}</strong>
                 {statement.spv_notes && (
@@ -1436,7 +1423,7 @@ function StatementDetailModal({
               </div>
             ) : (
               <div
-                className="flex h-28 items-center justify-center rounded border border-dashed text-xs"
+                className="flex h-28 items-center justify-center rounded-xl border border-dashed text-xs"
                 style={{
                   borderColor: "var(--border)",
                   color: "var(--muted)",
@@ -1458,17 +1445,11 @@ function StatementDetailModal({
 
         {/* Panel Approval Admin */}
         {isAdmin && statement.status === "pending_spv" && (
-          <div
-            className="rounded-lg border p-3.5 space-y-3"
-            style={{
-              borderColor: "var(--border)",
-              backgroundColor: "var(--bg)",
-            }}
-          >
+          <div className="rounded-xl bg-slate-50/90 p-3.5 space-y-3 dark:bg-slate-800/45">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-bold">Keputusan Supervisor (SPV)</div>
               <div
-                className="inline-flex rounded border p-0.5 text-xs"
+                className="inline-flex rounded-xl border p-0.5 text-xs"
                 style={{
                   borderColor: "var(--border)",
                   backgroundColor: "var(--card)",
@@ -1477,10 +1458,10 @@ function StatementDetailModal({
                 <button
                   type="button"
                   className={cn(
-                    "inline-flex items-center gap-1 rounded px-2.5 py-1 font-semibold transition",
+                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition",
                     mode === "approve"
                       ? "bg-emerald-600 text-white"
-                      : "text-[color:var(--muted)]",
+                      : "text-slate-700 dark:text-slate-300",
                   )}
                   onClick={() => setMode("approve")}
                 >
@@ -1490,10 +1471,10 @@ function StatementDetailModal({
                 <button
                   type="button"
                   className={cn(
-                    "inline-flex items-center gap-1 rounded px-2.5 py-1 font-semibold transition",
+                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition",
                     mode === "reject"
                       ? "bg-red-600 text-white"
-                      : "text-[color:var(--muted)]",
+                      : "text-slate-700 dark:text-slate-300",
                   )}
                   onClick={() => setMode("reject")}
                 >
@@ -1548,7 +1529,7 @@ function StatementDetailModal({
                 )}
 
                 {useSavedSig && spvProfile ? (
-                  <div className="rounded-lg border border-slate-300 bg-white p-3 text-center">
+                  <div className="rounded-xl border border-slate-300 bg-white p-3 text-center">
                     <img
                       src={spvProfile.signature_data}
                       alt={`TTD tersimpan ${spvProfile.signer_name}`}
@@ -1569,7 +1550,7 @@ function StatementDetailModal({
                         type="checkbox"
                         checked={saveAsDefault}
                         onChange={(e) => setSaveAsDefault(e.target.checked)}
-                        className="h-4 w-4 rounded"
+                        className="h-4 w-4 rounded-lg"
                       />
                       <span>
                         Simpan tanda tangan ini sebagai TTD default SPV saya
@@ -1743,6 +1724,59 @@ function StatementEditModal({
   );
   const [newCashierSig, setNewCashierSig] = useState<string | null>(null);
   const [newPhotos, setNewPhotos] = useState<NewPhoto[]>([]);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const initialItemsSignature = useMemo(
+    () =>
+      JSON.stringify(
+        (statement.product_statement_items ?? []).length > 0
+          ? (statement.product_statement_items ?? []).map((it) => ({
+              mode: it.product_variant_id ? "master" : "manual",
+              product_variant_id: it.product_variant_id ?? "",
+              product_name: it.product_name,
+              qty: it.qty,
+            }))
+          : [
+              {
+                mode: products.length > 0 ? "master" : "manual",
+                product_variant_id: "",
+                product_name: "",
+                qty: 1,
+              },
+            ],
+      ),
+    [statement.product_statement_items, products.length],
+  );
+  const currentItemsSignature = useMemo(
+    () =>
+      JSON.stringify(
+        items.map((it) => ({
+          mode: it.mode,
+          product_variant_id: it.product_variant_id,
+          product_name: it.product_name,
+          qty: it.qty,
+        })),
+      ),
+    [items],
+  );
+  const isDirty =
+    outletId !== statement.outlet_id ||
+    statementDate !== statement.statement_date ||
+    cashierName !== statement.cashier_name ||
+    division !== statement.division ||
+    categoryId !== (statement.category_id ?? "") ||
+    description !== statement.description ||
+    googleReviewUrl !== (statement.google_review_url ?? "") ||
+    currentItemsSignature !== initialItemsSignature ||
+    Boolean(newCashierSig) ||
+    newPhotos.length > 0;
+  function requestClose() {
+    if (pending) return;
+    if (isDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  }
   const {
     signatures,
     loading: sigLoading,
@@ -1897,13 +1931,12 @@ function StatementEditModal({
   }
 
   return (
+    <>
     <Modal
       open
       title={`Edit Surat ${statement.statement_number}`}
       size="xl"
-      onClose={() => {
-        if (!pending) onClose();
-      }}
+      onClose={requestClose}
     >
       <form onSubmit={handleSave} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2078,12 +2111,11 @@ function StatementEditModal({
           {items.map((item, idx) => (
             <div
               key={item.key}
-              className="rounded-lg border p-2.5 space-y-2"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
+              className="rounded-xl bg-slate-50/90 p-2.5 space-y-2 dark:bg-slate-800/45"
             >
               <div className="flex items-center justify-between gap-2">
                 <div
-                  className="inline-flex rounded border p-0.5 text-[11px]"
+                  className="inline-flex rounded-xl border p-0.5 text-[11px]"
                   style={{
                     borderColor: "var(--border)",
                     backgroundColor: "var(--card)",
@@ -2092,10 +2124,10 @@ function StatementEditModal({
                   <button
                     type="button"
                     className={cn(
-                      "rounded px-2 py-0.5",
+                      "rounded-lg px-2 py-0.5 font-medium transition",
                       item.mode === "master"
                         ? "bg-brand text-white"
-                        : "text-[color:var(--muted)]",
+                        : "text-slate-700 dark:text-slate-300",
                     )}
                     disabled={products.length === 0}
                     onClick={() =>
@@ -2111,10 +2143,10 @@ function StatementEditModal({
                   <button
                     type="button"
                     className={cn(
-                      "rounded px-2 py-0.5",
+                      "rounded-lg px-2 py-0.5 font-medium transition",
                       item.mode === "manual"
                         ? "bg-brand text-white"
-                        : "text-[color:var(--muted)]",
+                        : "text-slate-700 dark:text-slate-300",
                     )}
                     onClick={() =>
                       updateItem(item.key, {
@@ -2253,8 +2285,7 @@ function StatementEditModal({
               {existingPhotos.map((photo) => (
                 <div
                   key={photo.id}
-                  className="relative rounded-lg border overflow-hidden"
-                  style={{ borderColor: "var(--border)" }}
+                  className="relative rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
                 >
                   <img
                     src={statementEvidenceUrl(photo.id)}
@@ -2274,8 +2305,7 @@ function StatementEditModal({
               {newPhotos.map((photo) => (
                 <div
                   key={photo.key}
-                  className="relative rounded-lg border overflow-hidden"
-                  style={{ borderColor: "var(--border)" }}
+                  className="relative rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
                 >
                   <img
                     src={photo.previewUrl}
@@ -2306,7 +2336,7 @@ function StatementEditModal({
               Tanda Tangan Kasir (biarkan jika tidak berubah)
             </span>
             <div
-              className="flex h-36 items-center justify-center gap-2 rounded-lg border-2 border-dashed text-xs"
+              className="flex h-36 items-center justify-center gap-2 rounded-xl border-2 border-dashed text-xs"
               style={{ borderColor: "var(--border)", color: "var(--muted)" }}
             >
               <Loader2 size={15} className="animate-spin" />
@@ -2342,12 +2372,12 @@ function StatementEditModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
+        <div className="flex justify-end gap-2 pt-3.5 border-t" style={{ borderColor: "var(--border)" }}>
           <button
             type="button"
             className="btn-outline"
             disabled={pending}
-            onClick={onClose}
+            onClick={requestClose}
           >
             Batal
           </button>
@@ -2372,5 +2402,19 @@ function StatementEditModal({
         </div>
       </form>
     </Modal>
+    <ConfirmDialog
+      open={confirmDiscard}
+      title="Buang perubahan?"
+      message="Perubahan pada berita acara ini belum disimpan."
+      confirmText="Ya, buang"
+      cancelText="Kembali edit"
+      danger
+      onClose={() => setConfirmDiscard(false)}
+      onConfirm={() => {
+        setConfirmDiscard(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }

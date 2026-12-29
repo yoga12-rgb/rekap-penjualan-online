@@ -7,14 +7,20 @@ export default function MatrixLoading() {
       role="status"
       aria-label="Memuat matriks omset harian"
     >
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-          Matriks Omset Harian
-        </h1>
-        <p className="text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-          Laporan matriks pendapatan (crosstab) berdasarkan filter waktu
-          mingguan dan bulanan.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            Matriks Omset Harian
+          </h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Laporan matriks pendapatan (crosstab) berdasarkan filter waktu
+            mingguan dan bulanan.
+          </p>
+        </div>
+        <Skeleton
+          className="h-9 w-9 shrink-0 rounded-xl sm:w-28"
+          aria-hidden="true"
+        />
       </div>
 
       {/* Toolbar Skeleton */}

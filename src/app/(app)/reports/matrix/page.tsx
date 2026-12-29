@@ -12,6 +12,7 @@ import {
   type PeriodType,
 } from "./matrixUtils";
 import { firstParam } from "@/lib/date";
+import { RefreshButton } from "@/components/ui/RefreshButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 export const dynamic = "force-dynamic";
@@ -64,13 +65,16 @@ export default async function MatrixPage({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-          Matriks Omset Harian
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Laporan matriks pendapatan (crosstab) berdasarkan filter waktu mingguan dan bulanan.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            Matriks Omset Harian
+          </h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Laporan matriks pendapatan (crosstab) berdasarkan filter waktu mingguan dan bulanan.
+          </p>
+        </div>
+        <RefreshButton />
       </div>
 
       <Suspense

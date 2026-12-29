@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BarChart3, PlusCircle, Settings2 } from "lucide-react";
 import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
+import { RefreshButton } from "@/components/ui/RefreshButton";
+import { BackToTop } from "@/components/ui/BackToTop";
 import {
   clearScopedFilterParams,
   copyPersistentUrlParams,
@@ -198,11 +200,14 @@ export function BundlingClient({
   return (
     <div className="space-y-4">
       <div className="space-y-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Promo Bundling</h1>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
-            Catat penjualan paket bundling dan pantau performa per kasir &amp; outlet.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Promo Bundling</h1>
+            <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
+              Catat penjualan paket bundling dan pantau performa per kasir &amp; outlet.
+            </p>
+          </div>
+          <RefreshButton />
         </div>
 
         <div
@@ -224,10 +229,10 @@ export function BundlingClient({
                 role="tab"
                 aria-selected={active}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition",
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
                   active
                     ? "bg-brand text-white"
-                    : "hover:bg-[var(--hover)] text-[color:var(--muted)]",
+                    : "text-slate-700 hover:bg-[var(--hover)] dark:text-slate-300",
                 )}
                 onClick={() => setTab(item.key)}
               >
@@ -298,6 +303,7 @@ export function BundlingClient({
           onReload={() => router.refresh()}
         />
       )}
+      <BackToTop />
     </div>
   );
 }

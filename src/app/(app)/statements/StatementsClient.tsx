@@ -270,10 +270,10 @@ export function StatementsClient({
                 role="tab"
                 aria-selected={active}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition",
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
                   active
                     ? "bg-brand text-white"
-                    : "hover:bg-[var(--hover)] text-[color:var(--muted)]",
+                    : "text-slate-700 hover:bg-[var(--hover)] dark:text-slate-300",
                 )}
                 onClick={() => setTab(item.key)}
               >
@@ -282,9 +282,9 @@ export function StatementsClient({
                 {item.key === "list" && pendingCount > 0 && (
                   <span
                     className={cn(
-                      "ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-[18px]",
+                      "ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-[18px] tabular-nums",
                       active
-                        ? "bg-white text-red-700"
+                        ? "bg-white/95 text-red-700"
                         : "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
                     )}
                   >

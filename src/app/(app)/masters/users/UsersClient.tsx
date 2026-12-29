@@ -60,8 +60,13 @@ export function UsersClient({ rows, outlets }: { rows: Row[]; outlets: Outlet[] 
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Akun Kasir & Admin</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Akun Kasir & Admin</h1>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+            Kelola hak akses akun login kasir per outlet dan administrator sistem.
+          </p>
+        </div>
         <button className="btn-primary" onClick={openCreate}>+ Tambah Akun</button>
       </div>
       <div className="space-y-2.5 sm:hidden">

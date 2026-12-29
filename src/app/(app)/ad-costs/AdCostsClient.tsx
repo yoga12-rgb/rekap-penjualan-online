@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { RefreshButton } from "@/components/ui/RefreshButton";
+import { BackToTop } from "@/components/ui/BackToTop";
 import { toast } from "@/components/Toast";
 import { formatIDR } from "@/lib/utils";
 import {
@@ -133,6 +135,8 @@ export function AdCostsClient({
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
+  const [formDirty, setFormDirty] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, start] = useTransition();
   const [filterPending, startFilterTransition] = useTransition();
@@ -238,12 +242,23 @@ export function AdCostsClient({
 
   function openCreate() {
     setEditing(null);
+    setFormDirty(false);
     setOpen(true);
   }
 
   function openEdit(row: Row) {
     setEditing(row);
+    setFormDirty(false);
     setOpen(true);
+  }
+
+  function requestCloseModal() {
+    if (pending) return;
+    if (formDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setOpen(false);
   }
 
   async function onSubmit(form: HTMLFormElement) {
@@ -272,17 +287,20 @@ export function AdCostsClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Biaya Iklan Harian</h1>
-          <p className="text-sm" style={{ color: "var(--muted)" }}>
+          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
             Satu record per tanggal, outlet, dan merchant. Terpisah dari
             potongan admin transaksi.
           </p>
         </div>
-        <button className="btn-primary" onClick={openCreate}>
-          <Plus size={16} /> Tambah Biaya
-        </button>
+        <div className="flex items-center gap-2">
+          <RefreshButton />
+          <button className="btn-primary" onClick={openCreate}>
+            <Plus size={16} /> Tambah Biaya
+          </button>
+        </div>
       </div>
 
       <FilterBar
@@ -332,6 +350,11 @@ export function AdCostsClient({
         applyDisabled={isDateRangeInvalid(draftFilter.from, draftFilter.to)}
         onApply={() => applyFilter()}
         onReset={clearFilter}
+        extraHeaderBadge={
+          filter.rangeWasReversed ? (
+            <span className="badge">Rentang tanggal disesuaikan</span>
+          ) : undefined
+        }
       >
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <DateRangePicker
@@ -366,16 +389,6 @@ export function AdCostsClient({
           </div>
         </div>
       </FilterBar>
-
-      {filter.rangeWasReversed && (
-        <div className="card p-3 flex items-center gap-2 text-sm">
-          <AlertCircle size={16} className="text-amber-600" />
-          <span>
-            Tanggal "Dari" lebih besar dari "Sampai"; sistem otomatis menukar
-            untuk query.
-          </span>
-        </div>
-      )}
 
       {loadError && (
         <div
@@ -484,14 +497,13 @@ export function AdCostsClient({
           </div>
         ))}
         {!rows.length && (
-          <div className="card p-3">
-            <EmptyState title="Belum ada biaya iklan" description="Tidak ada biaya iklan pada filter saat ini." />
-          </div>
+          <EmptyState title="Belum ada biaya iklan" description="Tidak ada biaya iklan pada filter saat ini." />
         )}
       </div>
 
       {/* Desktop table */}
-      <div className="hidden sm:block card overflow-auto">
+      {rows.length > 0 && (
+      <div className="hidden sm:block card overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
@@ -506,7 +518,7 @@ export function AdCostsClient({
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.id}>
-                <td>{formatDateKeyID(row.cost_date)}</td>
+                <td className="tabular-nums">{formatDateKeyID(row.cost_date)}</td>
                 <td>{row.outlets?.name ?? "-"}</td>
                 <td>
                   <MerchantBadge
@@ -540,16 +552,10 @@ export function AdCostsClient({
                 </td>
               </tr>
             ))}
-            {!rows.length && (
-              <tr>
-                <td colSpan={6}>
-                  <EmptyState title="Belum ada biaya iklan" description="Tidak ada biaya iklan pada filter saat ini." />
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
+      )}
       {visibleCount < rows.length && (
         <div className="flex justify-center">
           <button
@@ -564,22 +570,37 @@ export function AdCostsClient({
 
       <Modal
         open={open}
-        onClose={() => {
-          if (!pending) setOpen(false);
-        }}
+        onClose={requestCloseModal}
         title={editing ? "Edit Biaya Iklan" : "Tambah Biaya Iklan"}
       >
         <AdCostForm
+          key={editing?.id ?? "new-ad-cost"}
           editing={editing}
           role={role}
           myOutletId={myOutletId}
           outlets={outlets}
           merchants={merchants}
           pending={pending}
+          onDirtyChange={setFormDirty}
           onSubmit={onSubmit}
-          onCancel={() => setOpen(false)}
+          onCancel={requestCloseModal}
         />
       </Modal>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Buang perubahan?"
+        message="Perubahan pada form biaya iklan ini belum disimpan."
+        confirmText="Ya, buang"
+        cancelText="Kembali edit"
+        danger
+        onClose={() => setConfirmDiscard(false)}
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          setFormDirty(false);
+          setOpen(false);
+        }}
+      />
 
       <ConfirmDialog
         open={!!deleting}
@@ -598,6 +619,7 @@ export function AdCostsClient({
         }
         busy={pending}
       />
+      <BackToTop />
     </div>
   );
 }
@@ -609,6 +631,7 @@ function AdCostForm({
   outlets,
   merchants,
   pending,
+  onDirtyChange,
   onSubmit,
   onCancel,
 }: {
@@ -618,12 +641,32 @@ function AdCostForm({
   outlets: Option[];
   merchants: Merchant[];
   pending: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit: (form: HTMLFormElement) => void;
   onCancel: () => void;
 }) {
-  const [amount, setAmount] = useState(() =>
-    formatNumberInput(editing?.amount ?? ""),
-  );
+  const initialDate = editing?.cost_date ?? todayWIBKey();
+  const initialOutlet = editing?.outlet_id ?? (role === "kasir" ? myOutletId ?? "" : "");
+  const initialMerchant = editing?.food_merchant_id ?? "";
+  const initialAmount = formatNumberInput(editing?.amount ?? "");
+  const initialNote = editing?.note ?? "";
+
+  const [costDate, setCostDate] = useState(initialDate);
+  const [outletId, setOutletId] = useState(initialOutlet);
+  const [merchantId, setMerchantId] = useState(initialMerchant);
+  const [amount, setAmount] = useState(initialAmount);
+  const [note, setNote] = useState(initialNote);
+
+  const isDirty =
+    costDate !== initialDate ||
+    outletId !== initialOutlet ||
+    merchantId !== initialMerchant ||
+    amount !== initialAmount ||
+    note !== initialNote;
+
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   return (
     <form
@@ -634,18 +677,19 @@ function AdCostForm({
       className="space-y-3"
     >
       <div className="min-w-0">
-        <label htmlFor="ad-cost-date" className="label">Tanggal</label>
+        <label htmlFor="ad-cost-date" className="label mb-1 block">Tanggal</label>
         <input
           id="ad-cost-date"
           className="input"
           type="date"
           name="cost_date"
-          defaultValue={editing?.cost_date ?? todayWIBKey()}
+          value={costDate}
+          onChange={(e) => setCostDate(e.target.value)}
           required
         />
       </div>
       <div>
-        <label htmlFor="ad-cost-outlet" className="label">Outlet</label>
+        <label htmlFor="ad-cost-outlet" className="label mb-1 block">Outlet</label>
         {role === "kasir" ? (
           <>
             <input
@@ -664,7 +708,8 @@ function AdCostForm({
             id="ad-cost-outlet"
             className="input"
             name="outlet_id"
-            defaultValue={editing?.outlet_id ?? ""}
+            value={outletId}
+            onChange={(e) => setOutletId(e.target.value)}
             required
           >
             <option value="">-- pilih outlet --</option>
@@ -677,12 +722,13 @@ function AdCostForm({
         )}
       </div>
       <div>
-        <label htmlFor="ad-cost-merchant" className="label">Merchant</label>
+        <label htmlFor="ad-cost-merchant" className="label mb-1 block">Merchant</label>
         <select
           id="ad-cost-merchant"
           className="input"
           name="food_merchant_id"
-          defaultValue={editing?.food_merchant_id ?? ""}
+          value={merchantId}
+          onChange={(e) => setMerchantId(e.target.value)}
           required
         >
           <option value="">-- pilih merchant --</option>
@@ -694,21 +740,25 @@ function AdCostForm({
         </select>
       </div>
       <div>
-        <label htmlFor="ad-cost-amount" className="label">Biaya Iklan</label>
+        <label htmlFor="ad-cost-amount" className="label mb-1 block">Biaya Iklan</label>
         <CurrencyInput id="ad-cost-amount" value={amount} onChange={setAmount} />
         <input type="hidden" name="amount" value={parseNumberInput(amount)} />
       </div>
       <div>
-        <label htmlFor="ad-cost-note" className="label">Catatan</label>
+        <label htmlFor="ad-cost-note" className="label mb-1 block">Catatan</label>
         <textarea
           id="ad-cost-note"
           className="input min-h-20"
           name="note"
-          defaultValue={editing?.note ?? ""}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
           maxLength={300}
         />
       </div>
-      <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+      <div
+        className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+        style={{ borderColor: "var(--border)" }}
+      >
         <button
           type="button"
           className="btn-outline"

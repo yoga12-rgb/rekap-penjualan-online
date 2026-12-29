@@ -42,7 +42,6 @@ import {
   FileSpreadsheet,
   Copy,
   Check,
-  CopyPlus,
 } from "lucide-react";
 import { createOrder, updateOrder, deleteOrder } from "./actions";
 import { MerchantBadge } from "@/components/MerchantBadge";
@@ -69,7 +68,6 @@ import {
   type TransactionVariant,
 } from "./transactionData";
 import {
-  buildDuplicateOrderSeed,
   buildSaveAndNewResetState,
   formatNumberInput,
   getMerchantVariantPrice,
@@ -77,7 +75,6 @@ import {
   isEditOrderDirty,
   parseNumberInput,
   type EditOrderSnapshot,
-  type OrderCreateSeed,
   type OrderFormItem,
 } from "./transactionFormUtils";
 
@@ -165,9 +162,6 @@ export function TransactionsClient({
   const addTransactionButtonRef = useRef<HTMLButtonElement>(null);
   const filterBarRef = useRef<HTMLDivElement>(null);
   const [openCreate, setOpenCreate] = useState(false);
-  const [duplicateSeed, setDuplicateSeed] = useState<OrderCreateSeed | null>(
-    null,
-  );
   const [createModalKey, setCreateModalKey] = useState(0);
   const [createFormDirty, setCreateFormDirty] = useState(false);
   const [confirmCloseCreate, setConfirmCloseCreate] = useState(false);
@@ -471,20 +465,6 @@ export function TransactionsClient({
     }
   }
 
-  function handleDuplicateOrder(group: Group) {
-    const seed = buildDuplicateOrderSeed(
-      group,
-      role,
-      myOutletId,
-      variants,
-      new Date().toISOString(),
-    );
-    setDuplicateSeed(seed);
-    setCreateFormDirty(false);
-    setCreateModalKey((k) => k + 1);
-    setOpenCreate(true);
-  }
-
   async function onConfirmDeleteOrder() {
     if (!deletingOrder) return;
     startDelete(async () => {
@@ -499,7 +479,6 @@ export function TransactionsClient({
   function closeCreateModalAndFocusAddButton() {
     setConfirmCloseCreate(false);
     setCreateFormDirty(false);
-    setDuplicateSeed(null);
     setOpenCreate(false);
     requestAnimationFrame(() => {
       addTransactionButtonRef.current?.focus();
@@ -540,7 +519,6 @@ export function TransactionsClient({
             ref={addTransactionButtonRef}
             className="btn-primary"
             onClick={() => {
-              setDuplicateSeed(null);
               setCreateFormDirty(false);
               setCreateModalKey((k) => k + 1);
               setOpenCreate(true);
@@ -840,15 +818,6 @@ export function TransactionsClient({
                     <button
                       type="button"
                       className="btn-ghost"
-                      onClick={() => handleDuplicateOrder(g)}
-                      title="Duplikat transaksi"
-                      aria-label="Duplikat transaksi"
-                    >
-                      <CopyPlus size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ghost"
                       onClick={() => {
                         setEditFormDirty(false);
                         setEditingOrder(g);
@@ -1040,11 +1009,10 @@ export function TransactionsClient({
           if (createFormDirty) {
             setConfirmCloseCreate(true);
           } else {
-            setDuplicateSeed(null);
             setOpenCreate(false);
           }
         }}
-        title={duplicateSeed ? "Duplikat Transaksi" : "Tambah Transaksi"}
+        title="Tambah Transaksi"
         size="xl"
         bodyScroll={false}
       >
@@ -1055,7 +1023,6 @@ export function TransactionsClient({
           outlets={outlets}
           merchants={merchants}
           variants={variants}
-          initialSeed={duplicateSeed}
           onDirtyChange={setCreateFormDirty}
           onSavedContinue={() => router.refresh()}
           onDone={closeCreateModalAndFocusAddButton}
@@ -1068,7 +1035,6 @@ export function TransactionsClient({
         onConfirm={() => {
           setConfirmCloseCreate(false);
           setCreateFormDirty(false);
-          setDuplicateSeed(null);
           setOpenCreate(false);
         }}
         title="Tutup form tambah transaksi?"
@@ -1287,7 +1253,6 @@ function CreateOrderForm({
   outlets,
   merchants,
   variants,
-  initialSeed = null,
   onDirtyChange,
   onSavedContinue,
   onDone,
@@ -1297,7 +1262,6 @@ function CreateOrderForm({
   outlets: Option[];
   merchants: Option[];
   variants: Variant[];
-  initialSeed?: OrderCreateSeed | null;
   onDirtyChange?: (dirty: boolean) => void;
   onSavedContinue?: () => void;
   onDone: () => void;
@@ -1306,32 +1270,20 @@ function CreateOrderForm({
   const [pendingMode, setPendingMode] = useState<"close" | "continue" | null>(
     null,
   );
-  const [outletId, setOutletId] = useState<string>(() =>
-    role === "kasir"
-      ? (myOutletId ?? "")
-      : (initialSeed?.outletId ?? ""),
+  const [outletId, setOutletId] = useState<string>(
+    role === "kasir" ? (myOutletId ?? "") : "",
   );
-  const [orderNumber, setOrderNumber] = useState(
-    () => initialSeed?.orderNumber ?? "",
+  const [orderNumber, setOrderNumber] = useState("");
+  const [merchantId, setMerchantId] = useState<string>("");
+  const [date, setDate] = useState<string>(() =>
+    isoToWIBLocalInput(new Date().toISOString()),
   );
-  const [merchantId, setMerchantId] = useState<string>(
-    () => initialSeed?.merchantId ?? "",
-  );
-  const [date, setDate] = useState<string>(
-    () => initialSeed?.date ?? isoToWIBLocalInput(new Date().toISOString()),
-  );
-  const [netIncome, setNetIncome] = useState<string>(
-    () => initialSeed?.netIncome ?? "",
-  );
-  const [isFake, setIsFake] = useState(() => Boolean(initialSeed?.isFake));
-  const [companyExpense, setCompanyExpense] = useState<string>(
-    () => initialSeed?.companyExpense ?? "",
-  );
-  const [items, setItems] = useState<OrderFormItem[]>(() =>
-    initialSeed?.items?.length
-      ? initialSeed.items
-      : [{ key: 1, product_variant_id: "", qty: 1, initial_price: "" }],
-  );
+  const [netIncome, setNetIncome] = useState<string>("");
+  const [isFake, setIsFake] = useState(false);
+  const [companyExpense, setCompanyExpense] = useState<string>("");
+  const [items, setItems] = useState<OrderFormItem[]>([
+    { key: 1, product_variant_id: "", qty: 1, initial_price: "" },
+  ]);
   const [retainedMerchantId, setRetainedMerchantId] = useState<string | null>(
     null,
   );
@@ -1341,7 +1293,7 @@ function CreateOrderForm({
     data: SavedOrderDraft;
     savedAt: number;
   } | null>(null);
-  const [draftChecked, setDraftChecked] = useState(Boolean(initialSeed));
+  const [draftChecked, setDraftChecked] = useState(false);
 
   const isDirty = useMemo(
     () =>
@@ -1363,7 +1315,6 @@ function CreateOrderForm({
   }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
-    if (initialSeed) return;
     const loaded = loadDraft<SavedOrderDraft>(
       ORDER_DRAFT_KEY,
       ORDER_DRAFT_VERSION,
@@ -1372,7 +1323,7 @@ function CreateOrderForm({
       setRestorableDraft(loaded);
     }
     setDraftChecked(true);
-  }, [initialSeed]);
+  }, []);
 
   useEffect(() => {
     if (!draftChecked || restorableDraft) return;
@@ -1585,11 +1536,6 @@ function CreateOrderForm({
 
   return (
     <form onSubmit={onSubmit} className="flex h-full min-h-0 min-w-0 flex-col">
-      {initialSeed && (
-        <div className="mb-2.5 rounded-xl bg-sky-50/90 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950/35 dark:text-sky-200">
-          Mode duplikat — nomor pesanan dikosongkan dan waktu diperbarui ke saat ini.
-        </div>
-      )}
       {savedSessionCount > 0 && (
         <div
           className="mb-2.5 flex items-center gap-2 rounded-xl bg-emerald-50/90 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200"

@@ -1,5 +1,4 @@
-import { isoToWIBLocalInput } from "@/lib/date";
-import type { TransactionGroup, TransactionVariant } from "./transactionData";
+import type { TransactionVariant } from "./transactionData";
 
 export type OrderFormItem = {
   key: number;
@@ -60,55 +59,6 @@ export function getMerchantVariantPrice(
     (price) => price.food_merchant_id === merchantId,
   );
   return Number(merchantPrice?.price ?? variant.base_price);
-}
-
-export function buildDuplicateOrderSeed(
-  group: TransactionGroup,
-  role: "super_admin" | "kasir",
-  myOutletId: string | null,
-  variants: TransactionVariant[],
-  nowIso: string,
-): OrderCreateSeed {
-  const firstRow = group.rows[0];
-  const merchantId = firstRow?.food_merchant_id ?? "";
-  const outletId =
-    role === "kasir" ? (myOutletId ?? "") : (firstRow?.outlet_id ?? "");
-
-  const items: OrderFormItem[] =
-    group.rows.length > 0
-      ? group.rows.map((row, idx) => {
-          const matchedVariant = variants.find(
-            (item) => item.id === row.product_variant_id,
-          );
-          const resolvedPrice = matchedVariant
-            ? getMerchantVariantPrice(
-                variants,
-                row.product_variant_id,
-                merchantId,
-              )
-            : row.initial_price;
-          return {
-            key: idx + 1,
-            product_variant_id: row.product_variant_id,
-            qty: Number(row.qty) >= 1 ? Number(row.qty) : 1,
-            initial_price: formatNumberInput(resolvedPrice),
-          };
-        })
-      : [{ key: 1, product_variant_id: "", qty: 1, initial_price: "" }];
-
-  return {
-    outletId,
-    orderNumber: "",
-    merchantId,
-    date: isoToWIBLocalInput(nowIso),
-    netIncome: group.net > 0 ? formatNumberInput(group.net) : "",
-    isFake: Boolean(group.is_fake),
-    companyExpense:
-      group.is_fake && group.company_expense > 0
-        ? formatNumberInput(group.company_expense)
-        : "",
-    items,
-  };
 }
 
 export function buildSaveAndNewResetState(

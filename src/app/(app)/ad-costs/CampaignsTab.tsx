@@ -27,6 +27,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
 import { formatDateKeyID, isoToWIBDisplay } from "@/lib/date";
+import {
+  mergeExtractedCampaignIntoForm,
+  type ExtractedCampaignDraft,
+} from "@/lib/campaignExtract";
 import { compressEvidenceImage } from "@/lib/imageCompress";
 import { cn } from "@/lib/utils";
 import {
@@ -67,6 +71,14 @@ type PendingShot = {
   file: File;
   previewUrl: string;
   caption: string;
+};
+
+type ExtractSummaryState = {
+  filledLabels: string[];
+  skippedLabels: string[];
+  confidence: "high" | "medium" | "low";
+  warning: string | null;
+  unmatchedMerchantName: string | null;
 };
 
 function formatFileSize(bytes: number) {
@@ -1068,6 +1080,7 @@ export function CampaignFormModal({
 }) {
   const formId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const extractAbortRef = useRef<AbortController | null>(null);
 
   const initialOutlet =
     role === "kasir"
@@ -1109,6 +1122,17 @@ export function CampaignFormModal({
   >(() => editing?.merchant_campaign_screenshots ?? []);
   const [newShots, setNewShots] = useState<PendingShot[]>([]);
   const [compressing, setCompressing] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [lastExtracted, setLastExtracted] =
+    useState<ExtractedCampaignDraft | null>(null);
+  const [extractSummary, setExtractSummary] =
+    useState<ExtractSummaryState | null>(null);
+  const [categoryTouched, setCategoryTouched] = useState(() =>
+    Boolean(editing || prefill),
+  );
+  const [startDateTouched, setStartDateTouched] = useState(() =>
+    Boolean(editing),
+  );
   const [saving, setSaving] = useState(false);
   const [deletingShot, setDeletingShot] =
     useState<MerchantCampaignScreenshot | null>(null);
@@ -1132,18 +1156,137 @@ export function CampaignFormModal({
 
   useEffect(() => {
     return () => {
+      extractAbortRef.current?.abort();
       for (const s of newShots) URL.revokeObjectURL(s.previewUrl);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function requestClose() {
-    if (saving || compressing) return;
+    if (saving || compressing || extracting) return;
     if (isDirty) {
       setConfirmDiscard(true);
       return;
     }
     onClose();
+  }
+
+  function applyExtracted(
+    draft: ExtractedCampaignDraft,
+    overwriteExisting: boolean,
+  ) {
+    const { next, filledLabels, skippedLabels } =
+      mergeExtractedCampaignIntoForm({
+        current: {
+          merchantId,
+          title,
+          promoCategory,
+          promoScheme,
+          startDate,
+          endDate,
+          offerDeadline,
+          notes,
+        },
+        touched: {
+          promoCategory: categoryTouched,
+          startDate: startDateTouched,
+        },
+        extracted: draft,
+        entryType,
+        overwriteExisting,
+      });
+
+    setMerchantId(next.merchantId);
+    setTitle(next.title);
+    setPromoCategory(next.promoCategory);
+    setPromoScheme(next.promoScheme);
+    setStartDate(next.startDate);
+    setEndDate(next.endDate);
+    setOfferDeadline(next.offerDeadline);
+    setNotes(next.notes);
+
+    setExtractSummary({
+      filledLabels,
+      skippedLabels,
+      confidence: draft.confidence,
+      warning: draft.warning,
+      unmatchedMerchantName:
+        !draft.merchant_id && draft.merchant_name_detected
+          ? draft.merchant_name_detected
+          : null,
+    });
+
+    if (filledLabels.length > 0) {
+      toast(
+        `${filledLabels.length} field diisi otomatis — cek kembali sebelum simpan`,
+        "success",
+      );
+    } else if (skippedLabels.length > 0) {
+      toast("Field yang sudah diisi dipertahankan", "info");
+    } else {
+      toast(
+        "Belum ada detail promo yang terbaca jelas dari screenshot",
+        "info",
+      );
+    }
+  }
+
+  async function handleExtractFromScreenshots() {
+    if (totalShots === 0 || extracting || compressing || saving) return;
+
+    extractAbortRef.current?.abort();
+    const controller = new AbortController();
+    extractAbortRef.current = controller;
+
+    setExtracting(true);
+    try {
+      const fd = new FormData();
+      fd.set("entry_type", entryType);
+      for (const shot of newShots) {
+        fd.append("files", shot.file);
+      }
+      for (const shot of existingShots) {
+        fd.append("existing_screenshot_ids", shot.id);
+      }
+
+      const res = await fetch("/api/campaigns/extract", {
+        method: "POST",
+        body: fd,
+        signal: controller.signal,
+      });
+
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        extracted?: ExtractedCampaignDraft;
+      };
+
+      if (!res.ok) {
+        toast(
+          body?.error ?? "Gagal membaca screenshot secara otomatis",
+          "error",
+        );
+        return;
+      }
+
+      if (!body?.extracted) {
+        toast("Hasil baca screenshot kosong. Silakan isi form secara manual.", "error");
+        return;
+      }
+
+      setLastExtracted(body.extracted);
+      applyExtracted(body.extracted, false);
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      toast(
+        "Gagal membaca screenshot. Periksa koneksi lalu coba lagi.",
+        "error",
+      );
+    } finally {
+      if (extractAbortRef.current === controller) {
+        extractAbortRef.current = null;
+        setExtracting(false);
+      }
+    }
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1212,6 +1355,7 @@ export function CampaignFormModal({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (extracting) return;
     if (!outletId) {
       toast("Outlet wajib dipilih", "error");
       return;
@@ -1324,6 +1468,246 @@ export function CampaignFormModal({
             </div>
           )}
 
+          {/* Upload Screenshot & Baca Otomatis */}
+          <div
+            className="space-y-2.5 border-b pb-3.5"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="label">Bukti Screenshot (opsional)</span>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Maksimal {MAX_CAMPAIGN_SCREENSHOTS} gambar (JPG/PNG/WebP),
+                  otomatis dikompres. Setelah memilih foto, tekan &quot;Baca
+                  Otomatis&quot; untuk mengisi form.
+                </p>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                {totalShots > 0 && (
+                  <button
+                    type="button"
+                    className="btn-outline h-9 px-3 text-xs border-brand/40 text-brand hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-950/30"
+                    disabled={extracting || compressing || saving}
+                    onClick={handleExtractFromScreenshots}
+                  >
+                    {extracting ? (
+                      <>
+                        <Loader2
+                          size={14}
+                          className="motion-safe:animate-spin"
+                          aria-hidden
+                        />
+                        Membaca...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={14} aria-hidden />
+                        {lastExtracted ? "Baca Ulang" : "Baca Otomatis"}
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-outline h-9 px-3 text-xs"
+                  disabled={
+                    compressing ||
+                    extracting ||
+                    totalShots >= MAX_CAMPAIGN_SCREENSHOTS
+                  }
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {compressing ? (
+                    <>
+                      <Loader2
+                        size={14}
+                        className="motion-safe:animate-spin"
+                        aria-hidden
+                      />
+                      Mengompres...
+                    </>
+                  ) : (
+                    <>
+                      <Camera size={14} aria-hidden />
+                      Tambah Screenshot ({totalShots}/{MAX_CAMPAIGN_SCREENSHOTS})
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {(existingShots.length > 0 || newShots.length > 0) && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {existingShots.map((shot, idx) => (
+                  <div
+                    key={shot.id}
+                    className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
+                  >
+                    <div className="relative h-28 bg-slate-100 dark:bg-slate-900">
+                      <img
+                        src={campaignScreenshotUrl(shot.id)}
+                        alt={shot.caption || shot.file_name}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Hapus screenshot ${idx + 1}`}
+                        disabled={extracting}
+                        onClick={() => setDeletingShot(shot)}
+                        className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white hover:bg-slate-950 disabled:opacity-50"
+                      >
+                        <X size={13} aria-hidden />
+                      </button>
+                      <span className="absolute bottom-1.5 left-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
+                        {formatFileSize(shot.file_size)}
+                      </span>
+                    </div>
+                    <div
+                      className="px-2 py-1.5 text-[11px] truncate"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      {shot.caption || shot.file_name}
+                    </div>
+                  </div>
+                ))}
+
+                {newShots.map((shot, idx) => (
+                  <div
+                    key={shot.key}
+                    className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
+                  >
+                    <div className="relative h-28 bg-slate-100 dark:bg-slate-900">
+                      <img
+                        src={shot.previewUrl}
+                        alt={`Screenshot baru ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Hapus screenshot baru ${idx + 1}`}
+                        disabled={extracting}
+                        onClick={() => removePendingShot(shot.key)}
+                        className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white hover:bg-slate-950 disabled:opacity-50"
+                      >
+                        <X size={13} aria-hidden />
+                      </button>
+                      <span className="absolute bottom-1.5 left-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
+                        {formatFileSize(shot.file.size)}
+                      </span>
+                    </div>
+                    <div className="p-2">
+                      <label
+                        className="sr-only"
+                        htmlFor={`${formId}-cap-${shot.key}`}
+                      >
+                        Keterangan screenshot {idx + 1}
+                      </label>
+                      <input
+                        id={`${formId}-cap-${shot.key}`}
+                        type="text"
+                        className="input h-8 text-xs"
+                        maxLength={200}
+                        placeholder="Caption (opsional)"
+                        value={shot.caption}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewShots((prev) =>
+                            prev.map((s) =>
+                              s.key === shot.key ? { ...s, caption: val } : s,
+                            ),
+                          );
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {extractSummary && (
+              <div
+                className={cn(
+                  "rounded-xl px-3 py-2.5 text-xs space-y-1.5",
+                  extractSummary.confidence === "low" ||
+                    Boolean(extractSummary.warning)
+                    ? "bg-amber-50/90 text-amber-900 dark:bg-amber-950/35 dark:text-amber-200"
+                    : "bg-emerald-50/90 text-emerald-900 dark:bg-emerald-950/35 dark:text-emerald-200",
+                )}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2 font-semibold">
+                    <span
+                      className={cn(
+                        "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full",
+                        extractSummary.confidence === "low" ||
+                          Boolean(extractSummary.warning)
+                          ? "bg-amber-500"
+                          : "bg-emerald-500",
+                      )}
+                      aria-hidden
+                    />
+                    <span>
+                      Hasil baca otomatis — mohon cek kembali sebelum simpan.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Tutup ringkasan baca otomatis"
+                    onClick={() => setExtractSummary(null)}
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10"
+                  >
+                    <X size={12} aria-hidden />
+                  </button>
+                </div>
+
+                <div className="pl-3.5 space-y-1">
+                  {extractSummary.filledLabels.length > 0 ? (
+                    <p>
+                      Terisi otomatis: {extractSummary.filledLabels.join(", ")}.
+                    </p>
+                  ) : extractSummary.skippedLabels.length === 0 ? (
+                    <p>
+                      Tidak ada field baru yang terbaca jelas — silakan isi
+                      manual.
+                    </p>
+                  ) : null}
+
+                  {extractSummary.unmatchedMerchantName && (
+                    <p>
+                      Merchant &quot;{extractSummary.unmatchedMerchantName}&quot;
+                      belum cocok di daftar — silakan pilih manual.
+                    </p>
+                  )}
+
+                  {extractSummary.warning && <p>{extractSummary.warning}</p>}
+
+                  {extractSummary.skippedLabels.length > 0 && lastExtracted && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span>
+                        Dipertahankan: {extractSummary.skippedLabels.join(", ")}.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => applyExtracted(lastExtracted, true)}
+                        className="font-semibold underline underline-offset-2 hover:opacity-80"
+                      >
+                        Timpa dengan hasil baca
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0">
               <label className="label mb-1 block" htmlFor={`${formId}-outlet`}>
@@ -1407,9 +1791,10 @@ export function CampaignFormModal({
                 id={`${formId}-cat`}
                 className="input"
                 value={promoCategory}
-                onChange={(e) =>
-                  setPromoCategory(e.target.value as CampaignPromoCategory)
-                }
+                onChange={(e) => {
+                  setCategoryTouched(true);
+                  setPromoCategory(e.target.value as CampaignPromoCategory);
+                }}
               >
                 {PROMO_CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -1481,7 +1866,10 @@ export function CampaignFormModal({
                   type="date"
                   className="input"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    setStartDateTouched(true);
+                    setStartDate(e.target.value);
+                  }}
                 />
               </div>
               <div className="min-w-0">
@@ -1513,138 +1901,6 @@ export function CampaignFormModal({
             />
           </div>
 
-          {/* Upload Screenshot */}
-          <div
-            className="space-y-2.5 border-t pt-3.5"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="label">Bukti Screenshot (opsional)</span>
-                <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Maksimal {MAX_CAMPAIGN_SCREENSHOTS} gambar (JPG/PNG/WebP),
-                  otomatis dikompres sebelum dikirim.
-                </p>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                className="hidden"
-                onChange={handleFileChange}
-              />
-              <button
-                type="button"
-                className="btn-outline h-9 px-3 text-xs"
-                disabled={compressing || totalShots >= MAX_CAMPAIGN_SCREENSHOTS}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {compressing ? (
-                  <>
-                    <Loader2
-                      size={14}
-                      className="motion-safe:animate-spin"
-                      aria-hidden
-                    />
-                    Mengompres...
-                  </>
-                ) : (
-                  <>
-                    <Camera size={14} aria-hidden />
-                    Tambah Screenshot ({totalShots}/{MAX_CAMPAIGN_SCREENSHOTS})
-                  </>
-                )}
-              </button>
-            </div>
-
-            {(existingShots.length > 0 || newShots.length > 0) && (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {existingShots.map((shot, idx) => (
-                  <div
-                    key={shot.id}
-                    className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
-                  >
-                    <div className="relative h-28 bg-slate-100 dark:bg-slate-900">
-                      <img
-                        src={campaignScreenshotUrl(shot.id)}
-                        alt={shot.caption || shot.file_name}
-                        className="h-full w-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Hapus screenshot ${idx + 1}`}
-                        onClick={() => setDeletingShot(shot)}
-                        className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white hover:bg-slate-950"
-                      >
-                        <X size={13} aria-hidden />
-                      </button>
-                      <span className="absolute bottom-1.5 left-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
-                        {formatFileSize(shot.file_size)}
-                      </span>
-                    </div>
-                    <div
-                      className="px-2 py-1.5 text-[11px] truncate"
-                      style={{ color: "var(--muted)" }}
-                    >
-                      {shot.caption || shot.file_name}
-                    </div>
-                  </div>
-                ))}
-
-                {newShots.map((shot, idx) => (
-                  <div
-                    key={shot.key}
-                    className="rounded-xl bg-slate-50/90 overflow-hidden dark:bg-slate-800/45"
-                  >
-                    <div className="relative h-28 bg-slate-100 dark:bg-slate-900">
-                      <img
-                        src={shot.previewUrl}
-                        alt={`Screenshot baru ${idx + 1}`}
-                        className="h-full w-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Hapus screenshot baru ${idx + 1}`}
-                        onClick={() => removePendingShot(shot.key)}
-                        className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white hover:bg-slate-950"
-                      >
-                        <X size={13} aria-hidden />
-                      </button>
-                      <span className="absolute bottom-1.5 left-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums">
-                        {formatFileSize(shot.file.size)}
-                      </span>
-                    </div>
-                    <div className="p-2">
-                      <label
-                        className="sr-only"
-                        htmlFor={`${formId}-cap-${shot.key}`}
-                      >
-                        Keterangan screenshot {idx + 1}
-                      </label>
-                      <input
-                        id={`${formId}-cap-${shot.key}`}
-                        type="text"
-                        className="input h-8 text-xs"
-                        maxLength={200}
-                        placeholder="Caption (opsional)"
-                        value={shot.caption}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setNewShots((prev) =>
-                            prev.map((s) =>
-                              s.key === shot.key ? { ...s, caption: val } : s,
-                            ),
-                          );
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
           <div
             className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
             style={{ borderColor: "var(--border)" }}
@@ -1653,14 +1909,14 @@ export function CampaignFormModal({
               type="button"
               className="btn-outline"
               onClick={requestClose}
-              disabled={saving || compressing}
+              disabled={saving || compressing || extracting}
             >
               Batal
             </button>
             <button
               type="submit"
               className="btn-primary"
-              disabled={saving || compressing}
+              disabled={saving || compressing || extracting}
             >
               {saving ? (
                 <>

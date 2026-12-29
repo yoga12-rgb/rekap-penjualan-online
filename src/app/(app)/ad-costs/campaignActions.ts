@@ -167,15 +167,49 @@ export async function updateMerchantCampaign(
   if ("error" in payload) return { error: payload.error };
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data: existing, error: readError } = await supabase
+    .from("merchant_campaigns")
+    .select("id, outlet_id, entry_type")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (readError) return { error: readError.message };
+  if (!existing) return { error: "Data campaign tidak ditemukan" };
+  if (existing.entry_type !== payload.data.entry_type) {
+    return { error: "Jenis data tidak dapat diubah" };
+  }
+
+  const { data: updated, error } = await supabase
     .from("merchant_campaigns")
     .update({
       ...payload.data,
       updated_by: profile.id,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: error.message };
+  if (!updated) {
+    return { error: "Data campaign tidak ditemukan atau tidak memiliki akses" };
+  }
+
+  if (
+    profile.role === "super_admin" &&
+    existing.outlet_id !== payload.data.outlet_id
+  ) {
+    const admin = createAdminClient();
+    const { error: syncError } = await admin
+      .from("merchant_campaign_screenshots")
+      .update({ outlet_id: payload.data.outlet_id })
+      .eq("campaign_id", id);
+    if (syncError) {
+      return {
+        error: `Campaign diperbarui, namun sinkronisasi outlet screenshot gagal: ${syncError.message}`,
+      };
+    }
+  }
+
   revalidatePath("/ad-costs");
   return { ok: true };
 }
@@ -207,12 +241,16 @@ export async function updateMerchantCampaignStatus(
     return { error: "Status tidak sesuai dengan jenis data" };
   }
 
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("merchant_campaigns")
     .update({ status, updated_by: profile.id })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: error.message };
+  if (!updated) return { error: "Data campaign tidak ditemukan" };
+
   revalidatePath("/ad-costs");
   return { ok: true };
 }
@@ -224,21 +262,26 @@ export async function deleteMerchantCampaign(id: string) {
   }
 
   const supabase = await createClient();
-  const { data: photos } = await supabase
+  const { data: photos, error: photosError } = await supabase
     .from("merchant_campaign_screenshots")
     .select("storage_path")
     .eq("campaign_id", id);
+
+  if (photosError) return { error: photosError.message };
 
   const paths = (photos ?? [])
     .map((p) => String(p.storage_path ?? ""))
     .filter(Boolean);
 
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("merchant_campaigns")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: error.message };
+  if (!deleted) return { error: "Data campaign tidak ditemukan" };
 
   if (paths.length > 0) {
     const admin = createAdminClient();

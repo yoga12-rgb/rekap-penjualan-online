@@ -4,6 +4,7 @@ import { MAX_CAMPAIGN_SCREENSHOTS } from "@/app/(app)/ad-costs/campaignData";
 import { getProfile } from "@/lib/auth";
 import {
   buildCampaignExtractionMessages,
+  campaignExtractRateLimiter,
   parseCampaignExtractionResponse,
 } from "@/lib/campaignExtract";
 import { todayWIBKey } from "@/lib/date";
@@ -18,6 +19,7 @@ export const maxDuration = 60;
 
 const BUCKET_NAME = "merchant-campaign-screenshots";
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_RAW_BYTES = 4 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set<string>([
   "image/jpeg",
   "image/png",
@@ -38,7 +40,20 @@ function isTimeoutError(err: unknown): boolean {
   return name === "AbortError" || name === "TimeoutError";
 }
 
+function logExtractEvent(
+  level: "info" | "warn",
+  payload: Record<string, unknown>,
+) {
+  const line = JSON.stringify({ event: "campaign_extract", ...payload });
+  if (level === "info") {
+    console.info(line);
+  } else {
+    console.warn(line);
+  }
+}
+
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   const profile = await getProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -55,6 +70,28 @@ export async function POST(req: Request) {
     );
   }
 
+  const rateLimit = campaignExtractRateLimiter.check(profile.id);
+  if (!rateLimit.allowed) {
+    logExtractEvent("warn", {
+      outcome: "rate_limited",
+      retryAfterSeconds: rateLimit.retryAfterSeconds,
+      durationMs: Date.now() - startedAt,
+    });
+    return NextResponse.json(
+      {
+        error:
+          "Terlalu banyak permintaan baca otomatis. Tunggu sebentar lalu coba lagi atau isi form secara manual.",
+      },
+      {
+        status: 429,
+        headers: {
+          ...RESPONSE_HEADERS,
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   let formData: FormData;
   try {
     formData = await req.formData();
@@ -65,8 +102,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const rawEntryType = String(formData.get("entry_type") ?? "active_campaign").trim();
-  const entryTypeParsed = EntryTypeSchema.safeParse(rawEntryType || "active_campaign");
+  const rawEntryType = String(
+    formData.get("entry_type") ?? "active_campaign",
+  ).trim();
+  const entryTypeParsed = EntryTypeSchema.safeParse(
+    rawEntryType || "active_campaign",
+  );
   if (!entryTypeParsed.success) {
     return NextResponse.json(
       { error: "Jenis campaign tidak valid" },
@@ -108,12 +149,15 @@ export async function POST(req: Request) {
   }
   if (totalImages > MAX_CAMPAIGN_SCREENSHOTS) {
     return NextResponse.json(
-      { error: `Maksimal ${MAX_CAMPAIGN_SCREENSHOTS} screenshot per pembacaan` },
+      {
+        error: `Maksimal ${MAX_CAMPAIGN_SCREENSHOTS} screenshot per pembacaan`,
+      },
       { status: 400 },
     );
   }
 
   const images: Array<{ mime: DetectedImageMime; base64: string }> = [];
+  let totalRawBytes = 0;
 
   for (const file of rawFiles) {
     const claimedMime = (file.type || "").toLowerCase();
@@ -126,6 +170,16 @@ export async function POST(req: Request) {
     if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
       return NextResponse.json(
         { error: `Ukuran file "${file.name}" harus di bawah 5 MB` },
+        { status: 400 },
+      );
+    }
+    totalRawBytes += file.size;
+    if (totalRawBytes > MAX_TOTAL_RAW_BYTES) {
+      return NextResponse.json(
+        {
+          error:
+            "Total ukuran screenshot melebihi batas 4 MB. Gunakan gambar hasil kompresi atau kurangi jumlah foto.",
+        },
         { status: 400 },
       );
     }
@@ -162,37 +216,78 @@ export async function POST(req: Request) {
       );
     }
 
-    const rowMap = new Map(rows.map((r) => [String(r.id), String(r.storage_path)]));
+    const rowMap = new Map(
+      rows.map((r) => [String(r.id), String(r.storage_path)]),
+    );
     const admin = createAdminClient();
 
-    for (const id of existingIds) {
-      const storagePath = rowMap.get(id);
-      if (!storagePath) {
+    const downloaded = await Promise.all(
+      existingIds.map(
+        async (
+          id,
+        ): Promise<
+          | { ok: true; mime: DetectedImageMime; bytes: Uint8Array }
+          | { ok: false; status: number; error: string }
+        > => {
+          const storagePath = rowMap.get(id);
+          if (!storagePath) {
+            return {
+              ok: false,
+              status: 404,
+              error: "Screenshot tersimpan tidak ditemukan",
+            };
+          }
+          const { data: blob, error: downloadError } = await admin.storage
+            .from(BUCKET_NAME)
+            .download(storagePath);
+          if (downloadError || !blob) {
+            return {
+              ok: false,
+              status: 404,
+              error: "Gagal mengunduh screenshot tersimpan",
+            };
+          }
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          if (bytes.byteLength <= 0 || bytes.byteLength > MAX_FILE_BYTES) {
+            return {
+              ok: false,
+              status: 400,
+              error: "Ukuran file screenshot tersimpan melebihi batas 5 MB",
+            };
+          }
+          const detectedMime = detectImageMimeFromBytes(bytes);
+          if (!detectedMime) {
+            return {
+              ok: false,
+              status: 400,
+              error: "File screenshot tersimpan bukan gambar yang valid",
+            };
+          }
+          return { ok: true, mime: detectedMime, bytes };
+        },
+      ),
+    );
+
+    for (const item of downloaded) {
+      if (!item.ok) {
         return NextResponse.json(
-          { error: "Screenshot tersimpan tidak ditemukan" },
-          { status: 404 },
+          { error: item.error },
+          { status: item.status },
         );
       }
-      const { data: blob, error: downloadError } = await admin.storage
-        .from(BUCKET_NAME)
-        .download(storagePath);
-      if (downloadError || !blob) {
+      totalRawBytes += item.bytes.byteLength;
+      if (totalRawBytes > MAX_TOTAL_RAW_BYTES) {
         return NextResponse.json(
-          { error: "Gagal mengunduh screenshot tersimpan" },
-          { status: 404 },
-        );
-      }
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const detectedMime = detectImageMimeFromBytes(bytes);
-      if (!detectedMime) {
-        return NextResponse.json(
-          { error: "File screenshot tersimpan bukan gambar yang valid" },
+          {
+            error:
+              "Total ukuran screenshot melebihi batas 4 MB. Gunakan gambar hasil kompresi atau kurangi jumlah foto.",
+          },
           { status: 400 },
         );
       }
       images.push({
-        mime: detectedMime,
-        base64: Buffer.from(bytes).toString("base64"),
+        mime: item.mime,
+        base64: Buffer.from(item.bytes).toString("base64"),
       });
     }
   }
@@ -234,6 +329,12 @@ export async function POST(req: Request) {
     });
   } catch (err: unknown) {
     if (isTimeoutError(err)) {
+      logExtractEvent("warn", {
+        outcome: "timeout",
+        model,
+        imageCount: images.length,
+        durationMs: Date.now() - startedAt,
+      });
       return NextResponse.json(
         {
           error:
@@ -242,6 +343,12 @@ export async function POST(req: Request) {
         { status: 504 },
       );
     }
+    logExtractEvent("warn", {
+      outcome: "network_error",
+      model,
+      imageCount: images.length,
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       {
         error:
@@ -252,6 +359,22 @@ export async function POST(req: Request) {
   }
 
   if (!upstreamRes.ok) {
+    logExtractEvent("warn", {
+      outcome: "upstream_error",
+      model,
+      imageCount: images.length,
+      upstreamStatus: upstreamRes.status,
+      durationMs: Date.now() - startedAt,
+    });
+    if (upstreamRes.status === 400) {
+      return NextResponse.json(
+        {
+          error:
+            "Gambar atau format permintaan ditolak oleh DeepSeek. Coba screenshot yang lebih jelas atau isi form secara manual.",
+        },
+        { status: 502 },
+      );
+    }
     if (upstreamRes.status === 401 || upstreamRes.status === 403) {
       return NextResponse.json(
         {
@@ -292,6 +415,13 @@ export async function POST(req: Request) {
   try {
     upstreamJson = await upstreamRes.json();
   } catch {
+    logExtractEvent("warn", {
+      outcome: "invalid_upstream_json",
+      model,
+      imageCount: images.length,
+      upstreamStatus: upstreamRes.status,
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       {
         error:
@@ -307,13 +437,25 @@ export async function POST(req: Request) {
     "choices" in upstreamJson &&
     Array.isArray((upstreamJson as { choices?: unknown[] }).choices)
       ? (
-          (upstreamJson as { choices: Array<{ message?: { content?: unknown } }> })
-            .choices[0]?.message?.content ?? null
+          (upstreamJson as {
+            choices: Array<{ message?: { content?: unknown } }>;
+          }).choices[0]?.message?.content ?? null
         )
       : null;
 
-  const parsed = parseCampaignExtractionResponse(rawContent, entryType, merchants);
+  const parsed = parseCampaignExtractionResponse(
+    rawContent,
+    entryType,
+    merchants,
+  );
   if ("error" in parsed) {
+    logExtractEvent("warn", {
+      outcome: "parse_error",
+      model,
+      imageCount: images.length,
+      upstreamStatus: upstreamRes.status,
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       {
         error:
@@ -322,6 +464,37 @@ export async function POST(req: Request) {
       { status: 502 },
     );
   }
+
+  const usage =
+    upstreamJson &&
+    typeof upstreamJson === "object" &&
+    "usage" in upstreamJson &&
+    upstreamJson.usage &&
+    typeof upstreamJson.usage === "object"
+      ? (upstreamJson.usage as {
+          prompt_tokens?: unknown;
+          completion_tokens?: unknown;
+          completion_tokens_details?: { reasoning_tokens?: unknown };
+        })
+      : null;
+
+  logExtractEvent("info", {
+    outcome: "ok",
+    model,
+    imageCount: images.length,
+    upstreamStatus: upstreamRes.status,
+    durationMs: Date.now() - startedAt,
+    promptTokens:
+      typeof usage?.prompt_tokens === "number" ? usage.prompt_tokens : undefined,
+    completionTokens:
+      typeof usage?.completion_tokens === "number"
+        ? usage.completion_tokens
+        : undefined,
+    reasoningTokens:
+      typeof usage?.completion_tokens_details?.reasoning_tokens === "number"
+        ? usage.completion_tokens_details.reasoning_tokens
+        : undefined,
+  });
 
   return NextResponse.json(
     { ok: true, extracted: parsed.data, model },

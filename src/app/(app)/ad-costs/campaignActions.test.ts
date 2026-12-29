@@ -133,4 +133,168 @@ describe("campaignActions", () => {
     expect("error" in r2 && Boolean(r2.error)).toBe(true);
     expect(createClientMock).not.toHaveBeenCalled();
   });
+
+  it("syncs screenshot outlet_id when super_admin moves a campaign to another outlet", async () => {
+    requireProfileMock.mockResolvedValueOnce({
+      id: "u-admin",
+      role: "super_admin",
+      outlet_id: null,
+    });
+
+    const readMaybeSingle = vi.fn().mockResolvedValueOnce({
+      data: { id: CAMPAIGN_ID, outlet_id: OUTLET_A, entry_type: "active_campaign" },
+      error: null,
+    });
+    const updateMaybeSingle = vi.fn().mockResolvedValueOnce({
+      data: { id: CAMPAIGN_ID },
+      error: null,
+    });
+    const fromMock = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({ maybeSingle: readMaybeSingle }),
+      }),
+      update: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({ maybeSingle: updateMaybeSingle }),
+        }),
+      }),
+    });
+    createClientMock.mockResolvedValueOnce({ from: fromMock });
+
+    const syncEqMock = vi.fn().mockResolvedValueOnce({ error: null });
+    const syncUpdateMock = vi.fn().mockReturnValue({ eq: syncEqMock });
+    const adminFromMock = vi.fn().mockReturnValue({ update: syncUpdateMock });
+    createAdminClientMock.mockReturnValueOnce({ from: adminFromMock });
+
+    const { updateMerchantCampaign } = await import("./campaignActions");
+    const res = await updateMerchantCampaign(CAMPAIGN_ID, {
+      outlet_id: OUTLET_B,
+      food_merchant_id: MERCHANT_ID,
+      entry_type: "active_campaign",
+      title: "Pindah Outlet",
+      promo_category: "discount",
+      promo_scheme: null,
+      start_date: null,
+      end_date: null,
+      offer_deadline: null,
+      status: "active",
+      notes: null,
+    });
+
+    expect(res).toEqual({ ok: true });
+    expect(adminFromMock).toHaveBeenCalledWith("merchant_campaign_screenshots");
+    expect(syncUpdateMock).toHaveBeenCalledWith({ outlet_id: OUTLET_B });
+    expect(syncEqMock).toHaveBeenCalledWith("campaign_id", CAMPAIGN_ID);
+    expect(revalidatePathMock).toHaveBeenCalledWith("/ad-costs");
+  });
+
+  it("rejects updateMerchantCampaign when row is missing or entry_type changes", async () => {
+    requireProfileMock.mockResolvedValue({
+      id: "u-admin",
+      role: "super_admin",
+      outlet_id: null,
+    });
+
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValueOnce({ data: null, error: null }),
+          }),
+        }),
+      }),
+    });
+
+    const { updateMerchantCampaign } = await import("./campaignActions");
+    const baseInput = {
+      outlet_id: OUTLET_A,
+      food_merchant_id: MERCHANT_ID,
+      entry_type: "active_campaign" as const,
+      title: "Campaign Uji",
+      promo_category: "discount" as const,
+      promo_scheme: null,
+      start_date: null,
+      end_date: null,
+      offer_deadline: null,
+      status: "active" as const,
+      notes: null,
+    };
+
+    const missingRes = await updateMerchantCampaign(CAMPAIGN_ID, baseInput);
+    expect("error" in missingRes && missingRes.error).toContain("tidak ditemukan");
+
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValueOnce({
+              data: { id: CAMPAIGN_ID, outlet_id: OUTLET_A, entry_type: "platform_offer" },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    });
+
+    const typeChangeRes = await updateMerchantCampaign(CAMPAIGN_ID, baseInput);
+    expect("error" in typeChangeRes && typeChangeRes.error).toContain("Jenis data");
+  });
+
+  it("aborts deleteMerchantCampaign on screenshot query error and rejects 0-row delete", async () => {
+    requireProfileMock.mockResolvedValue({
+      id: "u-admin",
+      role: "super_admin",
+      outlet_id: null,
+    });
+
+    const deleteSpy = vi.fn();
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn((table: string) => {
+        if (table === "merchant_campaign_screenshots") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValueOnce({
+                data: null,
+                error: { message: "gagal baca foto" },
+              }),
+            }),
+          };
+        }
+        return { delete: deleteSpy };
+      }),
+    });
+
+    const { deleteMerchantCampaign } = await import("./campaignActions");
+    const errRes = await deleteMerchantCampaign(CAMPAIGN_ID);
+    expect("error" in errRes && errRes.error).toContain("gagal baca foto");
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn((table: string) => {
+        if (table === "merchant_campaign_screenshots") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValueOnce({
+                data: [{ storage_path: "o-1/c-1/a.jpg" }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {
+          delete: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              select: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValueOnce({ data: null, error: null }),
+              }),
+            }),
+          }),
+        };
+      }),
+    });
+
+    const notFoundRes = await deleteMerchantCampaign(CAMPAIGN_ID);
+    expect("error" in notFoundRes && notFoundRes.error).toContain("tidak ditemukan");
+    expect(createAdminClientMock).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCampaignExtractionMessages,
+  createSlidingWindowRateLimiter,
   matchMerchantId,
   mergeExtractedCampaignIntoForm,
   normalizeExtractedDate,
@@ -93,12 +94,15 @@ describe("buildCampaignExtractionMessages", () => {
     const [systemMsg, userMsg] = messages;
 
     expect(systemMsg.role).toBe("system");
-    expect(systemMsg.content).toContain("2026-12-29");
-    expect(systemMsg.content).toContain("active_campaign");
-    expect(systemMsg.content).toContain("m-gofood");
-    expect(systemMsg.content).toContain("GoFood");
-    expect(systemMsg.content).toContain("free_delivery");
-    expect(systemMsg.content).toContain("flash_sale");
+    if (systemMsg.role === "system") {
+      expect(systemMsg.content).toContain("2026-12-29");
+      expect(systemMsg.content).toContain("active_campaign");
+      expect(systemMsg.content).toContain("m-gofood");
+      expect(systemMsg.content).toContain("GoFood");
+      expect(systemMsg.content).toContain("free_delivery");
+      expect(systemMsg.content).toContain("flash_sale");
+      expect(systemMsg.content.toLowerCase()).toContain("tidak tepercaya");
+    }
 
     expect(userMsg.role).toBe("user");
     expect(Array.isArray(userMsg.content)).toBe(true);
@@ -375,5 +379,60 @@ describe("mergeExtractedCampaignIntoForm", () => {
       notes: "Berlaku jam 11.00 - 15.00",
     });
     expect(result.skippedLabels).toEqual([]);
+  });
+});
+
+describe("buildCampaignExtractionMessages platform_offer hardening", () => {
+  it("instructs summarizing promo period inside notes for platform_offer", () => {
+    const [systemMsg] = buildCampaignExtractionMessages({
+      entryType: "platform_offer",
+      todayWib: "2026-12-29",
+      merchants: MERCHANTS,
+      images: [{ mime: "image/jpeg", base64: "abc123" }],
+    });
+
+    expect(systemMsg.role).toBe("system");
+    if (systemMsg.role === "system") {
+      expect(systemMsg.content).toContain("platform_offer");
+      expect(systemMsg.content.toLowerCase()).toContain("notes");
+      expect(systemMsg.content.toLowerCase()).toContain("periode");
+      expect(systemMsg.content.toLowerCase()).toContain("tidak tepercaya");
+    }
+  });
+});
+
+describe("createSlidingWindowRateLimiter", () => {
+  it("allows up to maxRequests, blocks with retryAfterSeconds, recovers after window, and resets", () => {
+    const limiter = createSlidingWindowRateLimiter({
+      maxRequests: 2,
+      windowMs: 60_000,
+    });
+
+    expect(limiter.check("u-1", 1_000)).toEqual({
+      allowed: true,
+      remaining: 1,
+      retryAfterSeconds: 0,
+    });
+    expect(limiter.check("u-1", 2_000)).toEqual({
+      allowed: true,
+      remaining: 0,
+      retryAfterSeconds: 0,
+    });
+
+    const blocked = limiter.check("u-1", 3_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.remaining).toBe(0);
+    expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(blocked.retryAfterSeconds).toBeLessThanOrEqual(60);
+
+    // Other key is independent
+    expect(limiter.check("u-2", 3_000).allowed).toBe(true);
+
+    // After window elapses, u-1 is allowed again
+    expect(limiter.check("u-1", 61_001).allowed).toBe(true);
+
+    // Reset clears all tracked buckets
+    limiter.reset();
+    expect(limiter.check("u-1", 61_002).remaining).toBe(1);
   });
 });

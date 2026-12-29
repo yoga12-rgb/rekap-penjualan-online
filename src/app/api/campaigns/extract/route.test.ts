@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  EXTRACT_RATE_LIMIT_MAX,
+  campaignExtractRateLimiter,
+} from "@/lib/campaignExtract";
 
 const getProfileMock = vi.fn();
 const getCachedMerchantOptionsMock = vi.fn();
@@ -23,6 +27,7 @@ const VALID_JPEG_BYTES = new Uint8Array([
 ]);
 
 const EXISTING_ID = "6f865d1b-e31e-4fa4-bad2-bc5690d1c532";
+const EXISTING_ID_2 = "7a965d1b-e31e-4fa4-bad2-bc5690d1c533";
 
 function makeReq(formData: FormData) {
   return new Request("http://localhost/api/campaigns/extract", {
@@ -41,6 +46,7 @@ describe("POST /api/campaigns/extract", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    campaignExtractRateLimiter.reset();
     process.env.DEEPSEEK_API_KEY = "sk-test-secret-key";
     delete process.env.DEEPSEEK_VISION_MODEL;
     delete process.env.DEEPSEEK_BASE_URL;
@@ -250,5 +256,140 @@ describe("POST /api/campaigns/extract", () => {
     expect(res.status).toBe(504);
     body = await res.json();
     expect(body.error.toLowerCase()).toContain("waktu");
+
+    // 400 -> 502 friendly message
+    globalThis.fetch = vi.fn().mockResolvedValueOnce(
+      new Response("Invalid image", { status: 400 }),
+    );
+    fd = new FormData();
+    fd.append("files", makeValidJpegFile());
+    res = await POST(makeReq(fd));
+    expect(res.status).toBe(502);
+    body = await res.json();
+    expect(body.error.toLowerCase()).toContain("ditolak");
+  });
+
+  it("rate limits repeated extraction requests per user with 429 and Retry-After", async () => {
+    const fetchSpy = vi.fn().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ title: "OK" }) } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    globalThis.fetch = fetchSpy;
+    const { POST } = await import("./route");
+
+    for (let i = 0; i < EXTRACT_RATE_LIMIT_MAX; i++) {
+      const fd = new FormData();
+      fd.append("files", makeValidJpegFile());
+      const res = await POST(makeReq(fd));
+      expect(res.status).toBe(200);
+    }
+
+    const fd = new FormData();
+    fd.append("files", makeValidJpegFile());
+    const blocked = await POST(makeReq(fd));
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(EXTRACT_RATE_LIMIT_MAX);
+  });
+
+  it("rejects combined uploaded images exceeding 4 MB before calling DeepSeek", async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
+    const { POST } = await import("./route");
+
+    const bigPayload = new Uint8Array(2.2 * 1024 * 1024);
+    bigPayload.set(VALID_JPEG_BYTES, 0);
+
+    const fd = new FormData();
+    fd.append("files", new File([bigPayload], "a.jpg", { type: "image/jpeg" }));
+    fd.append("files", new File([bigPayload], "b.jpg", { type: "image/jpeg" }));
+    const res = await POST(makeReq(fd));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("4 MB");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("downloads multiple existing screenshots in parallel and enforces total size cap", async () => {
+    const inMock = vi.fn().mockResolvedValue({
+      data: [
+        { id: EXISTING_ID, storage_path: "o-1/c-1/a.jpg" },
+        { id: EXISTING_ID_2, storage_path: "o-1/c-1/b.jpg" },
+      ],
+      error: null,
+    });
+    const selectMock = vi.fn(() => ({ in: inMock }));
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn(() => ({ select: selectMock })),
+    });
+
+    const downloadMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: new Blob([VALID_JPEG_BYTES], { type: "image/jpeg" }),
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: new Blob([VALID_JPEG_BYTES], { type: "image/jpeg" }),
+        error: null,
+      });
+    createAdminClientMock.mockReturnValueOnce({
+      storage: { from: vi.fn(() => ({ download: downloadMock })) },
+    });
+
+    const fetchSpy = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ title: "Dual" }) } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    globalThis.fetch = fetchSpy;
+
+    const { POST } = await import("./route");
+    const fd = new FormData();
+    fd.append("existing_screenshot_ids", EXISTING_ID);
+    fd.append("existing_screenshot_ids", EXISTING_ID_2);
+
+    const res = await POST(makeReq(fd));
+    expect(res.status).toBe(200);
+    expect(downloadMock).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Reject stored screenshot exceeding 4 MB total cap
+    const hugeStored = new Uint8Array(4.2 * 1024 * 1024);
+    hugeStored.set(VALID_JPEG_BYTES, 0);
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          in: vi.fn().mockResolvedValue({
+            data: [{ id: EXISTING_ID, storage_path: "o-1/c-1/huge.jpg" }],
+            error: null,
+          }),
+        })),
+      })),
+    });
+    createAdminClientMock.mockReturnValueOnce({
+      storage: {
+        from: vi.fn(() => ({
+          download: vi.fn().mockResolvedValueOnce({
+            data: new Blob([hugeStored], { type: "image/jpeg" }),
+            error: null,
+          }),
+        })),
+      },
+    });
+    const fdTooBig = new FormData();
+    fdTooBig.append("existing_screenshot_ids", EXISTING_ID);
+    const resTooBig = await POST(makeReq(fdTooBig));
+    expect(resTooBig.status).toBe(400);
+    const bodyTooBig = await resTooBig.json();
+    expect(bodyTooBig.error).toContain("4 MB");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

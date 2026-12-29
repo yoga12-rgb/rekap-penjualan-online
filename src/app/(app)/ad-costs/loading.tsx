@@ -14,7 +14,7 @@ export default function AdCostsLoading() {
     <div
       className="space-y-4"
       role="status"
-      aria-label="Memuat biaya iklan harian"
+      aria-label="Memuat halaman iklan dan campaign"
     >
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">

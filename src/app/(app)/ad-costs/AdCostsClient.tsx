@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { deleteAdCost, updateAdCost, upsertAdCost } from "./actions";
 import { CampaignFormModal, CampaignsTab } from "./CampaignsTab";
+import { CampaignsSkeleton } from "./CampaignsSkeleton";
 import {
   type AdCostsTab,
   type CampaignEntryType,
@@ -461,14 +462,25 @@ export function AdCostsClient({
       </div>
 
       {isSwitchingTab ? (
-        <MasterTableSkeleton
-          title="Memuat halaman iklan dan campaign"
-          rows={5}
-          cols={4}
-          showHeader={false}
-        />
+        visibleTab === "campaigns" || visibleTab === "offers" ? (
+          <CampaignsSkeleton
+            title={
+              visibleTab === "offers"
+                ? "Memuat penawaran platform"
+                : "Memuat campaign aktif"
+            }
+          />
+        ) : (
+          <MasterTableSkeleton
+            title="Memuat halaman iklan dan campaign"
+            rows={5}
+            cols={4}
+            showHeader={false}
+          />
+        )
       ) : visibleTab === "campaigns" || visibleTab === "offers" ? (
         <CampaignsTab
+          key={visibleTab}
           mode={visibleTab}
           role={role}
           outlets={outlets}
@@ -818,6 +830,7 @@ export function AdCostsClient({
           editing={campaignModal.editing}
           prefill={campaignModal.prefill}
           todayWib={todayWib}
+          onScreenshotMutated={() => router.refresh()}
           onClose={() =>
             setCampaignModal((prev) => ({
               ...prev,

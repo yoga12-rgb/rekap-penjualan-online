@@ -102,7 +102,7 @@ function StatusFilterPill({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+        "inline-flex h-9 sm:h-8 shrink-0 items-center rounded-xl border px-2.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
         active
           ? "border-brand bg-brand text-white hover:bg-brand/90"
           : "border-[color:var(--border)] bg-transparent text-[color:var(--fg)] hover:bg-[color:var(--hover)]",
@@ -483,7 +483,7 @@ function CampaignCard({
             <div className="flex items-center gap-0.5">
               <button
                 type="button"
-                className="btn-ghost h-8 w-8 p-0"
+                className="btn-ghost h-9 w-9 sm:h-8 sm:w-8 p-0"
                 aria-label={`Edit ${item.title}`}
                 title="Edit"
                 onClick={() => onEdit(item)}
@@ -492,7 +492,7 @@ function CampaignCard({
               </button>
               <button
                 type="button"
-                className="btn-ghost h-8 w-8 p-0 text-red-600 dark:text-red-400"
+                className="btn-ghost h-9 w-9 sm:h-8 sm:w-8 p-0 text-red-600 dark:text-red-400"
                 aria-label={`Hapus ${item.title}`}
                 title="Hapus"
                 onClick={() => onDelete(item)}
@@ -520,6 +520,24 @@ function CampaignLightboxModal({
   onClose: () => void;
   onChangeIndex: (nextIndex: number) => void;
 }) {
+  const shotCount = state?.shots.length ?? 0;
+  const currentIndex = state?.index ?? 0;
+
+  useEffect(() => {
+    if (shotCount <= 1) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        onChangeIndex((currentIndex - 1 + shotCount) % shotCount);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        onChangeIndex((currentIndex + 1) % shotCount);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [shotCount, currentIndex, onChangeIndex]);
+
   if (!state || state.shots.length === 0) return null;
   const current = state.shots[state.index] ?? state.shots[0];
   const src = campaignScreenshotUrl(current.id);
@@ -1065,6 +1083,7 @@ export function CampaignFormModal({
   todayWib,
   onClose,
   onSaved,
+  onScreenshotMutated,
 }: {
   open: boolean;
   entryType: CampaignEntryType;
@@ -1077,10 +1096,12 @@ export function CampaignFormModal({
   todayWib: string;
   onClose: () => void;
   onSaved: (entryType: CampaignEntryType) => void;
+  onScreenshotMutated?: () => void;
 }) {
   const formId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const extractAbortRef = useRef<AbortController | null>(null);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
 
   const initialOutlet =
     role === "kasir"
@@ -1154,12 +1175,52 @@ export function CampaignFormModal({
     notes !== initialNotes ||
     newShots.length > 0;
 
+  const formSnapshotRef = useRef({
+    merchantId: initialMerchant,
+    title: initialTitle,
+    promoCategory: initialCategory,
+    promoScheme: initialScheme,
+    startDate: initialStartDate,
+    endDate: initialEndDate,
+    offerDeadline: initialDeadline,
+    notes: initialNotes,
+    categoryTouched: Boolean(editing || prefill),
+    startDateTouched: Boolean(editing),
+  });
+
   useEffect(() => {
+    formSnapshotRef.current = {
+      merchantId,
+      title,
+      promoCategory,
+      promoScheme,
+      startDate,
+      endDate,
+      offerDeadline,
+      notes,
+      categoryTouched,
+      startDateTouched,
+    };
+  }, [
+    merchantId,
+    title,
+    promoCategory,
+    promoScheme,
+    startDate,
+    endDate,
+    offerDeadline,
+    notes,
+    categoryTouched,
+    startDateTouched,
+  ]);
+
+  useEffect(() => {
+    const previewUrls = previewUrlsRef.current;
     return () => {
       extractAbortRef.current?.abort();
-      for (const s of newShots) URL.revokeObjectURL(s.previewUrl);
+      for (const url of previewUrls) URL.revokeObjectURL(url);
+      previewUrls.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function requestClose() {
@@ -1175,21 +1236,22 @@ export function CampaignFormModal({
     draft: ExtractedCampaignDraft,
     overwriteExisting: boolean,
   ) {
+    const snap = formSnapshotRef.current;
     const { next, filledLabels, skippedLabels } =
       mergeExtractedCampaignIntoForm({
         current: {
-          merchantId,
-          title,
-          promoCategory,
-          promoScheme,
-          startDate,
-          endDate,
-          offerDeadline,
-          notes,
+          merchantId: snap.merchantId,
+          title: snap.title,
+          promoCategory: snap.promoCategory,
+          promoScheme: snap.promoScheme,
+          startDate: snap.startDate,
+          endDate: snap.endDate,
+          offerDeadline: snap.offerDeadline,
+          notes: snap.notes,
         },
         touched: {
-          promoCategory: categoryTouched,
-          startDate: startDateTouched,
+          promoCategory: snap.categoryTouched,
+          startDate: snap.startDateTouched,
         },
         extracted: draft,
         entryType,
@@ -1309,10 +1371,12 @@ export function CampaignFormModal({
       for (const rawFile of picked.slice(0, remaining)) {
         try {
           const compressed = await compressEvidenceImage(rawFile);
+          const previewUrl = URL.createObjectURL(compressed);
+          previewUrlsRef.current.add(previewUrl);
           added.push({
             key: `shot-${crypto.randomUUID()}`,
             file: compressed,
-            previewUrl: URL.createObjectURL(compressed),
+            previewUrl,
             caption: "",
           });
         } catch (err: unknown) {
@@ -1322,7 +1386,11 @@ export function CampaignFormModal({
           );
         }
       }
-      if (added.length > 0) setNewShots((prev) => [...prev, ...added]);
+      if (added.length > 0) {
+        setNewShots((prev) => [...prev, ...added]);
+        setLastExtracted(null);
+        setExtractSummary(null);
+      }
     } finally {
       setCompressing(false);
     }
@@ -1331,9 +1399,14 @@ export function CampaignFormModal({
   function removePendingShot(key: string) {
     setNewShots((prev) => {
       const target = prev.find((s) => s.key === key);
-      if (target) URL.revokeObjectURL(target.previewUrl);
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+        previewUrlsRef.current.delete(target.previewUrl);
+      }
       return prev.filter((s) => s.key !== key);
     });
+    setLastExtracted(null);
+    setExtractSummary(null);
   }
 
   async function handleConfirmDeleteExistingShot() {
@@ -1346,6 +1419,9 @@ export function CampaignFormModal({
         return;
       }
       setExistingShots((prev) => prev.filter((s) => s.id !== deletingShot.id));
+      setLastExtracted(null);
+      setExtractSummary(null);
+      onScreenshotMutated?.();
       toast("Screenshot dihapus", "success");
       setDeletingShot(null);
     } finally {
@@ -1708,6 +1784,10 @@ export function CampaignFormModal({
             )}
           </div>
 
+          <fieldset
+            disabled={extracting || saving}
+            className="space-y-3.5 disabled:opacity-75"
+          >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0">
               <label className="label mb-1 block" htmlFor={`${formId}-outlet`}>
@@ -1900,6 +1980,7 @@ export function CampaignFormModal({
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
+          </fieldset>
 
           <div
             className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"

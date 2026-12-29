@@ -74,22 +74,22 @@ const SurveyPieTooltip = memo(function SurveyPieTooltip({
 
   return (
     <div
-      className="-translate-y-16 rounded-xl border px-3 py-2 text-sm shadow-xl"
+      className="-translate-y-16 rounded-xl border px-3 py-2 text-sm"
       style={{
         backgroundColor: "var(--card)",
         borderColor: "var(--border)",
         color: "var(--fg)",
-        boxShadow: "0 12px 30px color-mix(in oklab, #000 35%, transparent)",
+        boxShadow: "var(--shadow-popover)",
       }}
     >
       <div className="flex items-center gap-2 font-bold">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: item.color ?? "#dc2626" }}
+          style={{ backgroundColor: item.color ?? "#b91c1c" }}
         />
         <span>{name}</span>
       </div>
-      <div className="mt-1 tabular-nums" style={{ color: "var(--muted)" }}>
+      <div className="mt-1 tabular-nums text-slate-600 dark:text-slate-300">
         {count.toLocaleString("id-ID")} respon - {formatPercent(percent)}
       </div>
     </div>
@@ -113,10 +113,7 @@ export const SurveyPieChart = memo(function SurveyPieChart({
   );
 
   return (
-    <div
-      className="relative z-20 h-[236px] overflow-visible rounded-xl border p-1.5 sm:h-72 sm:p-2 lg:h-80"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-    >
+    <div className="relative z-20 h-[236px] overflow-visible rounded-xl bg-slate-50/90 p-1.5 dark:bg-slate-800/45 sm:h-72 sm:p-2 lg:h-80">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
@@ -128,7 +125,7 @@ export const SurveyPieChart = memo(function SurveyPieChart({
             innerRadius="38%"
             outerRadius="80%"
             paddingAngle={0}
-            stroke="#fff"
+            stroke="var(--card)"
             strokeWidth={2}
             label={renderSurveyPieLabel}
             labelLine={false}
@@ -154,7 +151,7 @@ export const SurveyPieChart = memo(function SurveyPieChart({
         >
           Total
         </div>
-        <div className="text-xl font-extrabold tabular-nums">
+        <div className="text-xl font-extrabold tabular-nums text-slate-950 dark:text-white">
           {total.toLocaleString("id-ID")}
         </div>
         <div

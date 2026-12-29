@@ -9,13 +9,18 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonCard } from "@/components/ui/Skeleton";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { RefreshButton } from "@/components/ui/RefreshButton";
+import { BackToTop } from "@/components/ui/BackToTop";
 import {
   BarChart3,
+  Check,
   CheckCircle2,
   ClipboardList,
   Loader2,
   MessageSquareText,
+  PencilLine,
   Plus,
 } from "lucide-react";
 import { toast } from "@/components/Toast";
@@ -246,11 +251,25 @@ export function SurveysClient({
   return (
     <div className="space-y-4">
       <div className="space-y-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Survey Customer</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Survey Customer
+            </h1>
+            <p
+              className="mt-0.5 text-xs sm:text-sm"
+              style={{ color: "var(--muted)" }}
+            >
+              Catat respon pelanggan secara cepat per outlet dan pantau rekap
+              hasil survey.
+            </p>
+          </div>
+          <RefreshButton />
         </div>
         <div
-          className="inline-flex gap-0.5 rounded-xl border p-1"
+          role="tablist"
+          aria-label="Menu Survey Customer"
+          className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"
           style={{
             borderColor: "var(--border)",
             backgroundColor: "var(--card)",
@@ -258,13 +277,13 @@ export function SurveysClient({
         >
           <TabButton
             active={visibleTab === "input"}
-            icon={<ClipboardList size={16} />}
+            icon={<ClipboardList size={16} aria-hidden="true" />}
             label="Input"
             onClick={() => setTab("input")}
           />
           <TabButton
             active={visibleTab === "report"}
-            icon={<BarChart3 size={16} />}
+            icon={<BarChart3 size={16} aria-hidden="true" />}
             label="Laporan"
             onClick={() => setTab("report")}
           />
@@ -306,6 +325,7 @@ export function SurveysClient({
           rangeWasReversed={filter.rangeWasReversed}
         />
       )}
+      <BackToTop />
     </div>
   );
 }
@@ -324,11 +344,13 @@ const TabButton = memo(function TabButton({
   return (
     <button
       type="button"
+      role="tab"
+      aria-selected={active}
       className={cn(
-        "inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition sm:flex-none",
+        "inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 sm:flex-none",
         active
           ? "bg-brand text-white"
-          : "text-slate-600 hover:bg-[var(--hover)] dark:text-slate-300",
+          : "text-slate-700 hover:bg-[var(--hover)] dark:text-slate-300",
       )}
       onClick={onClick}
     >
@@ -373,16 +395,12 @@ const SurveyInput = memo(function SurveyInput({
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="space-y-3">
-        <div
-          className="rounded-xl border p-3"
-          style={{
-            borderColor: "var(--border)",
-            backgroundColor: "var(--card)",
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="survey-input-outlet" className="label">Outlet</label>
+        <div className="card p-4">
+          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+            <div className="min-w-0">
+              <label htmlFor="survey-input-outlet" className="label mb-1 block">
+                Outlet
+              </label>
               {role === "super_admin" ? (
                 <select
                   id="survey-input-outlet"
@@ -405,42 +423,42 @@ const SurveyInput = memo(function SurveyInput({
                 />
               )}
             </div>
-            <div
-              className="rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: "var(--border)" }}
-            >
-              <div className="font-semibold">Input cepat</div>
-              <div style={{ color: "var(--muted)" }}>
-                Pilih jawaban pada satu pertanyaan, lalu simpan.
+            <div className="rounded-xl bg-slate-50/90 px-3.5 py-2.5 text-xs sm:text-sm dark:bg-slate-800/45">
+              <div className="font-semibold text-slate-900 dark:text-slate-100">
+                Input cepat
+              </div>
+              <div className="text-slate-600 dark:text-slate-300">
+                Pilih satu jawaban pada pertanyaan, lalu simpan respon.
               </div>
             </div>
           </div>
         </div>
 
         {missingOutlet && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/35 dark:text-amber-200">
             Akun kasir ini belum diassign ke outlet.
           </div>
         )}
 
         {isInitialLoading ? (
           <div className="space-y-3">
-            <Skeleton className="h-36 w-full rounded-xl" />
-            <Skeleton className="h-36 w-full rounded-xl" />
+            <Skeleton className="h-44 w-full rounded-2xl" />
+            <Skeleton className="h-44 w-full rounded-2xl" />
           </div>
         ) : (
           <>
             {!questions.length && (
               <EmptyState
-                icon={<MessageSquareText size={20} />}
+                icon={MessageSquareText}
                 title="Belum ada pertanyaan aktif"
-                message="Super admin perlu mengaktifkan pertanyaan survey terlebih dahulu."
+                description="Super admin perlu mengaktifkan pertanyaan survey terlebih dahulu."
               />
             )}
 
-            {questions.map((question) => (
+            {questions.map((question, idx) => (
               <SurveyQuestionCard
                 key={question.id}
+                index={idx}
                 question={question}
                 answers={answersByQuestion.get(question.id) ?? []}
                 outletId={outletId}
@@ -451,35 +469,54 @@ const SurveyInput = memo(function SurveyInput({
         )}
       </div>
 
-      <aside
-        className="rounded-xl border p-4 text-sm lg:sticky lg:top-20 lg:self-start"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "var(--card)",
-        }}
-      >
-        <div className="mb-2 flex items-center gap-2 font-bold">
-          <CheckCircle2 size={17} className="text-emerald-600" />
+      <aside className="card p-4 text-sm lg:sticky lg:top-20 lg:self-start">
+        <div className="mb-3 flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
+          <CheckCircle2
+            size={17}
+            className="text-emerald-600 dark:text-emerald-400"
+            aria-hidden="true"
+          />
           Checklist
         </div>
-        <div className="space-y-2" style={{ color: "var(--muted)" }}>
-          <p>Pertanyaan dan jawaban yang tampil hanya yang aktif.</p>
-          <p>
-            Jawaban Lainnya tersimpan sebagai teks bebas dan tampil di laporan.
-          </p>
-          <p>Respon tidak dikaitkan ke transaksi.</p>
-        </div>
+        <ul className="space-y-2.5 text-slate-600 dark:text-slate-300">
+          <li className="flex items-start gap-2">
+            <span
+              className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            <span>Pertanyaan dan jawaban yang tampil hanya yang aktif.</span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span
+              className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            <span>
+              Jawaban Lainnya tersimpan sebagai teks bebas dan tampil di
+              laporan.
+            </span>
+          </li>
+          <li className="flex items-start gap-2">
+            <span
+              className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            <span>Respon tidak dikaitkan ke transaksi.</span>
+          </li>
+        </ul>
       </aside>
     </div>
   );
 });
 
 const SurveyQuestionCard = memo(function SurveyQuestionCard({
+  index,
   question,
   answers,
   outletId,
   disabled,
 }: {
+  index: number;
   question: Question;
   answers: Answer[];
   outletId: string;
@@ -487,10 +524,20 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
 }) {
   const [selected, setSelected] = useState("");
   const [otherText, setOtherText] = useState("");
+  const [savedCount, setSavedCount] = useState(0);
   const [pending, start] = useTransition();
   const isOther = selected === "__other";
+  const canSubmit =
+    !disabled && !pending && Boolean(selected) && (!isOther || Boolean(otherText.trim()));
+
+  const selectedLabel = isOther
+    ? otherText.trim()
+      ? `Lainnya (${otherText.trim()})`
+      : "Lainnya"
+    : answers.find((answer) => answer.id === selected)?.label ?? "";
 
   const submit = useCallback(() => {
+    if (!selected || (isOther && !otherText.trim())) return;
     const fd = new FormData();
     fd.set("question_id", question.id);
     fd.set("outlet_id", outletId);
@@ -498,14 +545,12 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
     else fd.set("answer_id", selected);
 
     start(async () => {
-       
       const res = await createSurveyResponse(fd);
-       
       if ((res as any)?.error) {
-         
         toast((res as any).error, "error");
       } else {
         toast("Survey tersimpan", "success");
+        setSavedCount((count) => count + 1);
         setSelected("");
         setOtherText("");
       }
@@ -513,106 +558,189 @@ const SurveyQuestionCard = memo(function SurveyQuestionCard({
   }, [question.id, outletId, isOther, otherText, selected]);
 
   const handleSelect = useCallback((id: string) => setSelected(id), []);
+  const handleClear = useCallback(() => {
+    setSelected("");
+    setOtherText("");
+  }, []);
   const handleOtherText = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => setOtherText(e.target.value),
     [],
   );
 
   return (
-    <div
-      className="rounded-xl border p-3"
-      style={{
-        borderColor: "var(--border)",
-        backgroundColor: "var(--card)",
-      }}
-    >
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div>
+    <div className="card p-4 sm:p-5">
+      <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <div
-            className="text-xs font-semibold uppercase"
+            className="text-[11px] font-semibold uppercase tracking-wider"
             style={{ color: "var(--muted)" }}
           >
-            Pertanyaan
+            Pertanyaan {index + 1}
           </div>
-          <div className="font-bold">{question.question_text}</div>
+          <h2 className="mt-1 text-base sm:text-lg font-bold leading-snug text-slate-950 dark:text-slate-50">
+            {question.question_text}
+          </h2>
         </div>
+
+        {selected ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-brand dark:bg-red-400"
+              aria-hidden="true"
+            />
+            1 pilihan dipilih
+          </span>
+        ) : savedCount > 0 ? (
+          <span
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium tabular-nums text-emerald-700 dark:text-emerald-300"
+            role="status"
+          >
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            Tersimpan sesi ini: {savedCount}
+          </span>
+        ) : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
         {!answers.length && (
           <div
-            className="col-span-2 rounded-xl border p-3 text-sm sm:col-span-3 lg:col-span-4"
-            style={{ borderColor: "var(--border)", color: "var(--muted)" }}
+            className="col-span-2 rounded-xl bg-slate-50/90 p-3 text-sm text-slate-600 dark:bg-slate-800/45 dark:text-slate-300 sm:col-span-3 lg:col-span-4"
           >
             Belum ada template jawaban untuk pertanyaan ini. Gunakan Lainnya
             atau minta admin mengatur jawaban.
           </div>
         )}
-        {answers.map((answer) => (
-          <button
-            key={answer.id}
-            type="button"
-            disabled={disabled || pending}
-            className={cn(
-              "min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
-              selected === answer.id
-                ? "border-red-600 bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
-                : "hover:bg-[var(--hover)]",
-            )}
-            style={{
-              borderColor: selected === answer.id ? undefined : "var(--border)",
-            }}
-            onClick={() => handleSelect(answer.id)}
-          >
-            {answer.label}
-          </button>
-        ))}
+        {answers.map((answer) => {
+          const isSelected = selected === answer.id;
+          return (
+            <button
+              key={answer.id}
+              type="button"
+              disabled={disabled || pending}
+              aria-pressed={isSelected}
+              className={cn(
+                "group flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold leading-snug transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] disabled:cursor-not-allowed disabled:opacity-50",
+                isSelected
+                  ? "border-brand bg-brand text-white ring-2 ring-brand/25 dark:border-red-500 dark:bg-brand dark:text-white dark:ring-red-500/35"
+                  : "border-slate-300/90 bg-slate-50 text-slate-900 hover:border-slate-400 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-800",
+              )}
+              onClick={() => handleSelect(answer.id)}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors",
+                  isSelected
+                    ? "bg-white/25 text-white"
+                    : "border-2 border-slate-400 dark:border-slate-500",
+                )}
+              >
+                {isSelected && <Check size={12} strokeWidth={3} />}
+              </span>
+              <span className="min-w-0 flex-1 break-words">{answer.label}</span>
+            </button>
+          );
+        })}
         <button
           type="button"
           disabled={disabled || pending}
+          aria-pressed={isOther}
           className={cn(
-            "min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+            "group flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold leading-snug transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] disabled:cursor-not-allowed disabled:opacity-50",
             isOther
-              ? "border-red-600 bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300"
-              : "hover:bg-[var(--hover)]",
+              ? "border-brand bg-brand text-white ring-2 ring-brand/25 dark:border-red-500 dark:bg-brand dark:text-white dark:ring-red-500/35"
+              : "border-dashed border-slate-300 bg-transparent text-slate-700 hover:border-slate-400 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800/35 dark:text-slate-200 dark:hover:bg-slate-800/70",
           )}
-          style={{ borderColor: isOther ? undefined : "var(--border)" }}
           onClick={() => handleSelect("__other")}
         >
-          Lainnya
+          <span
+            aria-hidden="true"
+            className={cn(
+              "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors",
+              isOther ? "bg-white/25 text-white" : "text-slate-500 dark:text-slate-400",
+            )}
+          >
+            {isOther ? (
+              <Check size={12} strokeWidth={3} />
+            ) : (
+              <PencilLine size={15} />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">Lainnya</span>
         </button>
       </div>
 
       {isOther && (
-        <div className="mt-3">
-          <label htmlFor={`survey-other-${question.id}`} className="label">Jawaban lainnya</label>
+        <div className="mt-3 rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+          <label
+            htmlFor={`survey-other-${question.id}`}
+            className="label mb-1 block"
+          >
+            Jawaban lainnya
+          </label>
           <input
             id={`survey-other-${question.id}`}
             className="input"
             value={otherText}
             onChange={handleOtherText}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && canSubmit) {
+                e.preventDefault();
+                submit();
+              }
+            }}
             maxLength={200}
             placeholder="Contoh: event komunitas"
           />
         </div>
       )}
 
-      <div className="mt-3 flex justify-end">
-        <button
-          type="button"
-          className="btn-primary min-w-32"
-          disabled={
-            disabled || pending || !selected || (isOther && !otherText.trim())
-          }
-          onClick={submit}
-        >
-          {pending ? (
-            <Loader2 size={16} className="animate-spin" />
+      <div
+        className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+        style={{ borderColor: "var(--border)" }}
+      >
+        <div className="min-w-0 text-xs sm:text-sm">
+          {selected ? (
+            <span className="text-slate-600 dark:text-slate-300">
+              Pilihan:{" "}
+              <strong className="font-semibold text-slate-950 dark:text-white break-words">
+                {selectedLabel}
+              </strong>
+            </span>
           ) : (
-            <Plus size={16} />
+            <span style={{ color: "var(--muted)" }}>
+              Pilih salah satu jawaban di atas.
+            </span>
           )}
-          Simpan
-        </button>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {selected && (
+            <button
+              type="button"
+              className="btn-ghost h-10 px-3 text-xs sm:text-sm"
+              disabled={pending}
+              onClick={handleClear}
+            >
+              Batal
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-primary h-10 min-w-[8.5rem]"
+            disabled={!canSubmit}
+            onClick={submit}
+          >
+            {pending ? (
+              <Loader2 size={16} className="motion-safe:animate-spin" />
+            ) : (
+              <Plus size={16} />
+            )}
+            {pending ? "Menyimpan..." : "Simpan Respon"}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -730,11 +858,36 @@ const SurveyReport = memo(function SurveyReport({
       )}
 
       {isInitialLoading ? (
-        <EmptyState
-          icon={<Loader2 size={20} className="animate-spin" />}
-          title="Memuat laporan"
-          message="Data laporan sedang disiapkan."
-        />
+        <div
+          className="space-y-4"
+          role="status"
+          aria-label="Memuat laporan survey"
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="card p-4 space-y-3" aria-hidden="true">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-5 w-56 max-w-full rounded-lg" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </div>
+              <div className="grid gap-3 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-center">
+                <Skeleton className="h-[236px] w-full rounded-xl sm:h-72" />
+                <div className="space-y-3">
+                  {Array.from({ length: 4 }).map((_, j) => (
+                    <div key={j} className="space-y-1.5">
+                      <Skeleton className="h-4 w-3/4 rounded-lg" />
+                      <Skeleton className="h-2 w-full rounded-full" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <>
           {outletCounts.length > 0 && (
@@ -759,9 +912,9 @@ const SurveyReport = memo(function SurveyReport({
 
           {!groups.length && (
             <EmptyState
-              icon={<BarChart3 size={20} />}
+              icon={BarChart3}
               title="Belum ada respon"
-              message="Ubah filter tanggal atau mulai input survey terlebih dahulu."
+              description="Ubah filter tanggal atau mulai input survey terlebih dahulu."
             />
           )}
         </>
@@ -769,32 +922,25 @@ const SurveyReport = memo(function SurveyReport({
 
       {!isInitialLoading &&
         groups.map((group) => (
-          <div
-            key={group.question}
-            className="min-w-0 rounded-xl border p-3 sm:p-4"
-            style={{
-              borderColor: "var(--border)",
-              backgroundColor: "var(--card)",
-            }}
-          >
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div key={group.question} className="card min-w-0 p-4 sm:p-5">
+            <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div
-                  className="text-xs font-semibold uppercase"
+                  className="text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--muted)" }}
                 >
                   Pertanyaan
                 </div>
-                <h2 className="text-sm font-bold leading-snug sm:text-base">
+                <h2 className="mt-0.5 text-sm font-bold leading-snug text-slate-950 dark:text-slate-50 sm:text-base">
                   {group.question}
                 </h2>
               </div>
-              <span className="badge">
+              <span className="badge tabular-nums font-semibold">
                 {group.total.toLocaleString("id-ID")} respon
               </span>
             </div>
 
-            <div className="grid min-w-0 gap-3 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-center xl:grid-cols-[20rem_minmax(0,1fr)]">
+            <div className="grid min-w-0 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-center xl:grid-cols-[20rem_minmax(0,1fr)]">
               <SurveyPieChart answers={group.answers} total={group.total} />
               <div className="min-w-0 space-y-3">
                 {group.answers.map((answer, index) => {
@@ -806,7 +952,7 @@ const SurveyReport = memo(function SurveyReport({
                       <div className="mb-1 grid min-w-0 gap-1 text-sm sm:flex sm:items-center sm:justify-between sm:gap-3">
                         <span className="flex min-w-0 items-start gap-2">
                           <span
-                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+                            className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{
                               backgroundColor:
                                 SURVEY_CHART_COLORS[
@@ -814,19 +960,16 @@ const SurveyReport = memo(function SurveyReport({
                                 ],
                             }}
                           />
-                          <span className="min-w-0 break-words font-semibold leading-snug sm:truncate">
+                          <span className="min-w-0 break-words font-semibold leading-snug text-slate-900 dark:text-slate-100 sm:truncate">
                             {answer.label}
                           </span>
                         </span>
-                        <span
-                          className="pl-5 text-xs tabular-nums sm:shrink-0 sm:pl-0 sm:text-sm"
-                          style={{ color: "var(--muted)" }}
-                        >
+                        <span className="pl-[18px] text-xs font-medium tabular-nums text-slate-700 dark:text-slate-300 sm:shrink-0 sm:pl-0 sm:text-sm">
                           {answer.count.toLocaleString("id-ID")} -{" "}
                           {formatPercent(percent)}
                         </span>
                       </div>
-                      <div className="h-1.5 min-w-0 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 sm:h-2">
+                      <div className="h-2 min-w-0 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                         <div
                           className="h-full rounded-full"
                           style={{
@@ -839,9 +982,12 @@ const SurveyReport = memo(function SurveyReport({
                         />
                       </div>
                       {!!answer.examples.length && (
-                        <div className="mt-1 flex flex-wrap gap-1">
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {answer.examples.map((example) => (
-                            <span key={example} className="badge">
+                            <span
+                              key={example}
+                              className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            >
                               {example}
                             </span>
                           ))}
@@ -868,21 +1014,18 @@ const ReportStat = memo(function ReportStat({
   compact?: boolean;
 }) {
   return (
-    <div
-      className="rounded-xl border p-3"
-      style={{
-        borderColor: "var(--border)",
-        backgroundColor: "var(--card)",
-      }}
-    >
+    <div className="card p-4">
       <div
-        className="text-xs font-semibold uppercase"
+        className="text-xs font-semibold uppercase tracking-wide"
         style={{ color: "var(--muted)" }}
       >
         {label}
       </div>
       <div
-        className={cn("mt-1 font-extrabold", compact ? "text-sm" : "text-xl")}
+        className={cn(
+          "mt-1 font-extrabold tabular-nums text-slate-950 dark:text-white",
+          compact ? "text-sm" : "text-xl sm:text-2xl",
+        )}
       >
         {value}
       </div>
@@ -895,59 +1038,46 @@ const OutletCountCard = memo(function OutletCountCard({
 }: {
   outletCounts: OutletCount[];
 }) {
+  const maxCount = Math.max(
+    1,
+    ...outletCounts.map((oc) => oc.count),
+  );
+
   return (
-    <div
-      className="rounded-xl border p-3"
-      style={{
-        borderColor: "var(--border)",
-        backgroundColor: "var(--card)",
-      }}
-    >
-      <div className="mb-3 flex items-center gap-2 font-bold">
-        <BarChart3 size={17} className="text-emerald-600" />
+    <div className="card p-4">
+      <div className="mb-3 flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
+        <BarChart3
+          size={17}
+          className="text-emerald-600 dark:text-emerald-400"
+          aria-hidden="true"
+        />
         Respon per Outlet
       </div>
-      <div className="grid gap-1 sm:gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {outletCounts.map((oc) => (
-          <div
-            key={oc.outletId}
-            className="flex items-center justify-between rounded border px-3 py-1.5 text-sm"
-            style={{ borderColor: "var(--border)" }}
-          >
-            <span className="font-medium truncate">{oc.outletName}</span>
-            <span className="tabular-nums font-bold ml-2">
-              {oc.count.toLocaleString("id-ID")}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-});
-
-const EmptyState = memo(function EmptyState({
-  icon,
-  title,
-  message,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  message: string;
-}) {
-  return (
-    <div
-      className="rounded-xl border p-6 text-center"
-      style={{
-        borderColor: "var(--border)",
-        backgroundColor: "var(--card)",
-      }}
-    >
-      <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-300">
-        {icon}
-      </div>
-      <div className="font-bold">{title}</div>
-      <div className="text-sm" style={{ color: "var(--muted)" }}>
-        {message}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {outletCounts.map((oc) => {
+          const ratio = Math.min(100, (oc.count / maxCount) * 100);
+          return (
+            <div
+              key={oc.outletId}
+              className="rounded-xl bg-slate-50/90 px-3 py-2.5 dark:bg-slate-800/45 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">
+                  {oc.outletName}
+                </span>
+                <span className="shrink-0 font-bold tabular-nums text-slate-950 dark:text-white">
+                  {oc.count.toLocaleString("id-ID")}
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-700/70">
+                <div
+                  className="h-full rounded-full bg-brand/75 dark:bg-red-400/80"
+                  style={{ width: `${Math.max(ratio, oc.count ? 4 : 0)}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

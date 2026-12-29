@@ -6,16 +6,16 @@ import {
 } from "@/lib/filterPresets";
 
 export const SURVEY_CHART_COLORS = [
-  "#63aa00",
-  "#3367c9",
-  "#e23d10",
-  "#ff9800",
-  "#109b20",
-  "#a600a8",
-  "#079bc5",
-  "#dc477b",
-  "#7d35c8",
-  "#f2c200",
+  "#b91c1c", // Brand Red
+  "#1d4ed8", // Royal Blue
+  "#047857", // Deep Emerald
+  "#b45309", // Deep Amber
+  "#6d28d9", // Deep Violet
+  "#0e7490", // Deep Cyan
+  "#be185d", // Deep Rose
+  "#4d7c0f", // Deep Olive
+  "#4338ca", // Indigo
+  "#475569", // Slate
 ];
 
 export type SurveyReportTab = "input" | "report";

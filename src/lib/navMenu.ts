@@ -51,7 +51,7 @@ const SIDEBAR_GROUPS: NavGroupDef[] = [
     label: "Operasional",
     items: [
       { href: "/transactions", label: "Transaksi", icon: "receiptText" },
-      { href: "/ad-costs", label: "Biaya Iklan", icon: "megaphone" },
+      { href: "/ad-costs", label: "Iklan & Campaign", icon: "megaphone" },
       { href: "/surveys", label: "Survey", icon: "clipboardList" },
       { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
       { href: "/bundling", label: "Promo Bundling", icon: "gift" },
@@ -139,7 +139,7 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
             },
             { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
             { href: "/bundling", label: "Promo Bundling", icon: "gift" },
-            { href: "/ad-costs", label: "Biaya Iklan", icon: "megaphone" },
+            { href: "/ad-costs", label: "Iklan & Campaign", icon: "megaphone" },
             { href: "/outlet-admin", label: "Admin Outlet", icon: "building2" },
           ],
         },
@@ -163,7 +163,7 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
           items: [
             { href: "/bundling", label: "Promo Bundling", icon: "gift" },
             { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
-            { href: "/ad-costs", label: "Biaya Iklan", icon: "megaphone" },
+            { href: "/ad-costs", label: "Iklan & Campaign", icon: "megaphone" },
             { href: "/outlet-admin", label: "Admin Outlet", icon: "building2" },
           ],
         },

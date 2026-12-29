@@ -1,7 +1,13 @@
-import { Plus } from "lucide-react";
+import { Megaphone, Plus, Sparkles, Wallet } from "lucide-react";
 import { FilterBarSkeleton } from "@/components/ui/FilterBarSkeleton";
 import { Skeleton, SkeletonCard } from "@/components/ui/Skeleton";
 import { STANDARD_DATE_PRESETS } from "@/lib/filterPresets";
+
+const AD_COST_TABS = [
+  { label: "Biaya Iklan", icon: Wallet, active: true },
+  { label: "Campaign Aktif", icon: Megaphone, active: false },
+  { label: "Penawaran Platform", icon: Sparkles, active: false },
+];
 
 export default function AdCostsLoading() {
   return (
@@ -10,21 +16,45 @@ export default function AdCostsLoading() {
       role="status"
       aria-label="Memuat biaya iklan harian"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            Biaya Iklan Harian
-          </h1>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
-            Satu record per tanggal, outlet, dan merchant. Terpisah dari
-            potongan admin transaksi.
-          </p>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Iklan &amp; Campaign
+            </h1>
+            <p className="text-xs sm:text-sm mt-0.5" style={{ color: "var(--muted)" }}>
+              Kelola biaya iklan harian, campaign aktif, dan penawaran platform beserta screenshot.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-9 shrink-0 rounded-xl sm:w-28" aria-hidden="true" />
+            <button type="button" className="btn-primary" disabled>
+              <Plus size={16} aria-hidden="true" /> Tambah Biaya
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-9 w-9 shrink-0 rounded-xl sm:w-28" aria-hidden="true" />
-          <button type="button" className="btn-primary" disabled>
-            <Plus size={16} aria-hidden="true" /> Tambah Biaya
-          </button>
+        <div
+          className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--card)",
+          }}
+          aria-hidden="true"
+        >
+          {AD_COST_TABS.map(({ label, icon: Icon, active }) => (
+            <button
+              key={label}
+              type="button"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold ${
+                active ? "bg-brand text-white" : ""
+              }`}
+              style={active ? undefined : { color: "var(--muted)" }}
+              disabled
+            >
+              <Icon size={15} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 

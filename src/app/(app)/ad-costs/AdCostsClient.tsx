@@ -18,12 +18,24 @@ const INITIAL_VISIBLE_ROWS = 50;
 import { MerchantBadge } from "@/components/MerchantBadge";
 import {
   AlertCircle,
+  Megaphone,
   Plus,
   Pencil,
   RefreshCw,
+  Sparkles,
   Trash2,
+  Wallet,
 } from "lucide-react";
 import { deleteAdCost, updateAdCost, upsertAdCost } from "./actions";
+import { CampaignFormModal, CampaignsTab } from "./CampaignsTab";
+import {
+  type AdCostsTab,
+  type CampaignEntryType,
+  type CampaignPrefill,
+  type MerchantCampaign,
+} from "./campaignData";
+import { MasterTableSkeleton } from "@/components/ui/MasterTableSkeleton";
+import { cn } from "@/lib/utils";
 import { Combobox } from "@/components/ui/Combobox";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { FilterBar, type ActiveFilterChip } from "@/components/ui/FilterBar";
@@ -114,8 +126,30 @@ function CurrencyInput({
   );
 }
 
+const AD_COST_TABS: Array<{
+  key: AdCostsTab;
+  label: string;
+  icon: typeof Wallet;
+}> = [
+  { key: "costs", label: "Biaya Iklan", icon: Wallet },
+  { key: "campaigns", label: "Campaign Aktif", icon: Megaphone },
+  { key: "offers", label: "Penawaran Platform", icon: Sparkles },
+];
+
+type CampaignModalState = {
+  open: boolean;
+  entryType: CampaignEntryType;
+  editing: MerchantCampaign | null;
+  prefill: CampaignPrefill | null;
+  seq: number;
+};
+
 export function AdCostsClient({
+  activeTab,
+  todayWib,
   rows,
+  campaigns,
+  campaignsError,
   role,
   myOutletId,
   outlets,
@@ -123,7 +157,11 @@ export function AdCostsClient({
   filter,
   loadError,
 }: {
+  activeTab: AdCostsTab;
+  todayWib: string;
   rows: Row[];
+  campaigns: MerchantCampaign[];
+  campaignsError?: string | null;
   role: "super_admin" | "kasir";
   myOutletId: string | null;
   outlets: Option[];
@@ -133,14 +171,31 @@ export function AdCostsClient({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [visibleTab, setVisibleTab] = useState<AdCostsTab>(activeTab);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const [formDirty, setFormDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  const [campaignModal, setCampaignModal] = useState<CampaignModalState>({
+    open: false,
+    entryType: "active_campaign",
+    editing: null,
+    prefill: null,
+    seq: 0,
+  });
   const [pending, start] = useTransition();
   const [filterPending, startFilterTransition] = useTransition();
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ROWS);
+
+  useEffect(() => {
+    setVisibleTab(activeTab);
+  }, [activeTab]);
+
+  const normalizedMerchants = useMemo(
+    () => merchants.map((m) => ({ id: m.id, name: m.name, color: m.color ?? null })),
+    [merchants],
+  );
   const outletOptions = useMemo(
     () => outlets.map((o) => ({ value: o.id, label: o.name })),
     [outlets],
@@ -179,20 +234,61 @@ export function AdCostsClient({
     });
   }, [filter.from, filter.to, filter.outlet, filter.merchant]);
 
-  function buildFilterParams(nextFilter: AdCostsFilter) {
+  function buildFilterParams(nextFilter: AdCostsFilter, tab: AdCostsTab = activeTab) {
     const next = new URLSearchParams();
     copyPersistentUrlParams(searchParams, next);
-    next.set("from", nextFilter.from);
-    next.set("to", nextFilter.to);
-    if (nextFilter.outlet) next.set("outlet", nextFilter.outlet);
-    if (nextFilter.merchant) next.set("merchant", nextFilter.merchant);
+    if (tab !== "costs") next.set("tab", tab);
+    if (tab === "costs") {
+      next.set("from", nextFilter.from);
+      next.set("to", nextFilter.to);
+      if (nextFilter.outlet) next.set("outlet", nextFilter.outlet);
+      if (nextFilter.merchant) next.set("merchant", nextFilter.merchant);
+    }
     setScopedFilterParams("adCosts", next, {
+      tab,
       from: nextFilter.from,
       to: nextFilter.to,
       outlet: nextFilter.outlet,
       merchant: nextFilter.merchant,
     });
     return next;
+  }
+
+  function switchTab(nextTab: AdCostsTab) {
+    setVisibleTab(nextTab);
+    const next = buildFilterParams(filter, nextTab);
+    startFilterTransition(() => router.push(`/ad-costs${queryString(next)}`));
+  }
+
+  function openCampaignCreate(entryType: CampaignEntryType, prefill: CampaignPrefill | null = null) {
+    setCampaignModal((prev) => ({
+      open: true,
+      entryType,
+      editing: null,
+      prefill,
+      seq: prev.seq + 1,
+    }));
+  }
+
+  function openCampaignEdit(item: MerchantCampaign) {
+    setCampaignModal((prev) => ({
+      open: true,
+      entryType: item.entry_type,
+      editing: item,
+      prefill: null,
+      seq: prev.seq + 1,
+    }));
+  }
+
+  function handlePromoteOffer(offer: MerchantCampaign) {
+    openCampaignCreate("active_campaign", {
+      outlet_id: offer.outlet_id,
+      food_merchant_id: offer.food_merchant_id,
+      title: offer.title,
+      promo_category: offer.promo_category,
+      promo_scheme: offer.promo_scheme ?? "",
+      notes: offer.notes ?? "",
+    });
   }
 
   function setDraftParam(key: AdCostsFilterKey, value: string) {
@@ -285,24 +381,112 @@ export function AdCostsClient({
     });
   }
 
+  const isSwitchingTab = filterPending && visibleTab !== activeTab;
+  const primaryActionLabel =
+    visibleTab === "campaigns"
+      ? "Tambah Campaign"
+      : visibleTab === "offers"
+        ? "Lapor Penawaran"
+        : "Tambah Biaya";
+
+  function handlePrimaryAction() {
+    if (visibleTab === "campaigns") {
+      openCampaignCreate("active_campaign");
+      return;
+    }
+    if (visibleTab === "offers") {
+      openCampaignCreate("platform_offer");
+      return;
+    }
+    openCreate();
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Biaya Iklan Harian</h1>
-          <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-            Satu record per tanggal, outlet, dan merchant. Terpisah dari
-            potongan admin transaksi.
-          </p>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Iklan &amp; Campaign
+            </h1>
+            <p className="mt-0.5 text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
+              Kelola biaya iklan harian, campaign aktif, dan penawaran platform beserta screenshot.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handlePrimaryAction}
+              disabled={role === "kasir" && !myOutletId}
+            >
+              <Plus size={16} aria-hidden /> {primaryActionLabel}
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <RefreshButton />
-          <button className="btn-primary" onClick={openCreate}>
-            <Plus size={16} /> Tambah Biaya
-          </button>
+
+        <div
+          className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--card)",
+          }}
+          role="tablist"
+          aria-label="Menu Iklan dan Campaign"
+        >
+          {AD_COST_TABS.map((item) => {
+            const Icon = item.icon;
+            const active = visibleTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                  active
+                    ? "bg-brand text-white"
+                    : "text-slate-700 hover:bg-[var(--hover)] dark:text-slate-300",
+                )}
+                onClick={() => switchTab(item.key)}
+              >
+                <Icon size={15} aria-hidden />
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
+      {isSwitchingTab ? (
+        <MasterTableSkeleton
+          title="Memuat halaman iklan dan campaign"
+          rows={5}
+          cols={4}
+          showHeader={false}
+        />
+      ) : visibleTab === "campaigns" || visibleTab === "offers" ? (
+        <CampaignsTab
+          mode={visibleTab}
+          role={role}
+          outlets={outlets}
+          merchants={normalizedMerchants}
+          campaigns={campaigns}
+          loadError={campaignsError ?? null}
+          todayWib={todayWib}
+          onReload={() => router.refresh()}
+          onCreateNew={() =>
+            openCampaignCreate(
+              visibleTab === "offers" ? "platform_offer" : "active_campaign",
+            )
+          }
+          onEditCampaign={openCampaignEdit}
+          onPromoteOffer={handlePromoteOffer}
+        />
+      ) : (
+      <>
       <FilterBar
         title="Filter"
         from={filter.from}
@@ -619,6 +803,46 @@ export function AdCostsClient({
         }
         busy={pending}
       />
+      </>
+      )}
+
+      {campaignModal.open && (
+        <CampaignFormModal
+          key={`${campaignModal.entryType}-${campaignModal.editing?.id ?? "new"}-${campaignModal.seq}`}
+          open
+          entryType={campaignModal.entryType}
+          role={role}
+          myOutletId={myOutletId}
+          outlets={outlets}
+          merchants={normalizedMerchants}
+          editing={campaignModal.editing}
+          prefill={campaignModal.prefill}
+          todayWib={todayWib}
+          onClose={() =>
+            setCampaignModal((prev) => ({
+              ...prev,
+              open: false,
+              editing: null,
+              prefill: null,
+            }))
+          }
+          onSaved={(savedType) => {
+            setCampaignModal((prev) => ({
+              ...prev,
+              open: false,
+              editing: null,
+              prefill: null,
+            }));
+            const targetTab: AdCostsTab =
+              savedType === "active_campaign" ? "campaigns" : "offers";
+            if (activeTab !== targetTab) {
+              switchTab(targetTab);
+            } else {
+              router.refresh();
+            }
+          }}
+        />
+      )}
       <BackToTop />
     </div>
   );

@@ -6,22 +6,30 @@ import {
 } from "@/lib/mastersCache";
 import { AdCostsClient } from "./AdCostsClient";
 import {
+  normalizeAdCostsTab,
+  type MerchantCampaign,
+} from "./campaignData";
+import {
   todayWIBKey,
   daysAgoWIBKey,
   firstParam,
   isValidDateKey,
 } from "@/lib/date";
 import { uuidParam } from "@/lib/utils";
+
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 1000;
 const MAX_AD_COST_ROWS = 5000;
+const MAX_CAMPAIGN_ROWS = 500;
 
 type SP = {
+  tab?: string | string[];
   from?: string | string[];
   to?: string | string[];
   outlet?: string | string[];
   merchant?: string | string[];
+  ad_tab?: string | string[];
   ad_from?: string | string[];
   ad_to?: string | string[];
   ad_outlet?: string | string[];
@@ -33,14 +41,18 @@ export default async function AdCostsPage({
 }: {
   searchParams: Promise<SP>;
 }) {
-  const profile = await requireProfile();
+  const [profile, params] = await Promise.all([requireProfile(), searchParams]);
   const supabase = await createClient();
-  const params = await searchParams;
+
+  const activeTab = normalizeAdCostsTab(
+    firstParam(params.tab) || firstParam(params.ad_tab),
+  );
+  const todayWib = todayWIBKey();
 
   const rawFrom = firstParam(params.from) || firstParam(params.ad_from);
   const rawTo = firstParam(params.to) || firstParam(params.ad_to);
   let from = isValidDateKey(rawFrom) ? rawFrom : daysAgoWIBKey(29);
-  let to = isValidDateKey(rawTo) ? rawTo : todayWIBKey();
+  let to = isValidDateKey(rawTo) ? rawTo : todayWib;
   let rangeWasReversed = false;
   if (from > to) {
     [from, to] = [to, from];
@@ -94,18 +106,52 @@ export default async function AdCostsPage({
     return { rows: collected, error: null };
   }
 
-  const outletsQuery = getCachedOutletsForProfile(profile);
+  async function fetchCampaigns(): Promise<{
+    rows: MerchantCampaign[];
+    error: string | null;
+  }> {
+    const entryType =
+      activeTab === "offers" ? "platform_offer" : "active_campaign";
+    let query = supabase
+      .from("merchant_campaigns")
+      .select(
+        "id,outlet_id,food_merchant_id,entry_type,title,promo_category,promo_scheme,start_date,end_date,offer_deadline,status,notes,created_by,updated_by,created_at,updated_at,outlets(name),food_merchants(name,color),merchant_campaign_screenshots(id,campaign_id,file_name,mime_type,file_size,caption,created_at)",
+      )
+      .eq("entry_type", entryType)
+      .order("updated_at", { ascending: false })
+      .limit(MAX_CAMPAIGN_ROWS);
 
-  const [adCostsResult, { data: outlets }, { data: merchants }] =
+    if (profile.role === "kasir") {
+      query = profile.outlet_id
+        ? query.eq("outlet_id", profile.outlet_id)
+        : query.is("outlet_id", null);
+    }
+    const { data, error } = await query;
+    if (error) {
+      return { rows: [], error: error.message };
+    }
+    return { rows: (data ?? []) as unknown as MerchantCampaign[], error: null };
+  }
+
+  const [{ data: outlets }, { data: merchants }, adCostsResult, campaignsResult] =
     await Promise.all([
-      fetchAllAdCosts(),
-      outletsQuery,
+      getCachedOutletsForProfile(profile),
       getCachedMerchantOptions(),
+      activeTab === "costs"
+        ? fetchAllAdCosts()
+        : Promise.resolve({ rows: [] as unknown[], error: null }),
+      activeTab === "costs"
+        ? Promise.resolve({ rows: [] as MerchantCampaign[], error: null })
+        : fetchCampaigns(),
     ]);
 
   return (
     <AdCostsClient
+      activeTab={activeTab}
+      todayWib={todayWib}
       rows={adCostsResult.rows as any}
+      campaigns={campaignsResult.rows}
+      campaignsError={campaignsResult.error}
       role={profile.role}
       myOutletId={profile.outlet_id}
       outlets={outlets ?? []}

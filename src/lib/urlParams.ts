@@ -33,7 +33,7 @@ const FILTER_KEYS: Record<FilterScope, string[]> = {
     "comp_to",
   ],
   transactions: ["from", "to", "outlet", "merchant", "variant", "q"],
-  adCosts: ["from", "to", "outlet", "merchant"],
+  adCosts: ["tab", "from", "to", "outlet", "merchant"],
   surveys: ["tab", "from", "to", "outlet"],
   tiktok: ["tab", "from", "to", "outlet"],
   bundling: ["tab", "from", "to", "outlet", "pkg"],

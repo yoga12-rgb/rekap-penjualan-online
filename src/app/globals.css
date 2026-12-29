@@ -175,6 +175,23 @@ html, body { background: var(--bg); color: var(--fg); }
     background-color: color-mix(in oklab, var(--hover) 82%, var(--card));
     color: var(--fg);
   }
+
+  .merchant-badge-soft {
+    background-color: var(--mb-bg);
+    color: var(--mb-fg);
+    border: 1px solid var(--mb-ring);
+  }
+  .merchant-badge-soft-dot {
+    background-color: var(--mb-dot);
+  }
+  .dark .merchant-badge-soft {
+    background-color: var(--mb-dark-bg);
+    color: var(--mb-dark-fg);
+    border-color: var(--mb-dark-ring);
+  }
+  .dark .merchant-badge-soft-dot {
+    background-color: var(--mb-dark-dot);
+  }
 }
 
 @keyframes progress {
@@ -412,6 +429,14 @@ html, body { background: var(--bg); color: var(--fg); }
     color: #000000 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  .dark .merchant-badge-soft {
+    background-color: var(--mb-bg);
+    color: var(--mb-fg);
+    border-color: var(--mb-ring);
+  }
+  .dark .merchant-badge-soft-dot {
+    background-color: var(--mb-dot);
   }
 }
 

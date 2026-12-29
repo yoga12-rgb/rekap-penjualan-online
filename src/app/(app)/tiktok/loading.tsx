@@ -18,17 +18,23 @@ export default function TikTokLoading() {
       aria-label="Memuat monitoring konten TikTok"
     >
       <div className="space-y-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            Monitoring Konten TikTok
-          </h1>
-          <p
-            className="text-xs sm:text-sm mt-0.5"
-            style={{ color: "var(--muted)" }}
-          >
-            Pantau update video terbaru, keaktifan editor, dan riwayat upload
-            harian.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Monitoring Konten TikTok
+            </h1>
+            <p
+              className="text-xs sm:text-sm mt-0.5"
+              style={{ color: "var(--muted)" }}
+            >
+              Pantau update video terbaru, keaktifan editor, dan riwayat upload
+              harian.
+            </p>
+          </div>
+          <Skeleton
+            className="h-9 w-9 shrink-0 rounded-xl sm:w-28"
+            aria-hidden="true"
+          />
         </div>
         <div
           className="inline-flex flex-wrap gap-0.5 rounded-xl border p-1"

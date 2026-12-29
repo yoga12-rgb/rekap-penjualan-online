@@ -5,8 +5,33 @@ import {
 } from "@/lib/filterPresets";
 
 export type TikTokTab = "recent" | "monitoring" | "logs" | "manage";
+export type TikTokMonitoringSubTab =
+  | "radar"
+  | "zero_content"
+  | "editor_leaderboard"
+  | "outlet_leaderboard";
 export type UploadHealthStatus = "active" | "warning" | "stale";
+export type TikTokRadarStatusFilter = "all" | UploadHealthStatus;
+export type TikTokKpiKey =
+  | "total_uploads"
+  | "active_outlets"
+  | "attention_accounts"
+  | "zero_content";
 export type TikTokDatePreset = StandardDatePresetKey;
+
+export type TikTokMonitoringTabCounts = {
+  radarTotal: number;
+  radarStale: number;
+  radarAttention: number;
+  zeroContent: number;
+  editorLeaderboard: number;
+  outletLeaderboard: number;
+};
+
+export type TikTokKpiAction = {
+  subTab: TikTokMonitoringSubTab;
+  radarStatus?: TikTokRadarStatusFilter;
+};
 
 export type TikTokAccount = {
   id: string;
@@ -181,6 +206,57 @@ export function normalizeTikTokTab(raw?: string | null): TikTokTab {
     return raw;
   }
   return "recent";
+}
+
+export function normalizeTikTokMonitoringSubTab(
+  raw?: string | null,
+): TikTokMonitoringSubTab {
+  if (
+    raw === "radar" ||
+    raw === "zero_content" ||
+    raw === "editor_leaderboard" ||
+    raw === "outlet_leaderboard"
+  ) {
+    return raw;
+  }
+  return "radar";
+}
+
+export function getTikTokMonitoringTabCounts(
+  monitoring: TikTokMonitoringData,
+): TikTokMonitoringTabCounts {
+  return {
+    radarTotal: monitoring.outletRadar.length,
+    radarStale: monitoring.summary.staleOutlets,
+    radarAttention:
+      monitoring.summary.staleOutlets + monitoring.summary.warningOutlets,
+    zeroContent: monitoring.zeroContentEditors.length,
+    editorLeaderboard: monitoring.editorLeaderboard.length,
+    outletLeaderboard: monitoring.outletLeaderboard.length,
+  };
+}
+
+export function resolveTikTokKpiAction(
+  kpi: TikTokKpiKey,
+  summary: TikTokMonitoringSummary,
+): TikTokKpiAction {
+  switch (kpi) {
+    case "total_uploads":
+      return { subTab: "editor_leaderboard" };
+    case "active_outlets":
+      return { subTab: "outlet_leaderboard" };
+    case "zero_content":
+      return { subTab: "zero_content" };
+    case "attention_accounts": {
+      if (summary.staleOutlets > 0) {
+        return { subTab: "radar", radarStatus: "stale" };
+      }
+      if (summary.warningOutlets > 0) {
+        return { subTab: "radar", radarStatus: "warning" };
+      }
+      return { subTab: "radar", radarStatus: "all" };
+    }
+  }
 }
 
 /**

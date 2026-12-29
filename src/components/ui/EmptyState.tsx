@@ -6,15 +6,21 @@ export function EmptyState({
   title,
   description,
   action,
+  embedded = false,
 }: {
   icon?: LucideIcon;
   title: string;
   description?: string;
   action?: React.ReactNode;
+  embedded?: boolean;
 }) {
   return (
     <div
-      className="card p-8 text-center flex flex-col items-center gap-2"
+      className={
+        embedded
+          ? "rounded-xl bg-slate-50/90 p-8 text-center flex flex-col items-center gap-2 dark:bg-slate-800/45"
+          : "card p-8 text-center flex flex-col items-center gap-2"
+      }
       style={{ color: "var(--muted)" }}
     >
       <Icon size={32} className="opacity-60" aria-hidden />

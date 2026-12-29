@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  EMPTY_TIKTOK_MONITORING,
   extractTikTokUsernameFromUrl,
   formatDaysAgoID,
   getTikTokAccountHref,
+  getTikTokMonitoringTabCounts,
   getUploadHealthStatus,
+  normalizeTikTokMonitoringSubTab,
   normalizeTikTokTab,
   normalizeTikTokUsername,
+  resolveTikTokKpiAction,
   validateAndNormalizeTikTokAccountUrl,
   validateAndNormalizeTikTokUrl,
 } from "./tiktokData";
@@ -121,5 +125,174 @@ describe("TikTok account URL helpers", () => {
       extractTikTokUsernameFromUrl("https://www.tiktok.com/@Rajaklana.Solo?lang=id"),
     ).toBe("rajaklana.solo");
     expect(extractTikTokUsernameFromUrl("https://vt.tiktok.com/ZSyAbCd")).toBe("");
+  });
+});
+
+describe("normalizeTikTokMonitoringSubTab", () => {
+  it("defaults to radar for missing or invalid values and preserves valid sub-tabs", () => {
+    expect(normalizeTikTokMonitoringSubTab(undefined)).toBe("radar");
+    expect(normalizeTikTokMonitoringSubTab(null)).toBe("radar");
+    expect(normalizeTikTokMonitoringSubTab("unknown")).toBe("radar");
+    expect(normalizeTikTokMonitoringSubTab("radar")).toBe("radar");
+    expect(normalizeTikTokMonitoringSubTab("zero_content")).toBe("zero_content");
+    expect(normalizeTikTokMonitoringSubTab("editor_leaderboard")).toBe("editor_leaderboard");
+    expect(normalizeTikTokMonitoringSubTab("outlet_leaderboard")).toBe("outlet_leaderboard");
+  });
+});
+
+describe("getTikTokMonitoringTabCounts", () => {
+  it("counts sub-tab badges and radar alert metrics from monitoring payload", () => {
+    const counts = getTikTokMonitoringTabCounts({
+      ...EMPTY_TIKTOK_MONITORING,
+      summary: {
+        ...EMPTY_TIKTOK_MONITORING.summary,
+        staleOutlets: 2,
+        warningOutlets: 1,
+      },
+      outletRadar: [
+        {
+          outletId: "o1",
+          outletName: "Sawangan",
+          accountCount: 1,
+          uploadsInPeriod: 0,
+          lastUploadedAt: null,
+          lastUploadDate: null,
+          daysSinceLastUpload: null,
+          status: "stale",
+          lastEditorName: null,
+          lastAccountUsername: null,
+          lastVideoUrl: null,
+          accounts: [],
+        },
+        {
+          outletId: "o2",
+          outletName: "Dago",
+          accountCount: 1,
+          uploadsInPeriod: 1,
+          lastUploadedAt: null,
+          lastUploadDate: null,
+          daysSinceLastUpload: 4,
+          status: "warning",
+          lastEditorName: null,
+          lastAccountUsername: null,
+          lastVideoUrl: null,
+          accounts: [],
+        },
+      ],
+      zeroContentEditors: [
+        {
+          editorId: "e1",
+          editorName: "Budi",
+          outletId: "o1",
+          outletName: "Sawangan",
+          lastUploadedAt: null,
+          lastUploadDate: null,
+          daysSinceLastUpload: null,
+        },
+      ],
+      editorLeaderboard: [
+        {
+          editorId: "e2",
+          editorName: "Siti",
+          outletId: "o2",
+          outletName: "Dago",
+          isActive: true,
+          uploadsInPeriod: 5,
+          activeDays: 3,
+          accountsContributed: 1,
+          lastUploadedAt: null,
+          lastUploadDate: null,
+        },
+      ],
+      outletLeaderboard: [
+        {
+          outletId: "o1",
+          outletName: "Sawangan",
+          accountCount: 1,
+          totalActiveEditors: 2,
+          activeEditorsInPeriod: 0,
+          uploadsInPeriod: 0,
+          activeDays: 0,
+          lastUploadedAt: null,
+          daysSinceLastUpload: null,
+          status: "stale",
+        },
+        {
+          outletId: "o2",
+          outletName: "Dago",
+          accountCount: 1,
+          totalActiveEditors: 2,
+          activeEditorsInPeriod: 1,
+          uploadsInPeriod: 5,
+          activeDays: 3,
+          lastUploadedAt: null,
+          daysSinceLastUpload: 0,
+          status: "active",
+        },
+        {
+          outletId: "o3",
+          outletName: "Ciputat",
+          accountCount: 1,
+          totalActiveEditors: 1,
+          activeEditorsInPeriod: 1,
+          uploadsInPeriod: 2,
+          activeDays: 2,
+          lastUploadedAt: null,
+          daysSinceLastUpload: 1,
+          status: "active",
+        },
+      ],
+    });
+
+    expect(counts).toEqual({
+      radarTotal: 2,
+      radarStale: 2,
+      radarAttention: 3,
+      zeroContent: 1,
+      editorLeaderboard: 1,
+      outletLeaderboard: 3,
+    });
+  });
+});
+
+describe("resolveTikTokKpiAction", () => {
+  it("maps total_uploads, active_outlets, and zero_content to their sub-tabs", () => {
+    const summary = EMPTY_TIKTOK_MONITORING.summary;
+    expect(resolveTikTokKpiAction("total_uploads", summary)).toEqual({
+      subTab: "editor_leaderboard",
+    });
+    expect(resolveTikTokKpiAction("active_outlets", summary)).toEqual({
+      subTab: "outlet_leaderboard",
+    });
+    expect(resolveTikTokKpiAction("zero_content", summary)).toEqual({
+      subTab: "zero_content",
+    });
+  });
+
+  it("picks the most urgent non-empty radar filter for attention_accounts", () => {
+    expect(
+      resolveTikTokKpiAction("attention_accounts", {
+        ...EMPTY_TIKTOK_MONITORING.summary,
+        staleOutlets: 2,
+        warningOutlets: 1,
+      }),
+    ).toEqual({ subTab: "radar", radarStatus: "stale" });
+
+    expect(
+      resolveTikTokKpiAction("attention_accounts", {
+        ...EMPTY_TIKTOK_MONITORING.summary,
+        staleOutlets: 0,
+        warningOutlets: 2,
+      }),
+    ).toEqual({ subTab: "radar", radarStatus: "warning" });
+
+    expect(
+      resolveTikTokKpiAction("attention_accounts", {
+        ...EMPTY_TIKTOK_MONITORING.summary,
+        staleOutlets: 0,
+        warningOutlets: 0,
+        staleAccounts: 1,
+      }),
+    ).toEqual({ subTab: "radar", radarStatus: "all" });
   });
 });

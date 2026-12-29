@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils";
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-xl", className)}
+      aria-hidden="true"
+      className={cn("motion-safe:animate-pulse rounded-xl", className)}
       style={{ backgroundColor: "var(--hover)" }}
     />
   );
@@ -39,7 +40,7 @@ export function SkeletonRows({
 
 export function SkeletonCard({ className }: { className?: string }) {
   return (
-    <div className={cn("card p-4", className)}>
+    <div className={cn("card p-4", className)} aria-hidden="true">
       <Skeleton className="h-3 w-1/2 max-w-[6rem] mb-3" />
       <Skeleton className="h-7 w-3/4 max-w-[8rem]" />
     </div>

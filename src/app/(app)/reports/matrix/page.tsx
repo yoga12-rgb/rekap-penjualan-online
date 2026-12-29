@@ -75,9 +75,33 @@ export default async function MatrixPage({
 
       <Suspense
         fallback={
-          <div className="card p-6 space-y-3">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-40 w-full" />
+          <div className="space-y-4 sm:space-y-6" role="status" aria-label="Memuat matriks omset harian">
+            <div
+              className="card flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 p-3 sm:p-4"
+              aria-hidden="true"
+            >
+              <Skeleton className="h-10 w-44 rounded-xl" />
+              <Skeleton className="h-9 w-56 rounded-xl" />
+              <Skeleton className="h-10 w-48 rounded-xl" />
+            </div>
+            <div className="card p-3 space-y-3 sm:hidden" aria-hidden="true">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Skeleton className="h-5 w-24 rounded-full" />
+                    <Skeleton className="h-4 w-24 rounded-lg" />
+                  </div>
+                  <Skeleton className="h-4 w-full rounded-lg" />
+                </div>
+              ))}
+            </div>
+            <div className="hidden sm:block card p-4 space-y-3" aria-hidden="true">
+              <Skeleton className="h-9 w-full rounded-xl" />
+              <Skeleton className="h-36 w-full rounded-xl" />
+            </div>
           </div>
         }
       >

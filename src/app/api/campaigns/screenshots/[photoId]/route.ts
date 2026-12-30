@@ -54,7 +54,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": photo.mime_type || "image/jpeg",
-      "Cache-Control": "private, max-age=3600",
+      "Cache-Control": "private, max-age=2592000, immutable",
       "Content-Disposition": "inline",
       "X-Content-Type-Options": "nosniff",
     },

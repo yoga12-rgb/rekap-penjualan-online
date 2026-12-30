@@ -70,4 +70,50 @@ describe("GET /api/campaigns/screenshots/[photoId]", () => {
     expect(res.status).toBe(404);
     expect(createAdminClientMock).not.toHaveBeenCalled();
   });
+
+  it("streams private screenshot with 30-day immutable cache and security headers", async () => {
+    getProfileMock.mockResolvedValueOnce({
+      id: "u-1",
+      role: "kasir",
+      outlet_id: "o-1",
+    });
+    createClientMock.mockResolvedValueOnce({
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn().mockResolvedValueOnce({
+              data: {
+                id: PHOTO_ID,
+                storage_path: "o-1/c-1/shot.webp",
+                mime_type: "image/webp",
+                file_name: "shot.webp",
+              },
+              error: null,
+            }),
+          })),
+        })),
+      })),
+    });
+    createAdminClientMock.mockReturnValueOnce({
+      storage: {
+        from: vi.fn(() => ({
+          download: vi.fn().mockResolvedValueOnce({
+            data: new Blob([new Uint8Array([1, 2, 3])], { type: "image/webp" }),
+            error: null,
+          }),
+        })),
+      },
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET(makeReq(PHOTO_ID), {
+      params: Promise.resolve({ photoId: PHOTO_ID }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe(
+      "private, max-age=2592000, immutable",
+    );
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Content-Type")).toBe("image/webp");
+  });
 });

@@ -73,7 +73,9 @@ describe("GET /api/transfers/files/[fileId]", () => {
       params: Promise.resolve({ fileId: FILE_ID }),
     });
     expect(res.status).toBe(200);
-    expect(res.headers.get("Cache-Control")).toBe("private, max-age=3600");
+    expect(res.headers.get("Cache-Control")).toBe(
+      "private, max-age=2592000, immutable",
+    );
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("Content-Type")).toBe("image/jpeg");
   });

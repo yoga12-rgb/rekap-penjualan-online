@@ -69,14 +69,17 @@ import {
 } from "./transactionData";
 import {
   buildSaveAndNewResetState,
+  calculateOrderTotals,
   formatNumberInput,
   getMerchantVariantPrice,
   isCreateOrderDirty,
   isEditOrderDirty,
   parseNumberInput,
+  validateOrderFormInput,
   type EditOrderSnapshot,
   type OrderFormItem,
 } from "./transactionFormUtils";
+import { OrderFormBody } from "./OrderFormParts";
 
 type Option = TransactionOption;
 type Merchant = TransactionMerchant;
@@ -1055,6 +1058,7 @@ export function TransactionsClient({
         }}
         title="Edit Transaksi"
         size="xl"
+        bodyScroll={false}
       >
         {editingOrder && (
           <EditOrderForm
@@ -1065,6 +1069,13 @@ export function TransactionsClient({
             variants={variants}
             group={editingOrder}
             onDirtyChange={setEditFormDirty}
+            onCancel={() => {
+              if (editFormDirty) {
+                setConfirmCloseEdit(true);
+              } else {
+                setEditingOrder(null);
+              }
+            }}
             onDone={() => {
               setEditFormDirty(false);
               setEditingOrder(null);
@@ -1207,44 +1218,6 @@ function getVariantHint(variant: Variant, merchantId: string) {
   );
   const price = Number(merchantPrice?.price ?? variant.base_price);
   return merchantPrice ? formatIDR(price) : `${formatIDR(price)} default`;
-}
-
-function CurrencyInput({
-  id,
-  value,
-  onChange,
-  required = false,
-}: {
-  id?: string;
-  value: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-}) {
-  return (
-    <div
-      className="flex h-10 w-full overflow-hidden rounded-xl border focus-within:border-brand focus-within:ring-2 focus-within:ring-red-100 dark:focus-within:ring-red-900/30"
-      style={{
-        backgroundColor: "var(--bg)",
-        borderColor: "var(--border)",
-        color: "var(--fg)",
-      }}
-    >
-      <span
-        className="flex items-center border-r px-3 text-sm font-medium shrink-0"
-        style={{ borderColor: "var(--border)", color: "var(--muted)" }}
-      >
-        Rp
-      </span>
-      <input
-        id={id}
-        className="min-w-0 flex-1 bg-transparent px-3 py-2 text-base tabular-nums outline-none sm:text-sm"
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(formatNumberInput(e.target.value))}
-        required={required}
-      />
-    </div>
-  );
 }
 
 function CreateOrderForm({
@@ -1429,48 +1402,26 @@ function CreateOrderForm({
     });
   }
 
-  const totals = useMemo(() => {
-    const gross = items.reduce(
-      (a, it) => a + it.qty * parseNumberInput(it.initial_price),
-      0,
-    );
-    const net = parseNumberInput(netIncome);
-    const fee = Math.max(gross - net, 0);
-    return {
-      gross,
-      net,
-      fee,
-      feePercent: feePercent(fee, gross),
-      isNetTooHigh: net > gross,
-    };
-  }, [items, netIncome]);
+  const totals = useMemo(
+    () => calculateOrderTotals(items, netIncome, companyExpense),
+    [items, netIncome, companyExpense],
+  );
 
   function submitOrder(mode: "close" | "continue") {
-    if (!outletId) return toast("Outlet wajib dipilih", "error");
-    if (!merchantId) return toast("Merchant wajib dipilih", "error");
-    for (const it of items) {
-      if (!it.product_variant_id)
-        return toast("Varian wajib diisi pada semua baris", "error");
-      if (it.qty < 1) return toast("Qty harus minimal 1", "error");
-      if (parseNumberInput(it.initial_price) < 0)
-        return toast("Harga tidak valid", "error");
-    }
-    const netValue = parseNumberInput(netIncome);
-    const grossValue = items.reduce(
-      (a, it) => a + it.qty * parseNumberInput(it.initial_price),
-      0,
-    );
-    if (netValue > grossValue)
-      return toast(
-        "Pendapatan bersih tidak boleh lebih besar dari total omset",
-        "error",
-      );
-
-    if (isFake && parseNumberInput(companyExpense) < netValue) {
-      return toast("Pengeluaran perusahaan tidak boleh lebih kecil dari pendapatan bersih", "error");
+    const validated = validateOrderFormInput({
+      outletId,
+      merchantId,
+      date,
+      netIncome,
+      isFake,
+      companyExpense,
+      items,
+    });
+    if (!validated.valid) {
+      toast(validated.error, "error");
+      return;
     }
 
-    const feeValue = grossValue - netValue;
     setPendingMode(mode);
     start(async () => {
       try {
@@ -1479,9 +1430,9 @@ function CreateOrderForm({
           order_number: orderNumber,
           food_merchant_id: merchantId,
           transaction_date: date,
-          deduction_fee: feeValue,
+          deduction_fee: validated.fee,
           is_fake: isFake,
-          company_expense: parseNumberInput(companyExpense),
+          company_expense: validated.companyExpense,
           items: items.map((it) => ({
             product_variant_id: it.product_variant_id,
             qty: it.qty,
@@ -1525,493 +1476,88 @@ function CreateOrderForm({
     submitOrder("close");
   }
 
-  const submitText =
-    pending && pendingMode === "close" ? "Menyimpan..." : "Simpan Transaksi";
-  const saveAndNewText =
-    pending && pendingMode === "continue"
-      ? "Menyimpan..."
-      : "Simpan & Input Lagi";
-  const netTooHighMessage =
-    "Pendapatan bersih tidak boleh lebih besar dari total omset.";
-
-  return (
-    <form onSubmit={onSubmit} className="flex h-full min-h-0 min-w-0 flex-col">
-      {savedSessionCount > 0 && (
-        <div
-          className="mb-2.5 flex items-center gap-2 rounded-xl bg-emerald-50/90 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200"
-          role="status"
-        >
-          <span
-            className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
-            aria-hidden="true"
-          />
-          <span className="tabular-nums">
-            Tersimpan di sesi ini: {savedSessionCount} transaksi
-          </span>
-        </div>
-      )}
-      {restorableDraft && (
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          <span>
-            Ditemukan draft transaksi tersimpan (
-            {isoToWIBDisplay(new Date(restorableDraft.savedAt).toISOString())}{" "}
-            WIB). Pulihkan draft?
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              className="btn-outline h-8 px-2.5 text-xs"
-              onClick={discardOrderDraft}
-            >
-              Hapus Draft
-            </button>
-            <button
-              type="button"
-              className="btn-primary h-8 px-2.5 text-xs"
-              onClick={restoreOrderDraft}
-            >
-              Pulihkan Draft
-            </button>
-          </div>
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:flex-row lg:gap-3">
-        <div className="flex min-h-0 flex-1 flex-col gap-2.5 lg:gap-3">
+  const topBanner =
+    savedSessionCount > 0 || restorableDraft ? (
+      <div className="space-y-2">
+        {savedSessionCount > 0 && (
           <div
-            className="grid shrink-0 grid-cols-2 gap-1.5 rounded-xl border p-1.5 min-w-0 sm:gap-3 sm:p-4 md:grid-cols-3"
-            style={{
-              borderColor: "var(--border)",
-              backgroundColor:
-                "color-mix(in oklab, var(--bg) 55%, var(--card))",
-            }}
+            className="flex items-center gap-2 rounded-xl bg-emerald-50/90 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200"
+            role="status"
           >
-            <div className="col-span-2 min-w-0 md:col-span-3">
-              <label htmlFor="create-order-outlet" className="label">Outlet</label>
-              {role === "kasir" ? (
-                <input
-                  id="create-order-outlet"
-                  className="input"
-                  disabled
-                  value={
-                    outlets.find((o) => o.id === myOutletId)?.name ??
-                    "(belum diassign)"
-                  }
-                />
-              ) : (
-                <select
-                  id="create-order-outlet"
-                  className="input"
-                  value={outletId}
-                  onChange={(e) => setOutletId(e.target.value)}
-                  required
-                >
-                  <option value="">-- pilih outlet --</option>
-                  {outlets.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            <div className="min-w-0">
-              <label htmlFor="create-order-number" className="label">Nomor Pesanan</label>
-              <input
-                ref={orderNumberInputRef}
-                id="create-order-number"
-                className="input"
-                value={orderNumber}
-                onChange={(e) => setOrderNumber(e.target.value)}
-                placeholder="Opsional"
-                maxLength={80}
-              />
-            </div>
-            <div className="min-w-0">
-              <label htmlFor="create-order-merchant" className="label">Food Merchant</label>
-              <select
-                id="create-order-merchant"
-                className="input"
-                value={merchantId}
-                onChange={(e) => onMerchantChange(e.target.value)}
-                required
-              >
-                <option value="">-- pilih --</option>
-                {merchants.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-2 min-w-0 sm:col-span-1">
-              <label htmlFor="create-order-date" className="label">Tanggal/Waktu</label>
-              <input
-                id="create-order-date"
-                className="input"
-                type="datetime-local"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">
+              Tersimpan di sesi ini: {savedSessionCount} transaksi
+            </span>
           </div>
-
-          <div
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border p-2.5 min-w-0 sm:p-4"
-            style={{
-              borderColor: "var(--border)",
-              backgroundColor:
-                "color-mix(in oklab, var(--bg) 55%, var(--card))",
-            }}
-          >
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="label">Item Transaksi</span>
+        )}
+        {restorableDraft && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50/90 px-3 py-2.5 text-xs text-amber-900 dark:bg-amber-950/35 dark:text-amber-200">
+            <span>
+              Ditemukan draft transaksi tersimpan (
+              {isoToWIBDisplay(new Date(restorableDraft.savedAt).toISOString())}{" "}
+              WIB). Pulihkan draft?
+            </span>
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                className="btn-outline h-9 shrink-0 px-2.5 text-sm sm:h-10 sm:px-3"
-                onClick={addItem}
+                className="btn-outline h-8 px-2.5 text-xs"
+                onClick={discardOrderDraft}
               >
-                <Plus size={14} />
-                <span className="hidden sm:inline">Tambah</span> Varian
+                Hapus Draft
+              </button>
+              <button
+                type="button"
+                className="btn-primary h-8 px-2.5 text-xs"
+                onClick={restoreOrderDraft}
+              >
+                Pulihkan Draft
               </button>
             </div>
-            <div className="-mr-1 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 sm:max-h-[22rem] lg:max-h-[calc(92vh-18rem)]">
-              {items.map((it, i) => (
-                <div
-                  key={it.key}
-                  className="relative grid grid-cols-2 gap-2 items-end rounded-xl border p-2.5 min-w-0 sm:grid-cols-12"
-                  style={{
-                    borderColor: "var(--border)",
-                    backgroundColor: "var(--card)",
-                  }}
-                >
-                  <div className="col-span-2 min-w-0 pr-11 sm:col-span-12 md:col-span-5 md:pr-0">
-                    <label
-                      htmlFor={`variant-${it.key}`}
-                      className="text-xs"
-                      style={{ color: "var(--muted)" }}
-                    >
-                      Varian
-                    </label>
-                    <Combobox
-                      id={`variant-${it.key}`}
-                      options={variantOptions}
-                      value={it.product_variant_id}
-                      onChange={(v) => onVariantChange(i, v)}
-                      placeholder="-- pilih --"
-                    />
-                  </div>
-                  <div className="col-span-1 min-w-0 sm:col-span-4 md:col-span-2">
-                    <label
-                      className="text-xs"
-                      style={{ color: "var(--muted)" }}
-                      htmlFor={`qty-${it.key}`}
-                    >
-                      Qty
-                    </label>
-                    <input
-                      id={`qty-${it.key}`}
-                      className="input"
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={it.qty}
-                      onChange={(e) =>
-                        setItem(i, { qty: Number(e.target.value) })
-                      }
-                      required
-                    />
-                  </div>
-      <div className="col-span-1 min-w-0 sm:col-span-8 md:col-span-4">
-                    <label
-                      className="text-xs"
-                      style={{ color: "var(--muted)" }}
-                      htmlFor={`price-${it.key}`}
-                    >
-                      Harga
-                    </label>
-                    <CurrencyInput
-                      id={`price-${it.key}`}
-                      value={it.initial_price}
-                      onChange={(value) => setItem(i, { initial_price: value })}
-                      required
-                    />
-                  </div>
-                  <div className="absolute right-2 top-2 md:static md:col-span-1 md:flex md:justify-end md:pb-0.5">
-                    <button
-                      type="button"
-                      className="btn-ghost text-red-600 dark:text-red-400 h-10 w-10 p-0"
-                      onClick={() => removeItem(i)}
-                      disabled={items.length === 1}
-                      title="Hapus baris"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="lg:hidden mt-2 border-t pt-4" style={{ borderColor: "var(--border)" }}>
-            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-              <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded accent-brand focus:ring-red-500" />
-              Tandai sebagai Fake Order
-            </label>
-            {isFake && (
-              <div className="min-w-0 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 space-y-3">
-                <div>
-                  <label
-                    htmlFor="mobile-company-expense"
-                    className="mb-2 block text-sm font-bold text-red-800 dark:text-red-200"
-                  >
-                    Pengeluaran Dana Perusahaan
-                  </label>
-                  <CurrencyInput
-                    id="mobile-company-expense"
-                    value={companyExpense}
-                    onChange={setCompanyExpense}
-                    required
-                  />
-                </div>
-                <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
-                  <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>
-                  <div className="text-lg font-black tabular-nums text-red-700 dark:text-red-400">
-                    {formatIDR(Math.max(0, parseNumberInput(companyExpense) - parseNumberInput(netIncome)))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <aside className="hidden min-w-0 shrink-0 space-y-3 lg:sticky lg:top-0 lg:block lg:w-80">
-          <div
-            className="grid grid-cols-1 gap-3 rounded-xl border p-4 min-w-0"
-            style={{
-              borderColor: "var(--border)",
-              backgroundColor:
-                "color-mix(in oklab, var(--bg) 55%, var(--card))",
-            }}
-          >
-              <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-              <label
-                className="mb-2 block text-sm font-bold text-emerald-800 dark:text-emerald-200"
-                htmlFor="net-income"
-              >
-                Pendapatan Bersih (1 transaksi)
-              </label>
-              <CurrencyInput
-                id="net-income"
-                value={netIncome}
-                onChange={setNetIncome}
-                required
-              />
-              {!isFake && (
-                <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
-                  Potongan/komisi dihitung otomatis dari total omset dikurangi
-                  pendapatan bersih.
-                </p>
-              )}
-            </div>
-            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
-              <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded accent-brand focus:ring-red-500" />
-              Tandai sebagai Fake Order
-            </label>
-            {isFake && (
-              <div className="min-w-0 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 space-y-3">
-                <div>
-                  <label
-                    htmlFor="desktop-company-expense"
-                    className="mb-2 block text-sm font-bold text-red-800 dark:text-red-200"
-                  >
-                    Pengeluaran Dana Perusahaan
-                  </label>
-                  <CurrencyInput
-                    id="desktop-company-expense"
-                    value={companyExpense}
-                    onChange={setCompanyExpense}
-                    required
-                  />
-                </div>
-                <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
-                  <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>
-                  <div className="text-lg font-black tabular-nums text-red-700 dark:text-red-400">
-                    {formatIDR(Math.max(0, parseNumberInput(companyExpense) - parseNumberInput(netIncome)))}
-                  </div>
-                </div>
-              </div>
-            )}
-            {!isFake && (
-              <div className="grid grid-cols-1 gap-2 min-w-0">
-                <SummaryMetric
-                  label="Total Omset"
-                  value={formatIDR(totals.gross)}
-                />
-                <SummaryMetric
-                  label="Potongan/Komisi"
-                  value={formatIDR(totals.fee)}
-                  sub={`${formatPercent(totals.feePercent)} dari total omset`}
-                  danger={totals.isNetTooHigh}
-                />
-                <SummaryMetric
-                  label="Pendapatan Bersih"
-                  value={formatIDR(totals.net)}
-                  valueClassName="text-emerald-700 dark:text-emerald-400"
-                />
-                {totals.isNetTooHigh && (
-                  <div className="text-xs text-red-700 dark:text-red-300">
-                    {netTooHighMessage}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <button
-              type="submit"
-              className="btn-primary h-11 w-full"
-              disabled={pending}
-            >
-              {submitText}
-            </button>
-            <button
-              type="button"
-              className="btn-outline h-10 w-full text-sm"
-              disabled={pending}
-              onClick={() => submitOrder("continue")}
-            >
-              {saveAndNewText}
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      <div
-        className="-mx-4 mt-2 shrink-0 border-t px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden"
-        style={{
-          backgroundColor: "var(--card)",
-          borderColor: "var(--border)",
-        }}
-      >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-          <div className="min-w-0">
-            <label htmlFor="mobile-net-income" className="mb-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              Pendapatan Bersih
-            </label>
-            <CurrencyInput id="mobile-net-income" value={netIncome} onChange={setNetIncome} required />
-          </div>
-          {!isFake && (
-            <div
-              className="min-w-[6.5rem] rounded-xl border px-2.5 py-2 text-right tabular-nums"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: "var(--bg)",
-              }}
-            >
-              <div
-                className="text-[11px] font-medium"
-                style={{ color: "var(--muted)" }}
-              >
-                Total Omset
-              </div>
-              <div className="text-sm font-bold leading-tight">
-                {formatIDR(totals.gross)}
-              </div>
-            </div>
-          )}
-        </div>
-        {!isFake && (
-          <div
-            className="mt-2 grid grid-cols-2 gap-2 rounded-xl border px-2.5 py-2 text-xs tabular-nums"
-            style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-          >
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: "var(--muted)" }}>
-                Potongan
-              </div>
-              <div
-                className={`truncate font-bold ${
-                  totals.isNetTooHigh ? "text-red-700 dark:text-red-300" : ""
-                }`}
-              >
-                {formatIDR(totals.fee)}
-              </div>
-            </div>
-            <div className="min-w-0 text-right">
-              <div className="font-medium" style={{ color: "var(--muted)" }}>
-                Bersih
-              </div>
-              <div className="truncate font-bold text-emerald-700 dark:text-emerald-400">
-                {formatIDR(totals.net)}
-              </div>
-            </div>
           </div>
         )}
-        {totals.isNetTooHigh && (
-          <div className="mt-1.5 text-xs text-red-700 dark:text-red-300">
-            {netTooHighMessage}
-          </div>
-        )}
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            className="btn-outline h-11 w-full px-2 text-xs sm:text-sm"
-            disabled={pending}
-            onClick={() => submitOrder("continue")}
-          >
-            {pending && pendingMode === "continue"
-              ? "Menyimpan..."
-              : "Simpan & Lagi"}
-          </button>
-          <button
-            type="submit"
-            className="btn-primary h-11 w-full px-2 text-xs sm:text-sm"
-            disabled={pending}
-          >
-            {pending && pendingMode === "close" ? "Menyimpan..." : "Simpan"}
-          </button>
-        </div>
       </div>
-    </form>
-  );
-}
+    ) : null;
 
-function SummaryMetric({
-  label,
-  value,
-  sub,
-  danger = false,
-  wide = false,
-  valueClassName = "",
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  danger?: boolean;
-  wide?: boolean;
-  valueClassName?: string;
-}) {
   return (
-    <div
-      className={`min-w-0 rounded-xl border p-2.5 ${wide ? "col-span-2 lg:col-span-1" : ""}`}
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--card)" }}
-    >
-      <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-        {label}
-      </div>
-      <div
-        className={`mt-0.5 break-words text-base font-bold tabular-nums ${danger ? "text-red-700 dark:text-red-300" : valueClassName}`}
-      >
-        {value}
-      </div>
-      {sub && (
-        <div className="mt-0.5 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
-          {sub}
-        </div>
-      )}
-    </div>
+    <OrderFormBody
+      mode="create"
+      idPrefix="create-order"
+      role={role}
+      myOutletId={myOutletId}
+      outlets={outlets}
+      merchants={merchants}
+      variantOptions={variantOptions}
+      outletId={outletId}
+      onOutletChange={setOutletId}
+      orderNumber={orderNumber}
+      onOrderNumberChange={setOrderNumber}
+      orderNumberInputRef={orderNumberInputRef}
+      merchantId={merchantId}
+      onMerchantChange={onMerchantChange}
+      date={date}
+      onDateChange={setDate}
+      items={items}
+      onAddItem={addItem}
+      onRemoveItem={removeItem}
+      onVariantChange={onVariantChange}
+      onQtyChange={(i, qty) => setItem(i, { qty })}
+      onPriceChange={(i, value) => setItem(i, { initial_price: value })}
+      netIncome={netIncome}
+      onNetIncomeChange={setNetIncome}
+      isFake={isFake}
+      onToggleFake={setIsFake}
+      companyExpense={companyExpense}
+      onCompanyExpenseChange={setCompanyExpense}
+      totals={totals}
+      pending={pending}
+      pendingMode={pendingMode}
+      topBanner={topBanner}
+      onSubmit={onSubmit}
+      onSaveAndContinue={() => submitOrder("continue")}
+    />
   );
 }
 
@@ -2026,6 +1572,7 @@ function EditOrderForm({
   variants,
   group,
   onDirtyChange,
+  onCancel,
   onDone,
 }: {
   role: "super_admin" | "kasir";
@@ -2035,6 +1582,7 @@ function EditOrderForm({
   variants: Variant[];
   group: Group;
   onDirtyChange?: (dirty: boolean) => void;
+  onCancel: () => void;
   onDone: () => void;
 }) {
   const initialSnapshot = useMemo<EditOrderSnapshot>(() => {
@@ -2155,38 +1703,26 @@ function EditOrderForm({
     });
   }
 
-  const totals = useMemo(() => {
-    const gross = items.reduce(
-      (a, it) => a + it.qty * parseNumberInput(it.initial_price),
-      0,
-    );
-    const net = parseNumberInput(netIncome);
-    const fee = Math.max(gross - net, 0);
-    return {
-      gross,
-      net,
-      fee,
-      feePercent: feePercent(fee, gross),
-      isNetTooHigh: net > gross,
-    };
-  }, [items, netIncome]);
+  const totals = useMemo(
+    () => calculateOrderTotals(items, netIncome, companyExpense),
+    [items, netIncome, companyExpense],
+  );
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!outletId) return toast("Outlet wajib dipilih", "error");
-    if (!merchantId) return toast("Merchant wajib dipilih", "error");
-    for (const it of items) {
-      if (!it.product_variant_id)
-        return toast("Varian wajib diisi pada semua baris", "error");
-      if (it.qty < 1) return toast("Qty harus minimal 1", "error");
-      if (parseNumberInput(it.initial_price) < 0)
-        return toast("Harga tidak valid", "error");
+    const validated = validateOrderFormInput({
+      outletId,
+      merchantId,
+      date,
+      netIncome,
+      isFake,
+      companyExpense,
+      items,
+    });
+    if (!validated.valid) {
+      toast(validated.error, "error");
+      return;
     }
-    if (totals.isNetTooHigh)
-      return toast(
-        "Pendapatan bersih tidak boleh lebih besar dari total omset",
-        "error",
-      );
 
     start(async () => {
       const res = await updateOrder({
@@ -2195,9 +1731,9 @@ function EditOrderForm({
         order_number: orderNumber,
         food_merchant_id: merchantId,
         transaction_date: date,
-        deduction_fee: totals.fee,
+        deduction_fee: validated.fee,
         is_fake: isFake,
-        company_expense: parseNumberInput(companyExpense),
+        company_expense: validated.companyExpense,
         items: items.map((it) => ({
           id: it.id,
           product_variant_id: it.product_variant_id,
@@ -2215,250 +1751,39 @@ function EditOrderForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div
-        className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border p-3 min-w-0"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
-        }}
-      >
-        <div className="md:col-span-3 min-w-0">
-          <label htmlFor="edit-order-outlet" className="label">Outlet</label>
-          {role === "kasir" ? (
-            <input
-              id="edit-order-outlet"
-              className="input"
-              disabled
-              value={
-                outlets.find((o) => o.id === myOutletId)?.name ??
-                "(belum diassign)"
-              }
-            />
-          ) : (
-            <select
-              id="edit-order-outlet"
-              className="input"
-              value={outletId}
-              onChange={(e) => setOutletId(e.target.value)}
-              required
-            >
-              <option value="">-- pilih outlet --</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        <div>
-          <label htmlFor="edit-order-number" className="label">Nomor Pesanan</label>
-          <input
-            id="edit-order-number"
-            className="input"
-            value={orderNumber}
-            onChange={(e) => setOrderNumber(e.target.value)}
-            placeholder="Opsional"
-            maxLength={80}
-          />
-        </div>
-        <div className="min-w-0">
-          <label htmlFor="edit-order-merchant" className="label">Food Merchant</label>
-          <select
-            id="edit-order-merchant"
-            className="input"
-            value={merchantId}
-            onChange={(e) => onMerchantChange(e.target.value)}
-            required
-          >
-            <option value="">-- pilih --</option>
-            {merchants.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="min-w-0">
-          <label htmlFor="edit-order-date" className="label">Tanggal/Waktu</label>
-          <input
-            id="edit-order-date"
-            className="input"
-            type="datetime-local"
-            required
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div
-        className="rounded-xl border p-3 min-w-0"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
-        }}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-          <span className="label">Item Transaksi</span>
-          <button
-            type="button"
-            className="btn-outline w-full sm:w-auto"
-            onClick={addItem}
-          >
-            <Plus size={14} /> Tambah Varian
-          </button>
-        </div>
-        <div className="-mr-1 max-h-[34vh] space-y-2 overflow-y-auto overscroll-contain pr-1 sm:max-h-[22rem] lg:max-h-[calc(92vh-18rem)]">
-          {items.map((it, i) => (
-            <div
-              key={it.key}
-              className="relative grid grid-cols-1 sm:grid-cols-12 gap-2 items-end rounded-xl border p-2.5 min-w-0"
-              style={{
-                borderColor: "var(--border)",
-                backgroundColor: "var(--card)",
-              }}
-            >
-              <div className="min-w-0 pr-11 sm:col-span-12 md:col-span-5 md:pr-0">
-                <label htmlFor={`edit-variant-${it.key}`} className="text-xs" style={{ color: "var(--muted)" }}>
-                  Varian
-                </label>
-                <Combobox
-                  id={`edit-variant-${it.key}`}
-                  options={variantOptions}
-                  value={it.product_variant_id}
-                  onChange={(v) => onVariantChange(i, v)}
-                  placeholder="-- pilih --"
-                />
-              </div>
-              <div className="min-w-0 sm:col-span-4 md:col-span-2">
-                <label htmlFor={`edit-qty-${it.key}`} className="text-xs" style={{ color: "var(--muted)" }}>
-                  Qty
-                </label>
-                <input
-                  id={`edit-qty-${it.key}`}
-                  className="input"
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={it.qty}
-                  onChange={(e) => setItem(i, { qty: Number(e.target.value) })}
-                  required
-                />
-              </div>
-              <div className="min-w-0 sm:col-span-8 md:col-span-4">
-                <label htmlFor={`edit-price-${it.key}`} className="text-xs" style={{ color: "var(--muted)" }}>
-                  Harga
-                </label>
-                <CurrencyInput
-                  id={`edit-price-${it.key}`}
-                  value={it.initial_price}
-                  onChange={(value) => setItem(i, { initial_price: value })}
-                  required
-                />
-              </div>
-              <div className="absolute right-2 top-2 md:static md:col-span-1 md:flex md:justify-end md:pb-0.5">
-                <button
-                  type="button"
-                  className="btn-ghost text-red-600 dark:text-red-400 h-10 w-10 p-0"
-                  onClick={() => removeItem(i)}
-                  disabled={items.length === 1}
-                  title="Hapus baris"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div
-        className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border p-3 min-w-0"
-        style={{
-          borderColor: "var(--border)",
-          backgroundColor: "color-mix(in oklab, var(--bg) 55%, var(--card))",
-        }}
-      >
-        <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-          <label htmlFor="edit-net-income" className="mb-2 block text-sm font-bold text-emerald-800 dark:text-emerald-200">
-            Pendapatan Bersih (1 transaksi)
-          </label>
-          <CurrencyInput id="edit-net-income" value={netIncome} onChange={setNetIncome} required />
-          {!isFake && (
-            <p className="text-xs mt-1 text-emerald-700 dark:text-emerald-300">
-              Potongan/komisi dihitung otomatis dari total omset dikurangi
-              pendapatan bersih.
-            </p>
-          )}
-        </div>
-        <div className="min-w-0 text-left sm:text-right space-y-1">
-          <label className="flex sm:justify-end items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
-            <input type="checkbox" checked={isFake} onChange={(e) => setIsFake(e.target.checked)} className="rounded accent-brand focus:ring-red-500" />
-            Tandai sebagai Fake Order
-          </label>
-          
-          {isFake && (
-            <div className="min-w-0 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30 mb-2 text-left space-y-3">
-              <div>
-                <label htmlFor="edit-company-expense" className="mb-2 block text-sm font-bold text-red-800 dark:text-red-200">
-                  Pengeluaran Dana Perusahaan
-                </label>
-                <CurrencyInput id="edit-company-expense" value={companyExpense} onChange={setCompanyExpense} required />
-              </div>
-              <div className="pt-2 border-t border-red-200 dark:border-red-900/40">
-                <div className="text-sm font-bold text-red-800 dark:text-red-200 mb-1">Total Biaya Hangus</div>
-                <div className="text-lg font-black tabular-nums text-red-700 dark:text-red-400">
-                  {formatIDR(Math.max(0, parseNumberInput(companyExpense) - parseNumberInput(netIncome)))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {!isFake && (
-            <>
-              <div className="text-sm" style={{ color: "var(--muted)" }}>
-                Total Omset
-              </div>
-              <div className="text-base sm:text-lg font-semibold">
-                {formatIDR(totals.gross)}
-              </div>
-              
-              <div className="text-sm" style={{ color: "var(--muted)" }}>
-                Potongan/Komisi
-              </div>
-              <div
-                className={`text-base sm:text-lg font-semibold ${totals.isNetTooHigh ? "text-red-700 dark:text-red-300" : ""}`}
-              >
-                {formatIDR(totals.fee)}
-              </div>
-              <div className="text-xs" style={{ color: "var(--muted)" }}>
-                {formatPercent(totals.feePercent)} dari total omset
-              </div>
-              
-              <div className="text-sm" style={{ color: "var(--muted)" }}>
-                Pendapatan Bersih
-              </div>
-              <div className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
-                {formatIDR(totals.net)}
-              </div>
-            </>
-          )}
-          {totals.isNetTooHigh && (
-            <div className="text-xs text-red-700 dark:text-red-300">
-              Pendapatan bersih tidak boleh lebih besar dari total omset.
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex justify-end pt-1">
-        <button className="btn-primary" disabled={pending}>
-          {pending ? "Menyimpan..." : "Simpan Perubahan"}
-        </button>
-      </div>
-    </form>
+    <OrderFormBody
+      mode="edit"
+      idPrefix="edit-order"
+      role={role}
+      myOutletId={myOutletId}
+      outlets={outlets}
+      merchants={merchants}
+      variantOptions={variantOptions}
+      outletId={outletId}
+      onOutletChange={setOutletId}
+      orderNumber={orderNumber}
+      onOrderNumberChange={setOrderNumber}
+      merchantId={merchantId}
+      onMerchantChange={onMerchantChange}
+      date={date}
+      onDateChange={setDate}
+      items={items}
+      onAddItem={addItem}
+      onRemoveItem={removeItem}
+      onVariantChange={onVariantChange}
+      onQtyChange={(i, qty) => setItem(i, { qty })}
+      onPriceChange={(i, value) => setItem(i, { initial_price: value })}
+      netIncome={netIncome}
+      onNetIncomeChange={setNetIncome}
+      isFake={isFake}
+      onToggleFake={setIsFake}
+      companyExpense={companyExpense}
+      onCompanyExpenseChange={setCompanyExpense}
+      totals={totals}
+      pending={pending}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+    />
   );
 }
 

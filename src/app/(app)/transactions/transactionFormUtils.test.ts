@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { TransactionVariant } from "./transactionData";
 import {
   buildSaveAndNewResetState,
+  calculateOrderTotals,
   formatNumberInput,
   getMerchantVariantPrice,
   isCreateOrderDirty,
   isEditOrderDirty,
   onlyDigits,
   parseNumberInput,
+  parseQtyDigits,
+  validateOrderFormInput,
   type EditOrderSnapshot,
 } from "./transactionFormUtils";
 
@@ -211,6 +214,148 @@ describe("transactionFormUtils", () => {
           items: [{ product_variant_id: "v-1", qty: 2, initial_price: "30.000" }],
         }),
       ).toBe(true);
+    });
+  });
+
+  describe("parseQtyDigits", () => {
+    it("cleans non-digits and returns positive integers or null", () => {
+      expect(parseQtyDigits("3")).toBe(3);
+      expect(parseQtyDigits(" 12 pcs ")).toBe(12);
+      expect(parseQtyDigits("0")).toBeNull();
+      expect(parseQtyDigits("00")).toBeNull();
+      expect(parseQtyDigits("")).toBeNull();
+      expect(parseQtyDigits("abc")).toBeNull();
+    });
+  });
+
+  describe("calculateOrderTotals", () => {
+    it("computes gross, net, fee, feePercent, totalQty, and fake order burn cost", () => {
+      const normal = calculateOrderTotals(
+        [
+          { qty: 2, initial_price: "30.000" },
+          { qty: 1, initial_price: "40.000" },
+        ],
+        "70.000",
+        "",
+      );
+      expect(normal.gross).toBe(100000);
+      expect(normal.net).toBe(70000);
+      expect(normal.fee).toBe(30000);
+      expect(normal.feePercent).toBeCloseTo(30, 5);
+      expect(normal.totalQty).toBe(3);
+      expect(normal.isNetTooHigh).toBe(false);
+      expect(normal.burnCost).toBe(0);
+
+      const tooHigh = calculateOrderTotals(
+        [{ qty: 1, initial_price: "50.000" }],
+        "60.000",
+        "",
+      );
+      expect(tooHigh.fee).toBe(0);
+      expect(tooHigh.isNetTooHigh).toBe(true);
+
+      const fake = calculateOrderTotals(
+        [{ qty: 2, initial_price: "50.000" }],
+        "70.000",
+        "120.000",
+      );
+      expect(fake.companyExpenseValue).toBe(120000);
+      expect(fake.burnCost).toBe(50000);
+      expect(fake.isCompanyExpenseTooLow).toBe(false);
+
+      const fakeTooLow = calculateOrderTotals(
+        [{ qty: 2, initial_price: "50.000" }],
+        "70.000",
+        "60.000",
+      );
+      expect(fakeTooLow.burnCost).toBe(0);
+      expect(fakeTooLow.isCompanyExpenseTooLow).toBe(true);
+    });
+  });
+
+  describe("validateOrderFormInput", () => {
+    const validBase = {
+      outletId: "out-1",
+      merchantId: "m-go",
+      date: "2026-12-30T10:00",
+      netIncome: "70.000",
+      isFake: false,
+      companyExpense: "",
+      items: [{ product_variant_id: "v-1", qty: 2, initial_price: "50.000" }],
+    };
+
+    it("accepts valid normal and fake orders", () => {
+      expect(validateOrderFormInput(validBase)).toEqual({
+        valid: true,
+        gross: 100000,
+        net: 70000,
+        fee: 30000,
+        companyExpense: 0,
+      });
+
+      expect(
+        validateOrderFormInput({
+          ...validBase,
+          isFake: true,
+          companyExpense: "100.000",
+        }),
+      ).toEqual({
+        valid: true,
+        gross: 100000,
+        net: 70000,
+        fee: 30000,
+        companyExpense: 100000,
+      });
+    });
+
+    it("rejects missing required fields, invalid items, net > gross, and invalid fake order expense", () => {
+      expect(validateOrderFormInput({ ...validBase, outletId: "" }).valid).toBe(
+        false,
+      );
+      expect(validateOrderFormInput({ ...validBase, merchantId: "" }).valid).toBe(
+        false,
+      );
+      expect(validateOrderFormInput({ ...validBase, date: "" }).valid).toBe(
+        false,
+      );
+      expect(
+        validateOrderFormInput({
+          ...validBase,
+          items: [{ product_variant_id: "", qty: 1, initial_price: "25.000" }],
+        }).valid,
+      ).toBe(false);
+      expect(
+        validateOrderFormInput({
+          ...validBase,
+          items: [{ product_variant_id: "v-1", qty: 0, initial_price: "25.000" }],
+        }).valid,
+      ).toBe(false);
+      expect(
+        validateOrderFormInput({
+          ...validBase,
+          items: [{ product_variant_id: "v-1", qty: 1.5, initial_price: "25.000" }],
+        }).valid,
+      ).toBe(false);
+      expect(
+        validateOrderFormInput({ ...validBase, netIncome: "" }).valid,
+      ).toBe(false);
+      expect(
+        validateOrderFormInput({ ...validBase, netIncome: "120.000" }).valid,
+      ).toBe(false);
+      expect(
+        validateOrderFormInput({
+          ...validBase,
+          isFake: true,
+          companyExpense: "",
+        }).valid,
+      ).toBe(false);
+      expect(
+        validateOrderFormInput({
+          ...validBase,
+          isFake: true,
+          companyExpense: "60.000",
+        }).valid,
+      ).toBe(false);
     });
   });
 });

@@ -1,7 +1,10 @@
 export type TransferTab = "list" | "recap" | "accounts";
 export type TransferOrderSource = "pos" | "whatsapp";
 export type TransferStatus = "pending" | "verified" | "issue";
-export type TransferFileKind = "transfer_proof" | "pos_receipt";
+export type TransferFileKind =
+  | "transfer_proof"
+  | "pos_receipt"
+  | "shipping_receipt";
 
 export type TransferReceiptItem = {
   name: string;
@@ -44,6 +47,9 @@ export type TransferProofRecord = {
   transfer_amount: number;
   order_amount: number;
   shipping_fee: number;
+  actual_shipping_fee: number | null;
+  courier_name: string | null;
+  tracking_number: string | null;
   sender_name: string | null;
   sender_bank: string | null;
   reference_number: string | null;
@@ -81,6 +87,19 @@ export type TransferMatchSummary = {
   difference: number;
 };
 
+export type TransferShippingDiffState =
+  | "no_actual_shipping"
+  | "matched"
+  | "surplus"
+  | "shortfall";
+
+export type TransferShippingDiffSummary = {
+  state: TransferShippingDiffState;
+  customerShipping: number;
+  actualShipping: number | null;
+  difference: number;
+};
+
 export type TransferSummaryStats = {
   totalCount: number;
   pendingCount: number;
@@ -89,6 +108,9 @@ export type TransferSummaryStats = {
   totalTransferAmount: number;
   totalOrderAmount: number;
   totalShippingFee: number;
+  totalActualShippingFee: number;
+  actualShippingCount: number;
+  shippingDifferenceTotal: number;
   mismatchCount: number;
 };
 
@@ -100,6 +122,9 @@ export type TransferDailyRecapRow = {
   count: number;
   totalOrderAmount: number;
   totalShippingFee: number;
+  totalActualShippingFee: number;
+  actualShippingCount: number;
+  shippingDifferenceTotal: number;
   totalTransferAmount: number;
   verifiedCount: number;
   pendingCount: number;
@@ -127,6 +152,12 @@ export const TRANSFER_STATUS_LABELS: Record<TransferStatus, string> = {
 export const TRANSFER_SOURCE_LABELS: Record<TransferOrderSource, string> = {
   pos: "POS Kasir",
   whatsapp: "Order WhatsApp",
+};
+
+export const TRANSFER_FILE_KIND_LABELS: Record<TransferFileKind, string> = {
+  transfer_proof: "Bukti Transfer",
+  pos_receipt: "Struk POS",
+  shipping_receipt: "Struk Ekspedisi",
 };
 
 export function normalizeTransfersTab(
@@ -165,11 +196,41 @@ export function getTransferMatch(row: {
   };
 }
 
+export function getShippingDifference(row: {
+  shipping_fee: number;
+  actual_shipping_fee?: number | null;
+}): TransferShippingDiffSummary {
+  const customerShipping = Number(row.shipping_fee) || 0;
+  if (
+    row.actual_shipping_fee === null ||
+    row.actual_shipping_fee === undefined
+  ) {
+    return {
+      state: "no_actual_shipping",
+      customerShipping,
+      actualShipping: null,
+      difference: 0,
+    };
+  }
+  const actualShipping = Number(row.actual_shipping_fee) || 0;
+  const difference = customerShipping - actualShipping;
+  if (difference === 0) {
+    return { state: "matched", customerShipping, actualShipping, difference: 0 };
+  }
+  return {
+    state: difference > 0 ? "surplus" : "shortfall",
+    customerShipping,
+    actualShipping,
+    difference,
+  };
+}
+
 export function summarizeTransferProofs(
   rows: Array<{
     transfer_amount: number;
     order_amount: number;
     shipping_fee: number;
+    actual_shipping_fee?: number | null;
     status: TransferStatus;
   }>,
 ): TransferSummaryStats {
@@ -179,6 +240,9 @@ export function summarizeTransferProofs(
   let totalTransferAmount = 0;
   let totalOrderAmount = 0;
   let totalShippingFee = 0;
+  let totalActualShippingFee = 0;
+  let actualShippingCount = 0;
+  let shippingDifferenceTotal = 0;
   let mismatchCount = 0;
 
   for (const row of rows) {
@@ -188,7 +252,18 @@ export function summarizeTransferProofs(
 
     totalTransferAmount += Number(row.transfer_amount) || 0;
     totalOrderAmount += Number(row.order_amount) || 0;
-    totalShippingFee += Number(row.shipping_fee) || 0;
+    const customerShipping = Number(row.shipping_fee) || 0;
+    totalShippingFee += customerShipping;
+
+    if (
+      row.actual_shipping_fee !== null &&
+      row.actual_shipping_fee !== undefined
+    ) {
+      const actualShipping = Number(row.actual_shipping_fee) || 0;
+      totalActualShippingFee += actualShipping;
+      actualShippingCount += 1;
+      shippingDifferenceTotal += customerShipping - actualShipping;
+    }
 
     const match = getTransferMatch(row);
     if (match.state === "underpaid" || match.state === "overpaid") {
@@ -204,6 +279,9 @@ export function summarizeTransferProofs(
     totalTransferAmount,
     totalOrderAmount,
     totalShippingFee,
+    totalActualShippingFee,
+    actualShippingCount,
+    shippingDifferenceTotal,
     mismatchCount,
   };
 }
@@ -224,15 +302,28 @@ export function buildDailyRecap(
       count: 0,
       totalOrderAmount: 0,
       totalShippingFee: 0,
+      totalActualShippingFee: 0,
+      actualShippingCount: 0,
+      shippingDifferenceTotal: 0,
       totalTransferAmount: 0,
       verifiedCount: 0,
       pendingCount: 0,
       issueCount: 0,
     };
 
+    const customerShipping = Number(row.shipping_fee) || 0;
     existing.count += 1;
     existing.totalOrderAmount += Number(row.order_amount) || 0;
-    existing.totalShippingFee += Number(row.shipping_fee) || 0;
+    existing.totalShippingFee += customerShipping;
+    if (
+      row.actual_shipping_fee !== null &&
+      row.actual_shipping_fee !== undefined
+    ) {
+      const actualShipping = Number(row.actual_shipping_fee) || 0;
+      existing.totalActualShippingFee += actualShipping;
+      existing.actualShippingCount += 1;
+      existing.shippingDifferenceTotal += customerShipping - actualShipping;
+    }
     existing.totalTransferAmount += Number(row.transfer_amount) || 0;
     if (row.status === "verified") existing.verifiedCount += 1;
     else if (row.status === "issue") existing.issueCount += 1;
@@ -308,6 +399,8 @@ export function filterTransferProofs(
     const haystack = [
       row.receipt_number ?? "",
       row.reference_number ?? "",
+      row.courier_name ?? "",
+      row.tracking_number ?? "",
       row.sender_name ?? "",
       row.sender_bank ?? "",
       row.notes ?? "",

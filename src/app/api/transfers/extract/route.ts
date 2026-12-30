@@ -19,7 +19,7 @@ export const maxDuration = 60;
 
 const BUCKET_NAME = "transfer-proof-files";
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_TOTAL_RAW_BYTES = 4 * 1024 * 1024;
+const MAX_TOTAL_RAW_BYTES = 6 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set<string>([
   "image/jpeg",
   "image/png",
@@ -144,14 +144,19 @@ export async function POST(req: Request) {
 
   const rawTransferFile = formData.get("transfer_file");
   const rawReceiptFile = formData.get("receipt_file");
+  const rawShippingFile = formData.get("shipping_file");
   const transferFile = rawTransferFile instanceof File ? rawTransferFile : null;
   const receiptFile = rawReceiptFile instanceof File ? rawReceiptFile : null;
+  const shippingFile = rawShippingFile instanceof File ? rawShippingFile : null;
 
   const existingTransferId = String(
     formData.get("existing_transfer_file_id") ?? "",
   ).trim();
   const existingReceiptId = String(
     formData.get("existing_receipt_file_id") ?? "",
+  ).trim();
+  const existingShippingId = String(
+    formData.get("existing_shipping_file_id") ?? "",
   ).trim();
   const excludeProofId = String(
     formData.get("exclude_proof_id") ?? "",
@@ -169,6 +174,12 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
+  if (existingShippingId && !UuidSchema.safeParse(existingShippingId).success) {
+    return NextResponse.json(
+      { error: "ID foto struk ekspedisi tidak valid" },
+      { status: 400 },
+    );
+  }
   if (excludeProofId && !UuidSchema.safeParse(excludeProofId).success) {
     return NextResponse.json(
       { error: "ID transaksi transfer tidak valid" },
@@ -178,15 +189,20 @@ export async function POST(req: Request) {
 
   const hasTransfer = Boolean(transferFile || existingTransferId);
   const hasReceipt = Boolean(receiptFile || existingReceiptId);
-  if (!hasTransfer && !hasReceipt) {
+  const hasShipping = Boolean(shippingFile || existingShippingId);
+  if (!hasTransfer && !hasReceipt && !hasShipping) {
     return NextResponse.json(
-      { error: "Pilih minimal 1 foto (Bukti Transfer atau Struk POS)" },
+      {
+        error:
+          "Pilih minimal 1 foto (Bukti Transfer, Struk POS, atau Struk Ekspedisi)",
+      },
       { status: 400 },
     );
   }
 
   let transferImage: ValidatedImage | null = null;
   let receiptImage: ValidatedImage | null = null;
+  let shippingImage: ValidatedImage | null = null;
   let totalRawBytes = 0;
 
   if (transferFile) {
@@ -207,11 +223,23 @@ export async function POST(req: Request) {
     totalRawBytes += validated.img.bytes.byteLength;
   }
 
+  if (shippingFile) {
+    const validated = await validateUploadedFile(
+      shippingFile,
+      "struk ekspedisi",
+    );
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 400 });
+    }
+    shippingImage = validated.img;
+    totalRawBytes += validated.img.bytes.byteLength;
+  }
+
   if (totalRawBytes > MAX_TOTAL_RAW_BYTES) {
     return NextResponse.json(
       {
         error:
-          "Total ukuran foto melebihi batas 4 MB. Gunakan gambar hasil kompresi.",
+          "Total ukuran foto melebihi batas 6 MB. Gunakan gambar hasil kompresi.",
       },
       { status: 400 },
     );
@@ -221,6 +249,7 @@ export async function POST(req: Request) {
   const existingIds = [
     ...(!transferFile && existingTransferId ? [existingTransferId] : []),
     ...(!receiptFile && existingReceiptId ? [existingReceiptId] : []),
+    ...(!shippingFile && existingShippingId ? [existingShippingId] : []),
   ];
 
   const admin = createAdminClient();
@@ -305,7 +334,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             error:
-              "Total ukuran foto melebihi batas 4 MB. Gunakan gambar hasil kompresi.",
+              "Total ukuran foto melebihi batas 6 MB. Gunakan gambar hasil kompresi.",
           },
           { status: 400 },
         );
@@ -315,6 +344,9 @@ export async function POST(req: Request) {
       }
       if (item.id === existingReceiptId && !receiptImage) {
         receiptImage = item.img;
+      }
+      if (item.id === existingShippingId && !shippingImage) {
+        shippingImage = item.img;
       }
     }
   }
@@ -343,9 +375,13 @@ export async function POST(req: Request) {
     bankAccounts,
     transferImage,
     receiptImage,
+    shippingImage,
   });
 
-  const imageCount = (transferImage ? 1 : 0) + (receiptImage ? 1 : 0);
+  const imageCount =
+    (transferImage ? 1 : 0) +
+    (receiptImage ? 1 : 0) +
+    (shippingImage ? 1 : 0);
 
   let upstreamRes: Response;
   try {

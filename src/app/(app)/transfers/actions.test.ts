@@ -61,6 +61,9 @@ describe("transfer actions", () => {
       transfer_amount: 120000,
       order_amount: 100000,
       shipping_fee: 20000,
+      actual_shipping_fee: 17500,
+      courier_name: "Paxel",
+      tracking_number: "  AWB-123  ",
       reference_number: "REF-1",
     });
 
@@ -70,6 +73,9 @@ describe("transfer actions", () => {
         outlet_id: OUTLET_A,
         status: "pending",
         created_by: "u-kasir",
+        actual_shipping_fee: 17500,
+        courier_name: "Paxel",
+        tracking_number: "AWB-123",
       }),
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/transfers");

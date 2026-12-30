@@ -245,7 +245,7 @@ export default async function DashboardPage({
     try {
       let query = supabase
         .from("transfer_proofs")
-        .select("transfer_amount, order_amount, shipping_fee, status")
+        .select("transfer_amount, order_amount, shipping_fee, actual_shipping_fee, status")
         .gte("transfer_date", fromStr)
         .lte("transfer_date", toStr)
         .limit(5000);
@@ -264,6 +264,7 @@ export default async function DashboardPage({
           transfer_amount: number;
           order_amount: number;
           shipping_fee: number;
+          actual_shipping_fee: number | null;
           status: TransferStatus;
         }>,
       );

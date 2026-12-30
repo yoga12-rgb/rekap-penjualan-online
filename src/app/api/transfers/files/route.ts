@@ -44,7 +44,7 @@ async function ensureBucketExists(admin: ReturnType<typeof createAdminClient>) {
 }
 
 type FileEntry = {
-  kind: "transfer_proof" | "pos_receipt";
+  kind: "transfer_proof" | "pos_receipt" | "shipping_receipt";
   file: File;
   bytes: Uint8Array;
   mime: DetectedImageMime;
@@ -54,7 +54,7 @@ type FileEntry = {
 
 async function validateFileEntry(
   file: File,
-  kind: "transfer_proof" | "pos_receipt",
+  kind: "transfer_proof" | "pos_receipt" | "shipping_receipt",
 ): Promise<{ ok: true; entry: FileEntry } | { ok: false; error: string }> {
   const claimedMime = (file.type || "").toLowerCase();
   if (!(claimedMime in ALLOWED_MIME_EXT)) {
@@ -116,10 +116,12 @@ export async function POST(req: Request) {
 
   const rawTransfer = formData.get("transfer_file");
   const rawReceipt = formData.get("receipt_file");
+  const rawShipping = formData.get("shipping_file");
   const transferFile = rawTransfer instanceof File ? rawTransfer : null;
   const receiptFile = rawReceipt instanceof File ? rawReceipt : null;
+  const shippingFile = rawShipping instanceof File ? rawShipping : null;
 
-  if (!transferFile && !receiptFile) {
+  if (!transferFile && !receiptFile && !shippingFile) {
     return NextResponse.json(
       { error: "Pilih minimal 1 file foto untuk diunggah" },
       { status: 400 },
@@ -134,6 +136,11 @@ export async function POST(req: Request) {
   }
   if (receiptFile) {
     const res = await validateFileEntry(receiptFile, "pos_receipt");
+    if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
+    entries.push(res.entry);
+  }
+  if (shippingFile) {
+    const res = await validateFileEntry(shippingFile, "shipping_receipt");
     if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
     entries.push(res.entry);
   }

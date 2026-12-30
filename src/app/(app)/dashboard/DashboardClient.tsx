@@ -912,6 +912,26 @@ export function DashboardClient({
                 <div className="mt-0.5 text-base font-bold tabular-nums text-[color:var(--fg)]">
                   {formatIDR(transferSummary.totalShippingFee)}
                 </div>
+                {transferSummary.actualShippingCount > 0 && (
+                  <div className="mt-0.5 text-[11px] font-medium tabular-nums">
+                    <span style={{ color: "var(--muted)" }}>
+                      Aktual {formatIDR(transferSummary.totalActualShippingFee)}{" "}
+                    </span>
+                    <span
+                      className={
+                        transferSummary.shippingDifferenceTotal >= 0
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-red-600 dark:text-red-400"
+                      }
+                    >
+                      ({transferSummary.shippingDifferenceTotal >= 0 ? "+" : "-"}
+                      {formatIDR(
+                        Math.abs(transferSummary.shippingDifferenceTotal),
+                      )}
+                      )
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45 flex flex-col justify-center gap-1 text-xs tabular-nums">
                 <div className="flex items-center justify-between gap-2">

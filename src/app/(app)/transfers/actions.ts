@@ -44,6 +44,15 @@ const TransferProofSchema = z.object({
     .max(999_999_999),
   order_amount: z.number().int().min(0).max(999_999_999).default(0),
   shipping_fee: z.number().int().min(0).max(999_999_999).default(0),
+  actual_shipping_fee: z
+    .union([
+      z.number().int().min(0).max(999_999_999),
+      z.null(),
+      z.undefined(),
+    ])
+    .transform((val) => (val === undefined ? null : val)),
+  courier_name: z.string().trim().max(80).optional().nullable(),
+  tracking_number: z.string().trim().max(100).optional().nullable(),
   sender_name: z.string().trim().max(120).optional().nullable(),
   sender_bank: z.string().trim().max(80).optional().nullable(),
   reference_number: z.string().trim().max(100).optional().nullable(),
@@ -83,6 +92,9 @@ export type TransferProofInput = {
   transfer_amount: number;
   order_amount?: number;
   shipping_fee?: number;
+  actual_shipping_fee?: number | null;
+  courier_name?: string | null;
+  tracking_number?: string | null;
   sender_name?: string | null;
   sender_bank?: string | null;
   reference_number?: string | null;
@@ -128,6 +140,9 @@ function sanitizeTransferInput(input: TransferProofInput, profile: Profile) {
       transfer_amount: d.transfer_amount,
       order_amount: d.order_amount,
       shipping_fee: d.shipping_fee,
+      actual_shipping_fee: d.actual_shipping_fee,
+      courier_name: d.courier_name?.trim() || null,
+      tracking_number: d.tracking_number?.trim() || null,
       sender_name: d.sender_name?.trim() || null,
       sender_bank: d.sender_bank?.trim() || null,
       reference_number: d.reference_number?.trim() || null,

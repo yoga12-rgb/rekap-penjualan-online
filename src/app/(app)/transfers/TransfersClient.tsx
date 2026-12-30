@@ -18,6 +18,7 @@ import {
   ReceiptText,
   Search,
   Trash2,
+  Truck,
   X,
 } from "lucide-react";
 import { toast } from "@/components/Toast";
@@ -53,12 +54,14 @@ import {
   verifyTransferProof,
 } from "./actions";
 import {
+  TRANSFER_FILE_KIND_LABELS,
   TRANSFER_SOURCE_LABELS,
   TRANSFER_STATUS_LABELS,
   buildBankRecap,
   buildDailyRecap,
   filterTransferProofs,
   getReceiptItemDiscount,
+  getShippingDifference,
   getTransferMatch,
   summarizeTransferProofs,
   transferFileUrl,
@@ -230,10 +233,8 @@ function TransferLightboxModal({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="tabular-nums" style={{ color: "var(--muted)" }}>
-            {current.file_kind === "transfer_proof"
-              ? "Bukti Transfer"
-              : "Struk POS"}{" "}
-            · {idx + 1}/{count} · {current.file_name}
+            {TRANSFER_FILE_KIND_LABELS[current.file_kind]} · {idx + 1}/{count} ·{" "}
+            {current.file_name}
           </div>
           <a
             href={src}
@@ -501,10 +502,18 @@ function TransferCard({
   const files = row.transfer_proof_files ?? [];
   const tfFile = files.find((f) => f.file_kind === "transfer_proof") ?? null;
   const rcFile = files.find((f) => f.file_kind === "pos_receipt") ?? null;
+  const shFile = files.find((f) => f.file_kind === "shipping_receipt") ?? null;
   const orderedFiles = [
     ...(tfFile ? [tfFile] : []),
     ...(rcFile ? [rcFile] : []),
+    ...(shFile ? [shFile] : []),
   ];
+  const showThirdSlot =
+    Boolean(shFile) ||
+    row.order_source === "whatsapp" ||
+    row.actual_shipping_fee !== null ||
+    Boolean(row.courier_name || row.tracking_number);
+  const shippingDiff = getShippingDifference(row);
   const match = getTransferMatch(row);
   const displayReference =
     row.reference_number &&
@@ -522,8 +531,13 @@ function TransferCard({
 
   return (
     <article className="card flex flex-col gap-3 p-3.5">
-      {/* Thumbnail 2 Foto */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Thumbnail 2 atau 3 Foto */}
+      <div
+        className={cn(
+          "grid gap-2",
+          showThirdSlot ? "grid-cols-3" : "grid-cols-2",
+        )}
+      >
         {tfFile ? (
           <button
             type="button"
@@ -579,6 +593,40 @@ function TransferCard({
             <span>Struk belum ada</span>
           </div>
         )}
+
+        {showThirdSlot &&
+          (shFile ? (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenLightbox(
+                  orderedFiles,
+                  (tfFile ? 1 : 0) + (rcFile ? 1 : 0),
+                  title,
+                )
+              }
+              className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-100 text-left dark:bg-slate-900"
+              aria-label={`Lihat struk ekspedisi ${title}`}
+            >
+              <img
+                src={transferFileUrl(shFile.id)}
+                alt={`Struk ekspedisi ${title}`}
+                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                loading="lazy"
+              />
+              <span className="absolute bottom-1.5 left-1.5 rounded-lg bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                Resi
+              </span>
+            </button>
+          ) : (
+            <div
+              className="flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-xl bg-slate-50/90 px-1 text-center text-[11px] dark:bg-slate-800/45"
+              style={{ color: "var(--muted)" }}
+            >
+              <Truck size={18} aria-hidden />
+              <span>Resi belum ada</span>
+            </div>
+          ))}
       </div>
 
       {/* Header Status & Sumber */}
@@ -644,13 +692,51 @@ function TransferCard({
             {row.order_amount > 0 ? formatIDR(row.order_amount) : "-"}
           </span>
         </div>
-        {row.shipping_fee > 0 && (
+        {(row.shipping_fee > 0 || row.actual_shipping_fee !== null) && (
           <div className="flex items-center justify-between gap-2">
-            <span style={{ color: "var(--muted)" }}>Ongkir</span>
+            <span style={{ color: "var(--muted)" }}>Ongkir Customer</span>
             <span className="font-semibold text-[color:var(--fg)]">
               {formatIDR(row.shipping_fee)}
             </span>
           </div>
+        )}
+        {(row.actual_shipping_fee !== null ||
+          row.courier_name ||
+          row.tracking_number) && (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate" style={{ color: "var(--muted)" }}>
+                Ongkir Aktual
+                {row.courier_name || row.tracking_number
+                  ? ` (${[row.courier_name, row.tracking_number].filter(Boolean).join(" · ")})`
+                  : ""}
+              </span>
+              <span className="shrink-0 font-semibold text-[color:var(--fg)]">
+                {row.actual_shipping_fee !== null
+                  ? formatIDR(row.actual_shipping_fee)
+                  : "-"}
+              </span>
+            </div>
+            {shippingDiff.state !== "no_actual_shipping" && (
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: "var(--muted)" }}>Selisih Ongkir</span>
+                <span
+                  className={cn(
+                    "font-semibold",
+                    shippingDiff.state === "shortfall"
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-emerald-700 dark:text-emerald-300",
+                  )}
+                >
+                  {shippingDiff.state === "matched"
+                    ? "Pas"
+                    : shippingDiff.state === "surplus"
+                      ? `Lebih +${formatIDR(shippingDiff.difference)}`
+                      : `Kurang -${formatIDR(Math.abs(shippingDiff.difference))}`}
+                </span>
+              </div>
+            )}
+          </>
         )}
         {match.state !== "no_receipt_total" && (
           <div
@@ -1429,7 +1515,11 @@ export function TransfersClient({
             <TransferKpiCard
               label="Total Ongkir"
               value={formatIDR(summary.totalShippingFee)}
-              subtext="pesanan WhatsApp/kirim"
+              subtext={
+                summary.actualShippingCount > 0
+                  ? `Aktual ${formatIDR(summary.totalActualShippingFee)} · Selisih ${summary.shippingDifferenceTotal >= 0 ? "+" : "-"}${formatIDR(Math.abs(summary.shippingDifferenceTotal))}`
+                  : "pesanan WhatsApp/kirim"
+              }
             />
             <TransferKpiCard
               label="Perlu Tindak Lanjut"
@@ -1478,10 +1568,42 @@ export function TransfersClient({
                           </div>
                         </div>
                         <div className="text-right">
-                          <div style={{ color: "var(--muted)" }}>Ongkir</div>
+                          <div style={{ color: "var(--muted)" }}>
+                            Ongkir Customer
+                          </div>
                           <div className="font-semibold">
                             {formatIDR(r.totalShippingFee)}
                           </div>
+                        </div>
+                        <div>
+                          <div style={{ color: "var(--muted)" }}>
+                            Ongkir Aktual
+                          </div>
+                          <div className="font-semibold">
+                            {r.actualShippingCount > 0
+                              ? formatIDR(r.totalActualShippingFee)
+                              : "-"}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div style={{ color: "var(--muted)" }}>
+                            Selisih Ongkir
+                          </div>
+                          {r.actualShippingCount > 0 ? (
+                            <div
+                              className={cn(
+                                "font-semibold",
+                                r.shippingDifferenceTotal < 0
+                                  ? "text-red-600 dark:text-red-400"
+                                  : "text-emerald-700 dark:text-emerald-300",
+                              )}
+                            >
+                              {r.shippingDifferenceTotal >= 0 ? "+" : "-"}
+                              {formatIDR(Math.abs(r.shippingDifferenceTotal))}
+                            </div>
+                          ) : (
+                            <div className="font-semibold">-</div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1495,7 +1617,9 @@ export function TransfersClient({
                         <th>Outlet</th>
                         <th className="text-right">Trx</th>
                         <th className="text-right">Belanja POS</th>
-                        <th className="text-right">Ongkir</th>
+                        <th className="text-right">Ongkir Customer</th>
+                        <th className="text-right">Ongkir Aktual</th>
+                        <th className="text-right">Selisih Ongkir</th>
                         <th className="text-right">Masuk Rekening</th>
                         <th className="text-right">Status Cek</th>
                       </tr>
@@ -1511,6 +1635,28 @@ export function TransfersClient({
                           </td>
                           <td className="text-right">
                             {formatIDR(r.totalShippingFee)}
+                          </td>
+                          <td className="text-right">
+                            {r.actualShippingCount > 0
+                              ? formatIDR(r.totalActualShippingFee)
+                              : "-"}
+                          </td>
+                          <td className="text-right">
+                            {r.actualShippingCount > 0 ? (
+                              <span
+                                className={cn(
+                                  "font-semibold",
+                                  r.shippingDifferenceTotal < 0
+                                    ? "text-red-600 dark:text-red-400"
+                                    : "text-emerald-700 dark:text-emerald-300",
+                                )}
+                              >
+                                {r.shippingDifferenceTotal >= 0 ? "+" : "-"}
+                                {formatIDR(Math.abs(r.shippingDifferenceTotal))}
+                              </span>
+                            ) : (
+                              "-"
+                            )}
                           </td>
                           <td className="text-right font-bold">
                             {formatIDR(r.totalTransferAmount)}
@@ -1624,7 +1770,7 @@ export function TransfersClient({
                     id="tf-search"
                     type="search"
                     className={cn("input h-9 pl-9", searchQuery && "pr-9")}
-                    placeholder="Cari no. struk, referensi, pengirim, item..."
+                    placeholder="Cari no. struk, referensi, resi, kurir, pengirim, item..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />

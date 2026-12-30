@@ -88,7 +88,7 @@ export default async function TransfersPage({
     let query = supabase
       .from("transfer_proofs")
       .select(
-        "id,outlet_id,bank_account_id,order_source,transfer_date,transfer_time,transfer_amount,order_amount,shipping_fee,sender_name,sender_bank,reference_number,receipt_number,receipt_items,notes,status,verification_note,verified_by,verified_at,created_by,updated_by,created_at,updated_at,outlets(name),transfer_bank_accounts(id,label,bank_name,account_number,account_holder),transfer_proof_files(id,transfer_proof_id,file_kind,file_name,mime_type,file_size,file_sha256,created_at)",
+        "id,outlet_id,bank_account_id,order_source,transfer_date,transfer_time,transfer_amount,order_amount,shipping_fee,actual_shipping_fee,courier_name,tracking_number,sender_name,sender_bank,reference_number,receipt_number,receipt_items,notes,status,verification_note,verified_by,verified_at,created_by,updated_by,created_at,updated_at,outlets(name),transfer_bank_accounts(id,label,bank_name,account_number,account_holder),transfer_proof_files(id,transfer_proof_id,file_kind,file_name,mime_type,file_size,file_sha256,created_at)",
       )
       .gte("transfer_date", from)
       .lte("transfer_date", to)

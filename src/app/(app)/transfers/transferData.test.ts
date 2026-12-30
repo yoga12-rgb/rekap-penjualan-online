@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  TRANSFER_FILE_KIND_LABELS,
   buildBankRecap,
   buildDailyRecap,
   filterTransferProofs,
   getReceiptItemDiscount,
+  getShippingDifference,
   getTransferMatch,
   normalizeTransfersTab,
   summarizeTransferProofs,
@@ -23,6 +25,9 @@ function makeRow(overrides: Partial<TransferProofRecord>): TransferProofRecord {
     transfer_amount: 100000,
     order_amount: 100000,
     shipping_fee: 0,
+    actual_shipping_fee: null,
+    courier_name: null,
+    tracking_number: null,
     sender_name: "Budi",
     sender_bank: "BCA",
     reference_number: "REF-001",
@@ -84,9 +89,9 @@ describe("transferData", () => {
 
   it("summarizes transfer proofs and builds daily/bank recaps", () => {
     const rows: TransferProofRecord[] = [
-      makeRow({ id: "1", status: "verified", transfer_amount: 120000, order_amount: 100000, shipping_fee: 20000 }),
-      makeRow({ id: "2", status: "pending", transfer_amount: 80000, order_amount: 90000, shipping_fee: 0, order_source: "whatsapp" }),
-      makeRow({ id: "3", status: "issue", outlet_id: "o-2", outlets: { name: "Jombang" }, bank_account_id: "ba-2", transfer_bank_accounts: { id: "ba-2", label: "Mandiri Pusat", bank_name: "Mandiri", account_number: "99990000", account_holder: "PT Rajaklana" }, transfer_amount: 50000, order_amount: 0, shipping_fee: 0 }),
+      makeRow({ id: "1", status: "verified", transfer_amount: 120000, order_amount: 100000, shipping_fee: 20000, actual_shipping_fee: 17000, courier_name: "Paxel", tracking_number: "PX-1" }),
+      makeRow({ id: "2", status: "pending", transfer_amount: 80000, order_amount: 90000, shipping_fee: 15000, actual_shipping_fee: null, order_source: "whatsapp" }),
+      makeRow({ id: "3", status: "issue", outlet_id: "o-2", outlets: { name: "Jombang" }, bank_account_id: "ba-2", transfer_bank_accounts: { id: "ba-2", label: "Mandiri Pusat", bank_name: "Mandiri", account_number: "99990000", account_holder: "PT Rajaklana" }, transfer_amount: 50000, order_amount: 0, shipping_fee: 10000, actual_shipping_fee: 14000 }),
     ];
 
     expect(summarizeTransferProofs(rows)).toEqual({
@@ -96,7 +101,10 @@ describe("transferData", () => {
       issueCount: 1,
       totalTransferAmount: 250000,
       totalOrderAmount: 190000,
-      totalShippingFee: 20000,
+      totalShippingFee: 45000,
+      totalActualShippingFee: 31000,
+      actualShippingCount: 2,
+      shippingDifferenceTotal: -1000,
       mismatchCount: 1,
     });
 
@@ -106,6 +114,10 @@ describe("transferData", () => {
       date: "2026-12-30",
       outletName: "Jombang",
       totalTransferAmount: 50000,
+      totalShippingFee: 10000,
+      totalActualShippingFee: 14000,
+      actualShippingCount: 1,
+      shippingDifferenceTotal: -4000,
       count: 1,
     });
     expect(daily[1]).toMatchObject({
@@ -113,7 +125,10 @@ describe("transferData", () => {
       outletName: "Sawangan",
       totalTransferAmount: 200000,
       totalOrderAmount: 190000,
-      totalShippingFee: 20000,
+      totalShippingFee: 35000,
+      totalActualShippingFee: 17000,
+      actualShippingCount: 1,
+      shippingDifferenceTotal: 3000,
       verifiedCount: 1,
       pendingCount: 1,
     });
@@ -133,6 +148,8 @@ describe("transferData", () => {
         status: "pending",
         bank_account_id: "ba-2",
         sender_name: "Siti",
+        courier_name: "Paxel",
+        tracking_number: "AWB-991",
         receipt_items: [{ name: "Keripik Pedas", qty: 1, unit_price: 25000, subtotal: 25000 }],
       }),
     ];
@@ -143,6 +160,22 @@ describe("transferData", () => {
         source: "whatsapp",
         bankAccountId: "ba-2",
         query: "keripik",
+      }),
+    ).toHaveLength(1);
+    expect(
+      filterTransferProofs(rows, {
+        status: "all",
+        source: "all",
+        bankAccountId: "",
+        query: "paxel",
+      }),
+    ).toHaveLength(1);
+    expect(
+      filterTransferProofs(rows, {
+        status: "all",
+        source: "all",
+        bankAccountId: "",
+        query: "AWB-991",
       }),
     ).toHaveLength(1);
     expect(
@@ -212,6 +245,53 @@ describe("transferData", () => {
       qty: 1,
       unit_price: 0,
       subtotal: 0,
+    });
+  });
+
+  it("exposes shipping_receipt file kind label", () => {
+    expect(TRANSFER_FILE_KIND_LABELS.shipping_receipt).toBe("Struk Ekspedisi");
+  });
+
+  it("computes shipping difference accurately including zero actual shipping", () => {
+    expect(
+      getShippingDifference({ shipping_fee: 20000, actual_shipping_fee: null }),
+    ).toEqual({
+      state: "no_actual_shipping",
+      customerShipping: 20000,
+      actualShipping: null,
+      difference: 0,
+    });
+    expect(
+      getShippingDifference({ shipping_fee: 20000, actual_shipping_fee: 20000 }),
+    ).toEqual({
+      state: "matched",
+      customerShipping: 20000,
+      actualShipping: 20000,
+      difference: 0,
+    });
+    expect(
+      getShippingDifference({ shipping_fee: 20000, actual_shipping_fee: 17000 }),
+    ).toEqual({
+      state: "surplus",
+      customerShipping: 20000,
+      actualShipping: 17000,
+      difference: 3000,
+    });
+    expect(
+      getShippingDifference({ shipping_fee: 20000, actual_shipping_fee: 24000 }),
+    ).toEqual({
+      state: "shortfall",
+      customerShipping: 20000,
+      actualShipping: 24000,
+      difference: -4000,
+    });
+    expect(
+      getShippingDifference({ shipping_fee: 15000, actual_shipping_fee: 0 }),
+    ).toEqual({
+      state: "surplus",
+      customerShipping: 15000,
+      actualShipping: 0,
+      difference: 15000,
     });
   });
 });

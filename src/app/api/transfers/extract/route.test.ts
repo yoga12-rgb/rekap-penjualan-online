@@ -152,6 +152,9 @@ describe("POST /api/transfers/extract", () => {
                   receipt_number: "POS-11",
                   order_amount: 100000,
                   shipping_fee: 20000,
+                  actual_shipping_fee: 17500,
+                  courier_name: "Paxel",
+                  tracking_number: "PX-991",
                   order_source_hint: "whatsapp",
                   receipt_items: [
                     { name: "Abon Sapi", qty: 2, unit_price: 50000, subtotal: 100000 },
@@ -171,6 +174,7 @@ describe("POST /api/transfers/extract", () => {
     const fd = new FormData();
     fd.set("transfer_file", new File([VALID_JPEG], "tf.jpg", { type: "image/jpeg" }));
     fd.set("receipt_file", new File([VALID_JPEG], "struk.jpg", { type: "image/jpeg" }));
+    fd.set("shipping_file", new File([VALID_JPEG], "resi.jpg", { type: "image/jpeg" }));
 
     const res = await POST(makeReq(fd));
     expect(res.status).toBe(200);
@@ -178,7 +182,15 @@ describe("POST /api/transfers/extract", () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.extracted.transfer_amount).toBe(120000);
+    expect(body.extracted.actual_shipping_fee).toBe(17500);
+    expect(body.extracted.courier_name).toBe("Paxel");
+    expect(body.extracted.tracking_number).toBe("PX-991");
     expect(body.extracted.receipt_items).toHaveLength(1);
+    const reqBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body ?? "{}"));
+    const userMsg = reqBody.messages?.[1];
+    expect(
+      userMsg?.content?.filter((p: { type: string }) => p.type === "image_url"),
+    ).toHaveLength(3);
     expect(body.duplicateWarning).toMatchObject({
       duplicatePhoto: true,
       duplicateRef: true,

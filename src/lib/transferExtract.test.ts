@@ -35,12 +35,13 @@ describe("matchBankAccountId", () => {
 });
 
 describe("buildTransferExtractionMessages", () => {
-  it("labels transfer proof and POS receipt images distinctly with prompt-injection guard", () => {
+  it("labels transfer proof, POS receipt, and shipping receipt images distinctly with prompt-injection guard", () => {
     const messages = buildTransferExtractionMessages({
       todayWib: "2026-12-30",
       bankAccounts: BANK_ACCOUNTS,
       transferImage: { mime: "image/jpeg", base64: "aaa" },
       receiptImage: { mime: "image/png", base64: "bbb" },
+      shippingImage: { mime: "image/webp", base64: "ccc" },
     });
 
     expect(messages).toHaveLength(2);
@@ -52,6 +53,9 @@ describe("buildTransferExtractionMessages", () => {
       expect(systemMsg.content.toLowerCase()).toContain("tidak tepercaya");
       expect(systemMsg.content).toContain("reference_number");
       expect(systemMsg.content).toContain("receipt_number");
+      expect(systemMsg.content).toContain("actual_shipping_fee");
+      expect(systemMsg.content).toContain("courier_name");
+      expect(systemMsg.content).toContain("tracking_number");
       expect(systemMsg.content.toLowerCase()).toContain("jangan pernah menyalin");
       expect(systemMsg.content.toLowerCase()).toContain("setelah diskon");
     }
@@ -64,9 +68,10 @@ describe("buildTransferExtractionMessages", () => {
         .join("\n");
       expect(joinedText).toContain("BUKTI TRANSFER");
       expect(joinedText).toContain("STRUK POS");
+      expect(joinedText).toContain("STRUK / RESI EKSPEDISI");
       expect(
         userMsg.content.filter((p) => p.type === "image_url"),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
     }
   });
 });
@@ -87,6 +92,9 @@ describe("parseTransferExtractionResponse", () => {
         receipt_number: "POS-9988",
         order_amount: "100.000",
         shipping_fee: "20000",
+        actual_shipping_fee: "Rp 17.500",
+        courier_name: "Paxel",
+        tracking_number: "EM.PAXEL-12345",
         order_source_hint: "whatsapp",
         receipt_items: [
           { name: "Abon Sapi", qty: 2, unit_price: 35000, subtotal: null },
@@ -109,6 +117,9 @@ describe("parseTransferExtractionResponse", () => {
       expect(parsed.data.bank_account_id).toBe("ba-bca");
       expect(parsed.data.order_amount).toBe(100000);
       expect(parsed.data.shipping_fee).toBe(20000);
+      expect(parsed.data.actual_shipping_fee).toBe(17500);
+      expect(parsed.data.courier_name).toBe("Paxel");
+      expect(parsed.data.tracking_number).toBe("EM.PAXEL-12345");
       expect(parsed.data.order_source_hint).toBe("whatsapp");
       expect(parsed.data.confidence).toBe("high");
       expect(parsed.data.receipt_items).toEqual([
@@ -183,6 +194,19 @@ describe("parseTransferExtractionResponse", () => {
       expect(transferOnly.data.reference_number).toBe("REF-SEABANK-999");
       expect(transferOnly.data.receipt_number).toBeNull();
     }
+
+    const trackingCopy = parseTransferExtractionResponse(
+      JSON.stringify({
+        reference_number: "EM.PAXEL-12345",
+        tracking_number: "em paxel 12345",
+      }),
+      BANK_ACCOUNTS,
+    );
+    expect("data" in trackingCopy).toBe(true);
+    if ("data" in trackingCopy) {
+      expect(trackingCopy.data.reference_number).toBeNull();
+      expect(trackingCopy.data.tracking_number).toBe("em paxel 12345");
+    }
   });
 });
 
@@ -199,6 +223,9 @@ describe("mergeExtractedTransferIntoForm", () => {
     receipt_number: "POS-77",
     order_amount: 100000,
     shipping_fee: 20000,
+    actual_shipping_fee: 17500,
+    courier_name: "Paxel",
+    tracking_number: "EM.PAXEL-12345",
     order_source_hint: "whatsapp" as const,
     receipt_items: [{ name: "Abon Original", qty: 2, unit_price: 50000, subtotal: 100000 }],
     notes: "GoSend",
@@ -216,6 +243,9 @@ describe("mergeExtractedTransferIntoForm", () => {
         transferAmount: "125.000",
         orderAmount: "",
         shippingFee: "",
+        actualShippingFee: "",
+        courierName: "",
+        trackingNumber: "",
         senderName: "",
         senderBank: "",
         referenceNumber: "",
@@ -233,6 +263,9 @@ describe("mergeExtractedTransferIntoForm", () => {
     expect(res.next.bankAccountId).toBe("ba-bca");
     expect(res.next.orderSource).toBe("whatsapp");
     expect(res.next.receiptNumber).toBe("POS-77");
+    expect(res.next.actualShippingFee).toBe("17.500");
+    expect(res.next.courierName).toBe("Paxel");
+    expect(res.next.trackingNumber).toBe("EM.PAXEL-12345");
     expect(res.next.receiptItems).toHaveLength(1);
   });
 
@@ -246,6 +279,9 @@ describe("mergeExtractedTransferIntoForm", () => {
         transferAmount: "50.000",
         orderAmount: "50.000",
         shippingFee: "0",
+        actualShippingFee: "10.000",
+        courierName: "JNE",
+        trackingNumber: "OLD-AWB",
         senderName: "Lama",
         senderBank: "BRI",
         referenceNumber: "OLD",
@@ -262,5 +298,8 @@ describe("mergeExtractedTransferIntoForm", () => {
     expect(res.next.transferAmount).toBe("120.000");
     expect(res.next.bankAccountId).toBe("ba-bca");
     expect(res.next.receiptNumber).toBe("POS-77");
+    expect(res.next.actualShippingFee).toBe("17.500");
+    expect(res.next.courierName).toBe("Paxel");
+    expect(res.next.trackingNumber).toBe("EM.PAXEL-12345");
   });
 });

@@ -7,6 +7,11 @@ import {
 } from "@/lib/mastersCache";
 import { DashboardClient } from "./DashboardClient";
 import {
+  summarizeTransferProofs,
+  type TransferStatus,
+  type TransferSummaryStats,
+} from "@/app/(app)/transfers/transferData";
+import {
   attachDashboardInsights,
   buildDashboardData,
   buildDayOfWeek,
@@ -236,12 +241,44 @@ export default async function DashboardPage({
     return asQueryPage<AdCostRow>(query);
   }
 
-  const [outletsResult, merchantsResult, variantsResult, rpcResult] =
+  async function fetchTransferSummary(): Promise<TransferSummaryStats | null> {
+    try {
+      let query = supabase
+        .from("transfer_proofs")
+        .select("transfer_amount, order_amount, shipping_fee, status")
+        .gte("transfer_date", fromStr)
+        .lte("transfer_date", toStr)
+        .limit(5000);
+
+      if (profile.role === "kasir") {
+        query = profile.outlet_id
+          ? query.eq("outlet_id", profile.outlet_id)
+          : query.is("outlet_id", null);
+      }
+      if (outlet) query = query.eq("outlet_id", outlet);
+
+      const { data, error } = await query;
+      if (error || !data) return null;
+      return summarizeTransferProofs(
+        data as Array<{
+          transfer_amount: number;
+          order_amount: number;
+          shipping_fee: number;
+          status: TransferStatus;
+        }>,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  const [outletsResult, merchantsResult, variantsResult, rpcResult, transferSummary] =
     await Promise.all([
       outletsQuery,
       getCachedMerchantOptions(),
       getCachedPublicProducts(),
       fetchDashboardRpc(),
+      fetchTransferSummary(),
     ]);
 
   let dashboardData = rpcResult.data;
@@ -325,6 +362,7 @@ export default async function DashboardPage({
       variants={(variantsResult.data ?? []) as Variant[]}
       dashboardData={dashboardData}
       previousRange={previousRange}
+      transferSummary={transferSummary}
       filter={{
         from: fromStr,
         to: toStr,

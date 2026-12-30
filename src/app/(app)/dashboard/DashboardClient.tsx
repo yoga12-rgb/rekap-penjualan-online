@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatIDR } from "@/lib/utils";
 import { toast } from "@/components/Toast";
@@ -20,7 +21,8 @@ import {
   todayWIBKey,
   daysAgoWIBKey,
 } from "@/lib/date";
-import { AlertCircle, FileSpreadsheet, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowRight, FileSpreadsheet, Landmark, RefreshCw } from "lucide-react";
+import type { TransferSummaryStats } from "@/app/(app)/transfers/transferData";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import { BackToTop } from "@/components/ui/BackToTop";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -141,6 +143,7 @@ export function DashboardClient({
   variants,
   dashboardData,
   previousRange,
+  transferSummary,
   filter,
   loadErrors,
 }: {
@@ -150,6 +153,7 @@ export function DashboardClient({
   variants: Variant[];
   dashboardData: DashboardData;
   previousRange: { from: string; to: string };
+  transferSummary?: TransferSummaryStats | null;
   filter: DashboardFilter;
   loadErrors?: string[];
 }) {
@@ -846,6 +850,92 @@ export function DashboardClient({
           />
           <KPI title="Rata-rata Net" value={formatIDR(totals.avgNet)} />
         </div>
+
+        {transferSummary && (
+          <div className="card p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  aria-hidden="true"
+                >
+                  <Landmark size={16} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[color:var(--fg)]">
+                    Bukti Transfer (POS &amp; WhatsApp)
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--muted)" }}>
+                    Terpisah dari omset merchant online · {transferSummary.totalCount.toLocaleString("id-ID")} transaksi tercatat
+                  </div>
+                </div>
+              </div>
+              <Link
+                href={(() => {
+                  const params = new URLSearchParams();
+                  copyPersistentUrlParams(searchParams, params);
+                  params.set("from", filter.from);
+                  params.set("to", filter.to);
+                  if (role === "super_admin" && filter.outlet) {
+                    params.set("outlet", filter.outlet);
+                  }
+                  return `/transfers${queryString(params)}`;
+                })()}
+                className="btn-outline h-9 shrink-0 px-3 text-xs sm:text-sm"
+              >
+                Kelola Bukti Transfer
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+                <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                  Masuk Rekening
+                </div>
+                <div className="mt-0.5 text-base font-bold tabular-nums text-[color:var(--fg)]">
+                  {formatIDR(transferSummary.totalTransferAmount)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+                <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                  Belanja POS
+                </div>
+                <div className="mt-0.5 text-base font-bold tabular-nums text-[color:var(--fg)]">
+                  {formatIDR(transferSummary.totalOrderAmount)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+                <div className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                  Total Ongkir
+                </div>
+                <div className="mt-0.5 text-base font-bold tabular-nums text-[color:var(--fg)]">
+                  {formatIDR(transferSummary.totalShippingFee)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45 flex flex-col justify-center gap-1 text-xs tabular-nums">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5" style={{ color: "var(--muted)" }}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                    Menunggu Cek
+                  </span>
+                  <span className="font-bold text-[color:var(--fg)]">
+                    {transferSummary.pendingCount.toLocaleString("id-ID")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5" style={{ color: "var(--muted)" }}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
+                    Bermasalah
+                  </span>
+                  <span className="font-bold text-red-600 dark:text-red-400">
+                    {transferSummary.issueCount.toLocaleString("id-ID")}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div
           className="flex overflow-x-auto border-b -mb-1"

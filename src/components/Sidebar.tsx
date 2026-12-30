@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   ReceiptText,
+  Landmark,
   ClipboardList,
   Clapperboard,
   Gift,
@@ -42,6 +43,7 @@ const SIDEBAR_STORAGE_KEY = "rajaklana_sidebar";
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   layoutDashboard: LayoutDashboard,
   receiptText: ReceiptText,
+  landmark: Landmark,
   clipboardList: ClipboardList,
   clapperboard: Clapperboard,
   gift: Gift,

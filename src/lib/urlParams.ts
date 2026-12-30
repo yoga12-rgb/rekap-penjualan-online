@@ -2,6 +2,7 @@ export type ThemeParam = "light" | "dark" | "system";
 export type FilterScope =
   | "dashboard"
   | "transactions"
+  | "transfers"
   | "adCosts"
   | "surveys"
   | "tiktok"
@@ -14,6 +15,7 @@ export const SIDEBAR_PARAM = "sidebar";
 const FILTER_PREFIX: Record<FilterScope, string> = {
   dashboard: "dash",
   transactions: "tx",
+  transfers: "tf",
   adCosts: "ad",
   surveys: "survey",
   tiktok: "tt",
@@ -33,6 +35,7 @@ const FILTER_KEYS: Record<FilterScope, string[]> = {
     "comp_to",
   ],
   transactions: ["from", "to", "outlet", "merchant", "variant", "q"],
+  transfers: ["tab", "from", "to", "outlet", "bank", "source", "status", "q"],
   adCosts: ["tab", "from", "to", "outlet", "merchant"],
   surveys: ["tab", "from", "to", "outlet"],
   tiktok: ["tab", "from", "to", "outlet"],

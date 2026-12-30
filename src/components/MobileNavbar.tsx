@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard,
   ReceiptText,
+  Landmark,
   ClipboardList,
   Clapperboard,
   Gift,
@@ -43,6 +44,7 @@ import {
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   layoutDashboard: LayoutDashboard,
   receiptText: ReceiptText,
+  landmark: Landmark,
   clipboardList: ClipboardList,
   clapperboard: Clapperboard,
   gift: Gift,

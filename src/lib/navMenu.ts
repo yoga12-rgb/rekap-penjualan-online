@@ -1,6 +1,7 @@
 export type NavIconKey =
   | "layoutDashboard"
   | "receiptText"
+  | "landmark"
   | "clipboardList"
   | "clapperboard"
   | "gift"
@@ -51,6 +52,7 @@ const SIDEBAR_GROUPS: NavGroupDef[] = [
     label: "Operasional",
     items: [
       { href: "/transactions", label: "Transaksi", icon: "receiptText" },
+      { href: "/transfers", label: "Bukti Transfer", icon: "landmark" },
       { href: "/ad-costs", label: "Iklan & Campaign", icon: "megaphone" },
       { href: "/surveys", label: "Survey", icon: "clipboardList" },
       { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
@@ -137,6 +139,7 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
               icon: "fileSignature",
               badgeKey: "pendingStatements",
             },
+            { href: "/transfers", label: "Bukti Transfer", icon: "landmark" },
             { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
             { href: "/bundling", label: "Promo Bundling", icon: "gift" },
             { href: "/ad-costs", label: "Iklan & Campaign", icon: "megaphone" },
@@ -161,6 +164,7 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
           id: "ops-more",
           label: "Operasional Lainnya",
           items: [
+            { href: "/transfers", label: "Bukti Transfer", icon: "landmark" },
             { href: "/bundling", label: "Promo Bundling", icon: "gift" },
             { href: "/tiktok", label: "Konten TikTok", icon: "clapperboard" },
             { href: "/ad-costs", label: "Iklan & Campaign", icon: "megaphone" },

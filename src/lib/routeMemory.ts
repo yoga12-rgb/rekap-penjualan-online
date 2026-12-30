@@ -5,6 +5,7 @@ export const ROUTE_MEMORY_STORAGE_KEY = "rajaklana_route_memory_v1";
 const KNOWN_MENU_ROUTES = new Set<string>([
   "/dashboard",
   "/transactions",
+  "/transfers",
   "/ad-costs",
   "/surveys",
   "/tiktok",

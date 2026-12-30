@@ -50,6 +50,10 @@ describe("buildTransferExtractionMessages", () => {
       expect(systemMsg.content).toContain("ba-bca");
       expect(systemMsg.content).toContain("BCA Tangsel");
       expect(systemMsg.content.toLowerCase()).toContain("tidak tepercaya");
+      expect(systemMsg.content).toContain("reference_number");
+      expect(systemMsg.content).toContain("receipt_number");
+      expect(systemMsg.content.toLowerCase()).toContain("jangan pernah menyalin");
+      expect(systemMsg.content.toLowerCase()).toContain("setelah diskon");
     }
 
     expect(userMsg.role).toBe("user");
@@ -117,6 +121,68 @@ describe("parseTransferExtractionResponse", () => {
   it("returns error for malformed JSON", () => {
     expect(parseTransferExtractionResponse("{bad", BANK_ACCOUNTS)).toHaveProperty("error");
     expect(parseTransferExtractionResponse(null, BANK_ACCOUNTS)).toHaveProperty("error");
+  });
+
+  it("clears reference_number when it copies receipt_number (exact or normalized)", () => {
+    const exactCopy = parseTransferExtractionResponse(
+      JSON.stringify({
+        reference_number: "00008/Pamulang/301226",
+        receipt_number: "00008/Pamulang/301226",
+      }),
+      BANK_ACCOUNTS,
+    );
+    expect("data" in exactCopy).toBe(true);
+    if ("data" in exactCopy) {
+      expect(exactCopy.data.reference_number).toBeNull();
+      expect(exactCopy.data.receipt_number).toBe("00008/Pamulang/301226");
+    }
+
+    const normalizedCopy = parseTransferExtractionResponse(
+      JSON.stringify({
+        reference_number: "00008-PAMULANG-301226",
+        receipt_number: "00008/Pamulang/301226",
+      }),
+      BANK_ACCOUNTS,
+    );
+    expect("data" in normalizedCopy).toBe(true);
+    if ("data" in normalizedCopy) {
+      expect(normalizedCopy.data.reference_number).toBeNull();
+      expect(normalizedCopy.data.receipt_number).toBe("00008/Pamulang/301226");
+    }
+  });
+
+  it("preserves distinct reference_number, transfer-only reference_number, and explicit discounted item subtotals", () => {
+    const distinct = parseTransferExtractionResponse(
+      JSON.stringify({
+        reference_number: "REF-SEABANK-881",
+        receipt_number: "00008/Pamulang/301226",
+        receipt_items: [
+          { name: "Abon", qty: 1, unit_price: 94000, subtotal: 47000 },
+        ],
+      }),
+      BANK_ACCOUNTS,
+    );
+    expect("data" in distinct).toBe(true);
+    if ("data" in distinct) {
+      expect(distinct.data.reference_number).toBe("REF-SEABANK-881");
+      expect(distinct.data.receipt_number).toBe("00008/Pamulang/301226");
+      expect(distinct.data.receipt_items).toEqual([
+        { name: "Abon", qty: 1, unit_price: 94000, subtotal: 47000 },
+      ]);
+    }
+
+    const transferOnly = parseTransferExtractionResponse(
+      JSON.stringify({
+        reference_number: "REF-SEABANK-999",
+        receipt_number: null,
+      }),
+      BANK_ACCOUNTS,
+    );
+    expect("data" in transferOnly).toBe(true);
+    if ("data" in transferOnly) {
+      expect(transferOnly.data.reference_number).toBe("REF-SEABANK-999");
+      expect(transferOnly.data.receipt_number).toBeNull();
+    }
   });
 });
 

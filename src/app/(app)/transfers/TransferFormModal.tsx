@@ -28,8 +28,10 @@ import {
   type TransferProofInput,
 } from "./actions";
 import {
+  getReceiptItemDiscount,
   getTransferMatch,
   transferFileUrl,
+  updateReceiptItemRow,
   type TransferBankAccount,
   type TransferOrderSource,
   type TransferProofRecord,
@@ -556,14 +558,7 @@ export function TransferFormModal({
     patch: Partial<TransferReceiptItem>,
   ) {
     setReceiptItems((prev) =>
-      prev.map((it) => {
-        if (it.key !== key) return it;
-        const next = { ...it, ...patch };
-        if (patch.qty !== undefined || patch.unit_price !== undefined) {
-          next.subtotal = Math.max(0, next.qty * next.unit_price);
-        }
-        return next;
-      }),
+      prev.map((it) => (it.key === key ? updateReceiptItemRow(it, patch) : it)),
     );
   }
 
@@ -571,9 +566,13 @@ export function TransferFormModal({
     setReceiptItems((prev) => prev.filter((it) => it.key !== key));
   }
 
+  const itemsSubtotalTotal = receiptItems.reduce(
+    (sum, it) => sum + (it.subtotal || 0),
+    0,
+  );
+
   function sumItemsToOrderAmount() {
-    const total = receiptItems.reduce((sum, it) => sum + (it.subtotal || 0), 0);
-    if (total > 0) setOrderAmount(formatNum(total));
+    if (itemsSubtotalTotal > 0) setOrderAmount(formatNum(itemsSubtotalTotal));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -1320,12 +1319,21 @@ export function TransferFormModal({
               {/* Daftar Item Struk */}
               <div className="space-y-2 rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="text-xs font-semibold"
-                    style={{ color: "var(--muted)" }}
-                  >
-                    Daftar Item Struk ({receiptItems.length})
-                  </span>
+                  <div className="min-w-0">
+                    <span
+                      className="text-xs font-semibold"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      Daftar Item Struk ({receiptItems.length})
+                    </span>
+                    {receiptItems.length > 0 && (
+                      <span
+                        className="ml-2 text-xs font-semibold tabular-nums text-[color:var(--fg)]"
+                      >
+                        Total: {formatIDR(itemsSubtotalTotal)}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5">
                     {receiptItems.length > 0 && (
                       <button
@@ -1352,84 +1360,127 @@ export function TransferFormModal({
                     Item terisi otomatis jika foto struk POS diunggah dan dibaca otomatis.
                   </p>
                 ) : (
-                  <div className="space-y-2">
-                    {receiptItems.map((it, idx) => (
-                      <div
-                        key={it.key}
-                        className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_7rem_auto] sm:items-end"
-                      >
-                        <div className="min-w-0">
-                          <label
-                            htmlFor={`${formId}-item-name-${it.key}`}
-                            className="sr-only"
-                          >
-                            Nama item {idx + 1}
-                          </label>
-                          <input
-                            id={`${formId}-item-name-${it.key}`}
-                            type="text"
-                            className="input h-9 text-xs"
-                            maxLength={160}
-                            placeholder="Nama produk / menu"
-                            value={it.name}
-                            onChange={(e) =>
-                              updateItemRow(it.key, { name: e.target.value })
-                            }
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          aria-label={`Hapus item ${idx + 1}`}
-                          onClick={() => removeItemRow(it.key)}
-                          className="btn-ghost h-9 w-9 p-0 text-red-600 dark:text-red-400 sm:order-4"
-                        >
-                          <Trash2 size={14} aria-hidden />
-                        </button>
-                        <div className="grid grid-cols-2 gap-2 col-span-2 sm:contents">
-                          <div className="min-w-0">
-                            <label
-                              htmlFor={`${formId}-item-qty-${it.key}`}
-                              className="sr-only"
+                  <div className="space-y-2.5">
+                    <div
+                      className="hidden text-[11px] font-medium sm:grid sm:grid-cols-[minmax(0,1fr)_3.75rem_6.5rem_6.5rem_2.25rem] sm:gap-2"
+                      style={{ color: "var(--muted)" }}
+                      aria-hidden="true"
+                    >
+                      <span>Item</span>
+                      <span className="text-center">Qty</span>
+                      <span className="text-right">Harga</span>
+                      <span className="text-right">Subtotal</span>
+                      <span />
+                    </div>
+                    {receiptItems.map((it, idx) => {
+                      const itemDiscount = getReceiptItemDiscount(it);
+                      return (
+                        <div key={it.key} className="space-y-1">
+                          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_3.75rem_6.5rem_6.5rem_2.25rem] sm:items-center">
+                            <div className="min-w-0">
+                              <label
+                                htmlFor={`${formId}-item-name-${it.key}`}
+                                className="sr-only"
+                              >
+                                Nama item {idx + 1}
+                              </label>
+                              <input
+                                id={`${formId}-item-name-${it.key}`}
+                                type="text"
+                                className="input h-9 text-xs"
+                                maxLength={160}
+                                placeholder="Nama produk / menu"
+                                value={it.name}
+                                onChange={(e) =>
+                                  updateItemRow(it.key, { name: e.target.value })
+                                }
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Hapus item ${idx + 1}`}
+                              onClick={() => removeItemRow(it.key)}
+                              className="btn-ghost h-9 w-9 p-0 text-red-600 dark:text-red-400 sm:order-5"
                             >
-                              Qty item {idx + 1}
-                            </label>
-                            <input
-                              id={`${formId}-item-qty-${it.key}`}
-                              type="number"
-                              min={1}
-                              className="input h-9 text-center text-xs tabular-nums"
-                              value={it.qty}
-                              onChange={(e) =>
-                                updateItemRow(it.key, {
-                                  qty: Math.max(1, Number(e.target.value) || 1),
-                                })
-                              }
-                            />
+                              <Trash2 size={14} aria-hidden />
+                            </button>
+                            <div className="col-span-2 grid grid-cols-3 gap-2 sm:contents">
+                              <div className="min-w-0">
+                                <label
+                                  htmlFor={`${formId}-item-qty-${it.key}`}
+                                  className="mb-0.5 block text-[11px] font-medium sm:sr-only"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  Qty
+                                </label>
+                                <input
+                                  id={`${formId}-item-qty-${it.key}`}
+                                  type="number"
+                                  min={1}
+                                  className="input h-9 text-center text-xs tabular-nums"
+                                  value={it.qty}
+                                  onChange={(e) =>
+                                    updateItemRow(it.key, {
+                                      qty: Math.max(1, Number(e.target.value) || 1),
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <label
+                                  htmlFor={`${formId}-item-price-${it.key}`}
+                                  className="mb-0.5 block text-[11px] font-medium sm:sr-only"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  Harga
+                                </label>
+                                <input
+                                  id={`${formId}-item-price-${it.key}`}
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="input h-9 text-right text-xs tabular-nums"
+                                  placeholder="Harga"
+                                  value={formatNum(it.unit_price)}
+                                  onChange={(e) =>
+                                    updateItemRow(it.key, {
+                                      unit_price: parseNum(e.target.value),
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <label
+                                  htmlFor={`${formId}-item-subtotal-${it.key}`}
+                                  className="mb-0.5 block text-[11px] font-medium sm:sr-only"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  Subtotal
+                                </label>
+                                <input
+                                  id={`${formId}-item-subtotal-${it.key}`}
+                                  type="text"
+                                  inputMode="numeric"
+                                  className="input h-9 text-right text-xs font-semibold tabular-nums"
+                                  placeholder="Subtotal"
+                                  value={formatNum(it.subtotal)}
+                                  onChange={(e) =>
+                                    updateItemRow(it.key, {
+                                      subtotal: parseNum(e.target.value),
+                                    })
+                                  }
+                                />
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <label
-                              htmlFor={`${formId}-item-price-${it.key}`}
-                              className="sr-only"
-                            >
-                              Harga satuan item {idx + 1}
-                            </label>
-                            <input
-                              id={`${formId}-item-price-${it.key}`}
-                              type="text"
-                              inputMode="numeric"
-                              className="input h-9 text-right text-xs tabular-nums"
-                              placeholder="Harga"
-                              value={formatNum(it.unit_price)}
-                              onChange={(e) =>
-                                updateItemRow(it.key, {
-                                  unit_price: parseNum(e.target.value),
-                                })
-                              }
-                            />
-                          </div>
+                          {itemDiscount > 0 && (
+                            <div className="text-[11px] font-medium tabular-nums text-emerald-700 dark:text-emerald-300">
+                              Diskon -{formatIDR(itemDiscount)} (normal{" "}
+                              {formatIDR(it.qty * it.unit_price)})
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

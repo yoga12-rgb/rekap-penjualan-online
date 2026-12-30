@@ -3,10 +3,12 @@ import {
   buildBankRecap,
   buildDailyRecap,
   filterTransferProofs,
+  getReceiptItemDiscount,
   getTransferMatch,
   normalizeTransfersTab,
   summarizeTransferProofs,
   transferFileUrl,
+  updateReceiptItemRow,
   type TransferProofRecord,
 } from "./transferData";
 
@@ -159,5 +161,57 @@ describe("transferData", () => {
         query: "tidak-ada",
       }),
     ).toHaveLength(0);
+  });
+
+  it("computes receipt item discount accurately", () => {
+    expect(getReceiptItemDiscount({ qty: 1, unit_price: 94000, subtotal: 47000 })).toBe(47000);
+    expect(getReceiptItemDiscount({ qty: 2, unit_price: 50000, subtotal: 85000 })).toBe(15000);
+    expect(getReceiptItemDiscount({ qty: 1, unit_price: 65000, subtotal: 65000 })).toBe(0);
+    expect(getReceiptItemDiscount({ qty: 1, unit_price: 0, subtotal: 30000 })).toBe(0);
+    expect(getReceiptItemDiscount({ qty: 1, unit_price: 50000, subtotal: 60000 })).toBe(0);
+  });
+
+  it("updates receipt item rows while preserving discount subtotals when appropriate", () => {
+    const base = { key: "k1", name: "Abon Ori", qty: 1, unit_price: 94000, subtotal: 47000 };
+
+    expect(updateReceiptItemRow(base, { name: "Abon Ayam Ori" })).toEqual({
+      key: "k1",
+      name: "Abon Ayam Ori",
+      qty: 1,
+      unit_price: 94000,
+      subtotal: 47000,
+    });
+
+    expect(updateReceiptItemRow(base, { subtotal: 40000 })).toEqual({
+      key: "k1",
+      name: "Abon Ori",
+      qty: 1,
+      unit_price: 94000,
+      subtotal: 40000,
+    });
+
+    expect(updateReceiptItemRow(base, { qty: 2 })).toEqual({
+      key: "k1",
+      name: "Abon Ori",
+      qty: 2,
+      unit_price: 94000,
+      subtotal: 188000,
+    });
+
+    expect(updateReceiptItemRow(base, { unit_price: 50000 })).toEqual({
+      key: "k1",
+      name: "Abon Ori",
+      qty: 1,
+      unit_price: 50000,
+      subtotal: 50000,
+    });
+
+    expect(updateReceiptItemRow(base, { qty: 0, unit_price: -100, subtotal: -500 })).toEqual({
+      key: "k1",
+      name: "Abon Ori",
+      qty: 1,
+      unit_price: 0,
+      subtotal: 0,
+    });
   });
 });

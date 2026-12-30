@@ -58,6 +58,7 @@ import {
   buildBankRecap,
   buildDailyRecap,
   filterTransferProofs,
+  getReceiptItemDiscount,
   getTransferMatch,
   summarizeTransferProofs,
   transferFileUrl,
@@ -505,6 +506,13 @@ function TransferCard({
     ...(rcFile ? [rcFile] : []),
   ];
   const match = getTransferMatch(row);
+  const displayReference =
+    row.reference_number &&
+    (!row.receipt_number ||
+      row.reference_number.trim().toLowerCase() !==
+        row.receipt_number.trim().toLowerCase())
+      ? row.reference_number
+      : null;
   const canEdit = role === "super_admin" || row.status !== "verified";
   const canDelete = role === "super_admin" || row.status === "pending";
   const isLocked = role === "kasir" && row.status === "verified";
@@ -617,9 +625,9 @@ function TransferCard({
             ? ` · ${row.transfer_bank_accounts.label}`
             : ""}
         </div>
-        {(row.sender_name || row.sender_bank || row.reference_number) && (
+        {(row.sender_name || row.sender_bank || displayReference) && (
           <div className="text-xs truncate" style={{ color: "var(--muted)" }}>
-            {[row.sender_name, row.sender_bank, row.reference_number]
+            {[row.sender_name, row.sender_bank, displayReference]
               .filter(Boolean)
               .join(" · ")}
           </div>
@@ -676,16 +684,29 @@ function TransferCard({
             Item Struk ({row.receipt_items.length})
           </summary>
           <ul className="mt-1.5 space-y-1 tabular-nums">
-            {row.receipt_items.map((it, idx) => (
-              <li key={idx} className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate">
-                  {it.qty}× {it.name}
-                </span>
-                <span className="shrink-0 font-medium" style={{ color: "var(--muted)" }}>
-                  {formatIDR(it.subtotal)}
-                </span>
-              </li>
-            ))}
+            {row.receipt_items.map((it, idx) => {
+              const discount = getReceiptItemDiscount(it);
+              return (
+                <li key={idx} className="flex items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate">
+                    {it.qty}× {it.name}
+                  </span>
+                  <span className="flex shrink-0 items-baseline gap-1.5">
+                    {discount > 0 && (
+                      <span
+                        className="text-[11px] line-through"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        {formatIDR(it.qty * it.unit_price)}
+                      </span>
+                    )}
+                    <span className="font-semibold text-[color:var(--fg)]">
+                      {formatIDR(it.subtotal)}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

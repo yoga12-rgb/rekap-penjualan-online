@@ -323,3 +323,31 @@ export function filterTransferProofs(
     return haystack.includes(q);
   });
 }
+
+export function getReceiptItemDiscount(
+  item: Pick<TransferReceiptItem, "qty" | "unit_price" | "subtotal">,
+): number {
+  const qty = Math.max(1, Math.round(item.qty || 1));
+  const unitPrice = Math.max(0, Math.round(item.unit_price || 0));
+  const subtotal = Math.max(0, Math.round(item.subtotal || 0));
+  if (unitPrice <= 0) return 0;
+  const gross = qty * unitPrice;
+  return gross > subtotal ? gross - subtotal : 0;
+}
+
+export function updateReceiptItemRow<T extends TransferReceiptItem>(
+  item: T,
+  patch: Partial<TransferReceiptItem>,
+): T {
+  const next: T = { ...item, ...patch };
+  next.qty = Math.max(1, Math.round(next.qty || 1));
+  next.unit_price = Math.max(0, Math.round(next.unit_price || 0));
+  if (patch.subtotal !== undefined) {
+    next.subtotal = Math.max(0, Math.round(patch.subtotal || 0));
+  } else if (patch.qty !== undefined || patch.unit_price !== undefined) {
+    next.subtotal = Math.max(0, next.qty * next.unit_price);
+  } else {
+    next.subtotal = Math.max(0, Math.round(next.subtotal || 0));
+  }
+  return next;
+}

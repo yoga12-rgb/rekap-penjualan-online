@@ -17,12 +17,17 @@ const SaleItemSchema = z.object({
     .min(1, "Qty minimal 1")
     .max(999_999),
   override_batch_id: z.string().uuid("Batch tidak valid").nullable().optional(),
+  discount_percent: z.coerce.number().min(0).max(100).optional(),
 });
 
 const CreateSaleSchema = z.object({
   location_id: z.string().uuid("Pilih outlet"),
   occurred_at: z.string().trim().min(1, "Waktu transaksi wajib diisi"),
   notes: z.string().trim().max(500).nullable().optional(),
+  sale_type: z
+    .enum(["regular", "preorder_corporate", "clearance"])
+    .default("regular"),
+  discount_percent: z.coerce.number().min(0).max(100).default(0),
   items: z.array(SaleItemSchema).min(1, "Minimal satu item penjualan"),
 });
 
@@ -56,10 +61,16 @@ export async function createInventorySaleAction(input: CreateInventorySaleInput)
     p_location_id: data.location_id,
     p_occurred_at: occurredIso,
     p_notes: data.notes?.trim() || null,
+    p_sale_type: data.sale_type,
+    p_discount_percent:
+      data.sale_type === "clearance" ? data.discount_percent : 0,
     p_items: data.items.map((item) => ({
       product_id: item.product_id,
       quantity: item.quantity,
       override_batch_id: item.override_batch_id ?? null,
+      ...(data.sale_type === "clearance" && item.discount_percent !== undefined
+        ? { discount_percent: item.discount_percent }
+        : {}),
     })),
   });
 
@@ -114,7 +125,7 @@ export async function loadSalesHistoryAction(
   let query = supabase
     .from("inv_sales")
     .select(
-      "id, location_id, occurred_at, notes, created_by, voided_at, voided_by, void_reason, inv_sale_items(product_id, quantity)",
+      "id, location_id, occurred_at, notes, sale_type, discount_percent, created_by, voided_at, voided_by, void_reason, inv_sale_items(product_id, quantity)",
     )
     .gte("occurred_at", wibStartOfDay(dateKey))
     .lte("occurred_at", wibEndOfDay(dateKey))
@@ -176,6 +187,11 @@ export async function loadSalesHistoryAction(
       location_code: loc?.code ?? null,
       occurred_at: String(r.occurred_at),
       notes: r.notes ? String(r.notes) : null,
+      sale_type:
+        r.sale_type === "preorder_corporate" || r.sale_type === "clearance"
+          ? r.sale_type
+          : "regular",
+      discount_percent: Number(r.discount_percent ?? 0),
       created_by: createdBy,
       created_by_name: createdBy ? (actorNameMap.get(createdBy) ?? null) : null,
       voided_at: r.voided_at ? String(r.voided_at) : null,

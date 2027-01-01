@@ -5,6 +5,7 @@ import {
   getTransferStatusClass,
   isDelayedInTransit,
   parseTransferBox,
+  splitShippingCostEqually,
   validatePartialReceiveItems,
 } from "./transferUtils";
 
@@ -76,6 +77,8 @@ describe("inventory/transfers/transferUtils", () => {
     const text = buildCourierPackingListText({
       courierName: "Budi",
       deliverySession: "morning",
+      deliveryMethod: "third_party",
+      shippingCost: 45000,
       transfers: [
         {
           code: "TR-PRO-SWG-1",
@@ -93,9 +96,17 @@ describe("inventory/transfers/transferUtils", () => {
         },
       ],
     });
+    expect(text).toContain("Metode: Jasa Kirim");
     expect(text).toContain("Kurir: *Budi*");
     expect(text).toContain("Sesi: Sesi Pagi");
+    expect(text).toContain("Ongkir: Rp 45.000");
     expect(text).toContain("- SO Sapi Ori: *12 box*");
     expect(text).toContain("*SWG · Sawangan* (TR-PRO-SWG-1)");
+  });
+
+  it("splits bulk shipping cost accurately with remainder on first transfer", () => {
+    expect(splitShippingCostEqually(100000, 3)).toEqual([33334, 33333, 33333]);
+    expect(splitShippingCostEqually(0, 3)).toEqual([0, 0, 0]);
+    expect(splitShippingCostEqually(50000, 0)).toEqual([]);
   });
 });

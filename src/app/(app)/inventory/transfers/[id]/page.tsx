@@ -27,7 +27,7 @@ export default async function TransferDetailPage({
     supabase
       .from("inv_transfers")
       .select(
-        "id, code, from_location_id, to_location_id, mode, status, notes, courier_name, delivery_session, created_by, confirmed_by, created_at, shipped_at, received_at, inv_transfer_items(id, source_batch_id, product_id, quantity, received_qty, loss_reason, destination_batch_id)",
+        "id, code, from_location_id, to_location_id, mode, status, notes, courier_name, delivery_session, delivery_method, shipping_cost, created_by, confirmed_by, created_at, shipped_at, received_at, inv_transfer_items(id, source_batch_id, product_id, quantity, received_qty, loss_reason, destination_batch_id)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -139,6 +139,12 @@ export default async function TransferDetailPage({
       raw.delivery_session === "morning" || raw.delivery_session === "afternoon"
         ? raw.delivery_session
         : null,
+    deliveryMethod:
+      raw.delivery_method === "internal_ops" ||
+      raw.delivery_method === "third_party"
+        ? raw.delivery_method
+        : null,
+    shippingCost: Number(raw.shipping_cost ?? 0),
     lossPhotos: ((lossPhotosRes.data ?? []) as Array<Record<string, unknown>>).map(
       (p) => ({
         id: String(p.id),

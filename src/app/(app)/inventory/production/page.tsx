@@ -15,6 +15,7 @@ import {
   loadProductionForecastAction,
   loadProductionHistoryAction,
   loadProductionPlanVsActualAction,
+  loadQuickWinsAnalyticsAction,
   loadWasteValuationAction,
 } from "./actions";
 import { getDefaultProductionSession } from "./productionForecast";
@@ -64,6 +65,7 @@ export default async function InventoryProductionPage({
     restockRes,
     actualsRes,
     wasteRes,
+    quickWinsRes,
   ] = await Promise.all([
     getCachedActiveInventoryLocations(),
     getCachedInvCategories(),
@@ -81,6 +83,9 @@ export default async function InventoryProductionPage({
     loadProductionPlanVsActualAction(initialSession.date),
     isAdmin
       ? loadWasteValuationAction(daysAgoWIBKey(6), initialTodayDate, "")
+      : Promise.resolve({ report: null, error: undefined }),
+    isAdmin
+      ? loadQuickWinsAnalyticsAction(daysAgoWIBKey(6), initialTodayDate, "")
       : Promise.resolve({ report: null, error: undefined }),
   ]);
 
@@ -110,6 +115,7 @@ export default async function InventoryProductionPage({
       initialActuals={actualsRes.actuals}
       initialWasteReport={wasteRes.report}
       initialWasteError={wasteRes.error ?? null}
+      initialQuickWinsReport={quickWinsRes.report}
       masterError={masterError}
     />
   );

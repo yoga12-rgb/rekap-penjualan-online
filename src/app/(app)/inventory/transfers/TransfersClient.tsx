@@ -20,16 +20,18 @@ import { RefreshButton } from "@/components/ui/RefreshButton";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
 import type { CachedLocationRow } from "@/lib/mastersCache";
-import { cn } from "@/lib/utils";
+import { cn, formatIDR } from "@/lib/utils";
 import { bulkShipTransfersAction } from "./actions";
 import {
   buildCourierPackingListText,
+  DELIVERY_METHOD_LABELS,
   DELIVERY_SESSION_LABELS,
   formatTransitDurationHours,
   getTransferStatusClass,
   isDelayedInTransit,
   TRANSFER_MODE_LABEL,
   TRANSFER_STATUS_LABEL,
+  type InvDeliveryMethod,
   type InvTransferBoxKey,
   type InvTransferMode,
   type InvTransferStatus,
@@ -46,6 +48,8 @@ export type TransferListItem = {
   toLabel: string;
   courierName: string | null;
   deliverySession: "morning" | "afternoon" | null;
+  deliveryMethod: InvDeliveryMethod | null;
+  shippingCost: number;
   shippedAt: string | null;
   itemCount: number;
   totalQty: number;
@@ -126,6 +130,9 @@ export function TransfersClient({
   const [deliverySession, setDeliverySession] = useState<"morning" | "afternoon">(
     "morning",
   );
+  const [deliveryMethod, setDeliveryMethod] =
+    useState<InvDeliveryMethod>("internal_ops");
+  const [shippingCost, setShippingCost] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [packingOpen, setPackingOpen] = useState(false);
 
@@ -173,6 +180,8 @@ export function TransfersClient({
       buildCourierPackingListText({
         courierName,
         deliverySession,
+        deliveryMethod,
+        shippingCost: Number(shippingCost) || 0,
         transfers: selectedRows.map((r) => ({
           code: r.code,
           toLabel: r.toLabel,
@@ -181,7 +190,7 @@ export function TransfersClient({
           items: r.items,
         })),
       }),
-    [selectedRows, courierName, deliverySession],
+    [selectedRows, courierName, deliverySession, deliveryMethod, shippingCost],
   );
 
   function toggleSelect(id: string) {
@@ -223,6 +232,11 @@ export function TransfersClient({
       transfer_ids: selectedPendingIds,
       courier_name: courierName.trim() || null,
       delivery_session: deliverySession,
+      delivery_method: deliveryMethod,
+      shipping_cost:
+        deliveryMethod === "third_party"
+          ? Math.max(0, Math.round(Number(shippingCost) || 0))
+          : 0,
     });
     setBulkBusy(false);
     if (res.error) {
@@ -234,6 +248,7 @@ export function TransfersClient({
       "success",
     );
     setBulkShipOpen(false);
+    setShippingCost("");
     setSelectedIds([]);
     router.refresh();
   }
@@ -476,13 +491,25 @@ export function TransfersClient({
                     <div className="font-medium truncate">
                       {row.fromLabel} → {row.toLabel}
                     </div>
-                    {(row.courierName || row.deliverySession) && (
+                    {(row.courierName ||
+                      row.deliverySession ||
+                      row.deliveryMethod ||
+                      row.shippingCost > 0) && (
                       <div style={{ color: "var(--muted)" }}>
-                        {row.courierName ? `Kurir: ${row.courierName}` : ""}
-                        {row.courierName && row.deliverySession ? " · " : ""}
-                        {row.deliverySession
-                          ? DELIVERY_SESSION_LABELS[row.deliverySession]
-                          : ""}
+                        {[
+                          row.deliveryMethod
+                            ? DELIVERY_METHOD_LABELS[row.deliveryMethod]
+                            : null,
+                          row.courierName ? `Kurir: ${row.courierName}` : null,
+                          row.deliverySession
+                            ? DELIVERY_SESSION_LABELS[row.deliverySession]
+                            : null,
+                          row.shippingCost > 0
+                            ? formatIDR(row.shippingCost)
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     )}
                     <div
@@ -566,12 +593,27 @@ export function TransfersClient({
                         className="text-xs whitespace-nowrap"
                         style={{ color: "var(--muted)" }}
                       >
-                        {row.courierName ?? "-"}
-                        {row.deliverySession && (
-                          <div className="text-[11px]">
-                            {DELIVERY_SESSION_LABELS[row.deliverySession]}
-                          </div>
-                        )}
+                        <div>
+                          {row.courierName ||
+                            (row.deliveryMethod
+                              ? DELIVERY_METHOD_LABELS[row.deliveryMethod]
+                              : "-")}
+                        </div>
+                        <div className="text-[11px] tabular-nums">
+                          {[
+                            row.courierName && row.deliveryMethod
+                              ? DELIVERY_METHOD_LABELS[row.deliveryMethod]
+                              : null,
+                            row.deliverySession
+                              ? DELIVERY_SESSION_LABELS[row.deliverySession]
+                              : null,
+                            row.shippingCost > 0
+                              ? formatIDR(row.shippingCost)
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
                       </td>
                       <td className="text-right">
                         <span className="font-semibold">
@@ -641,23 +683,91 @@ export function TransfersClient({
           </div>
 
           <div>
+            <span
+              className="mb-1 block text-xs font-semibold"
+              style={{ color: "var(--muted)" }}
+            >
+              Metode Pengiriman
+            </span>
+            <div
+              role="tablist"
+              aria-label="Metode pengiriman rombongan"
+              className="grid grid-cols-2 gap-1 rounded-xl p-1"
+              style={{ backgroundColor: "var(--hover)" }}
+            >
+              {(["internal_ops", "third_party"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={deliveryMethod === m}
+                  onClick={() => {
+                    setDeliveryMethod(m);
+                    if (m === "internal_ops") setShippingCost("");
+                  }}
+                  className={cn(
+                    "rounded-lg py-1.5 text-xs font-semibold transition",
+                    deliveryMethod === m
+                      ? "bg-brand text-white"
+                      : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                  )}
+                >
+                  {DELIVERY_METHOD_LABELS[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
             <label
               htmlFor="bulk-ship-courier"
               className="mb-1 block text-xs font-semibold"
               style={{ color: "var(--muted)" }}
             >
-              Nama Kurir (opsional)
+              {deliveryMethod === "third_party"
+                ? "Jasa Kirim / Driver (opsional)"
+                : "Nama Tim Operasional (opsional)"}
             </label>
             <input
               id="bulk-ship-courier"
               type="text"
               maxLength={100}
               className="input h-10"
-              placeholder="Misal: Budi / Driver Pagi"
+              placeholder={
+                deliveryMethod === "third_party"
+                  ? "Misal: Lalamove / GoSend / Kurir Instan"
+                  : "Misal: Tim Ops - Budi"
+              }
               value={courierName}
               onChange={(e) => setCourierName(e.target.value)}
             />
           </div>
+
+          {deliveryMethod === "third_party" && (
+            <div>
+              <label
+                htmlFor="bulk-ship-cost"
+                className="mb-1 block text-xs font-semibold"
+                style={{ color: "var(--muted)" }}
+              >
+                Total Ongkir Rombongan (Rp)
+              </label>
+              <input
+                id="bulk-ship-cost"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className="input h-10 tabular-nums"
+                placeholder="Mis. 75000"
+                value={shippingCost}
+                onChange={(e) => setShippingCost(e.target.value)}
+              />
+              <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
+                Total ongkir dibagi rata ke {selectedPendingIds.length} surat
+                agar biaya tidak terhitung ganda.
+              </p>
+            </div>
+          )}
 
           <div>
             <label

@@ -122,6 +122,7 @@ type SavedOrderDraft = {
   date: string;
   netIncome: string;
   isFake: boolean;
+  isPreorder?: boolean;
   companyExpense: string;
   items: OrderFormItem[];
 };
@@ -877,6 +878,11 @@ export function TransactionsClient({
                           Fake Order
                         </span>
                       )}
+                      {!g.is_fake && g.is_preorder && (
+                        <span className="badge border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-200">
+                          PO / Corporate
+                        </span>
+                      )}
                       {!g.is_fake &&
                         (syncMap[g.order_id]?.status === "pending_stock" ||
                           syncMap[g.order_id]?.status === "partial") && (
@@ -1355,6 +1361,7 @@ function CreateOrderForm({
   );
   const [netIncome, setNetIncome] = useState<string>("");
   const [isFake, setIsFake] = useState(false);
+  const [isPreorder, setIsPreorder] = useState(false);
   const [companyExpense, setCompanyExpense] = useState<string>("");
   const [items, setItems] = useState<OrderFormItem[]>([
     { key: 1, product_variant_id: "", qty: 1, initial_price: "" },
@@ -1411,6 +1418,7 @@ function CreateOrderForm({
         date,
         netIncome,
         isFake,
+        isPreorder,
         companyExpense,
         items,
       });
@@ -1426,6 +1434,7 @@ function CreateOrderForm({
     date,
     netIncome,
     isFake,
+    isPreorder,
     companyExpense,
     items,
   ]);
@@ -1439,6 +1448,7 @@ function CreateOrderForm({
     if (d.date) setDate(d.date);
     setNetIncome(d.netIncome ?? "");
     setIsFake(Boolean(d.isFake));
+    setIsPreorder(Boolean(d.isPreorder));
     setCompanyExpense(d.companyExpense ?? "");
     if (Array.isArray(d.items) && d.items.length > 0) {
       setItems(
@@ -1534,6 +1544,7 @@ function CreateOrderForm({
           transaction_date: date,
           deduction_fee: validated.fee,
           is_fake: isFake,
+          is_preorder: isFake ? false : isPreorder,
           company_expense: validated.companyExpense,
           items: items.map((it) => ({
             product_variant_id: it.product_variant_id,
@@ -1554,6 +1565,7 @@ function CreateOrderForm({
           setOrderNumber(next.orderNumber);
           setNetIncome(next.netIncome);
           setIsFake(next.isFake);
+          setIsPreorder(Boolean(next.isPreorder));
           setCompanyExpense(next.companyExpense);
           setItems(next.items);
           setRetainedMerchantId(next.merchantId || null);
@@ -1657,6 +1669,8 @@ function CreateOrderForm({
       onNetIncomeChange={setNetIncome}
       isFake={isFake}
       onToggleFake={setIsFake}
+      isPreorder={isPreorder}
+      onTogglePreorder={setIsPreorder}
       companyExpense={companyExpense}
       onCompanyExpenseChange={setCompanyExpense}
       totals={totals}
@@ -1703,6 +1717,7 @@ function EditOrderForm({
       date: isoToWIBLocalInput(group.date),
       netIncome: formatNumberInput(group.net),
       isFake: group.is_fake ?? false,
+      isPreorder: group.is_preorder ?? false,
       companyExpense: formatNumberInput(group.company_expense || 0),
       items: group.rows.map((row) => ({
         product_variant_id: row.product_variant_id,
@@ -1720,6 +1735,7 @@ function EditOrderForm({
   const [date, setDate] = useState<string>(initialSnapshot.date);
   const [netIncome, setNetIncome] = useState<string>(initialSnapshot.netIncome);
   const [isFake, setIsFake] = useState(initialSnapshot.isFake);
+  const [isPreorder, setIsPreorder] = useState(Boolean(initialSnapshot.isPreorder));
   const [companyExpense, setCompanyExpense] = useState<string>(
     initialSnapshot.companyExpense,
   );
@@ -1741,6 +1757,7 @@ function EditOrderForm({
         date,
         netIncome,
         isFake,
+        isPreorder,
         companyExpense,
         items: items.map((item) => ({
           product_variant_id: item.product_variant_id,
@@ -1756,6 +1773,7 @@ function EditOrderForm({
       date,
       netIncome,
       isFake,
+      isPreorder,
       companyExpense,
       items,
     ],
@@ -1841,6 +1859,7 @@ function EditOrderForm({
         transaction_date: date,
         deduction_fee: validated.fee,
         is_fake: isFake,
+        is_preorder: isFake ? false : isPreorder,
         company_expense: validated.companyExpense,
         items: items.map((it) => ({
           id: it.id,
@@ -1888,6 +1907,8 @@ function EditOrderForm({
       onNetIncomeChange={setNetIncome}
       isFake={isFake}
       onToggleFake={setIsFake}
+      isPreorder={isPreorder}
+      onTogglePreorder={setIsPreorder}
       companyExpense={companyExpense}
       onCompanyExpenseChange={setCompanyExpense}
       totals={totals}

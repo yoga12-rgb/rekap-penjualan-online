@@ -52,9 +52,31 @@ import {
   updateRestockRequestStatusAction,
 } from "./restockActions";
 import {
+  reportStockoutAction,
+  resolveStockoutAction,
+} from "./stockoutActions";
+import {
   DELIVERY_SESSION_LABELS,
   formatTransitDurationHours,
 } from "./transfers/transferUtils";
+
+export type OpenStockoutCardItem = {
+  id: string;
+  locationId: string;
+  locationLabel: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  stockedOutAt: string;
+  source: "auto_sale" | "auto_online" | "manual";
+  notes: string | null;
+};
+
+const STOCKOUT_SOURCE_LABEL: Record<OpenStockoutCardItem["source"], string> = {
+  auto_sale: "Otomatis Penjualan",
+  auto_online: "Otomatis Online",
+  manual: "Manual",
+};
 
 export type DelayedTransferAlertItem = {
   id: string;
@@ -188,6 +210,7 @@ export function InventoryDashboardClient({
   myOutletId,
   todayDate,
   initialNowMs,
+  initialNowWibLocal,
   locations,
   categories,
   activeProducts,
@@ -198,6 +221,7 @@ export function InventoryDashboardClient({
   delayedTransfers,
   recentLossAlerts,
   openRestockRequests,
+  openStockouts,
   rebalancingSuggestions,
   pendingTransfersCount,
   loadError,
@@ -207,6 +231,7 @@ export function InventoryDashboardClient({
   myOutletId: string | null;
   todayDate: string;
   initialNowMs: number;
+  initialNowWibLocal: string;
   locations: CachedLocationRow[];
   categories: CachedInvCategoryRow[];
   activeProducts: Array<{ id: string; sku: string; name: string; unit: string }>;
@@ -217,6 +242,7 @@ export function InventoryDashboardClient({
   delayedTransfers: DelayedTransferAlertItem[];
   recentLossAlerts: TransferLossAlertItem[];
   openRestockRequests: OpenRestockRequestCardItem[];
+  openStockouts: OpenStockoutCardItem[];
   rebalancingSuggestions: InvRebalancingSuggestion[];
   pendingTransfersCount: number;
   loadError: string | null;
@@ -249,6 +275,60 @@ export function InventoryDashboardClient({
   const [reqActionBusyId, setReqActionBusyId] = useState<string | null>(null);
   const [cancelReqTarget, setCancelReqTarget] =
     useState<OpenRestockRequestCardItem | null>(null);
+
+  const [stockoutOpen, setStockoutOpen] = useState(false);
+  const [stockoutOutletId, setStockoutOutletId] = useState(
+    isAdmin ? (retailOutlets[0]?.id ?? "") : (myOutletId ?? ""),
+  );
+  const [stockoutProductId, setStockoutProductId] = useState(
+    activeProducts[0]?.id ?? "",
+  );
+  const [stockoutAt, setStockoutAt] = useState(initialNowWibLocal);
+  const [stockoutNotes, setStockoutNotes] = useState("");
+  const [stockoutBusy, setStockoutBusy] = useState(false);
+  const [resolveBusyId, setResolveBusyId] = useState<string | null>(null);
+
+  function openStockoutModal() {
+    setStockoutOutletId(
+      isAdmin ? (retailOutlets[0]?.id ?? "") : (myOutletId ?? ""),
+    );
+    setStockoutProductId(activeProducts[0]?.id ?? "");
+    setStockoutAt(initialNowWibLocal);
+    setStockoutNotes("");
+    setStockoutOpen(true);
+  }
+
+  async function handleSubmitStockout(e: React.FormEvent) {
+    e.preventDefault();
+    if (stockoutBusy) return;
+    setStockoutBusy(true);
+    const res = await reportStockoutAction({
+      location_id: stockoutOutletId,
+      product_id: stockoutProductId,
+      stocked_out_at: stockoutAt.trim() || null,
+      notes: stockoutNotes.trim() || null,
+    });
+    setStockoutBusy(false);
+    if ("error" in res && res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast("Laporan stok habis tersimpan.", "success");
+    setStockoutOpen(false);
+    router.refresh();
+  }
+
+  async function handleResolveStockout(eventId: string) {
+    setResolveBusyId(eventId);
+    const res = await resolveStockoutAction(eventId);
+    setResolveBusyId(null);
+    if ("error" in res && res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast("Catatan stok habis ditandai sudah terisi.", "success");
+    router.refresh();
+  }
 
   function openRestockModal() {
     setRestockOutletId(
@@ -353,6 +433,14 @@ export function InventoryDashboardClient({
           <RefreshButton />
           {!isCentralKitchen && (
             <>
+              <button
+                type="button"
+                className="btn-outline h-9 text-xs sm:text-sm"
+                onClick={openStockoutModal}
+              >
+                <Clock size={15} aria-hidden="true" />
+                Lapor Stok Habis
+              </button>
               <button
                 type="button"
                 className="btn-outline h-9 text-xs sm:text-sm"
@@ -466,6 +554,60 @@ export function InventoryDashboardClient({
                     {formatTransitDurationHours(tr.shippedAt, initialNowMs)} di jalan
                   </span>
                 </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {openStockouts.length > 0 && (
+        <section className="card space-y-2.5 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+                <Clock size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">
+                  Stok Habis Aktif / Stockout ({openStockouts.length})
+                </h2>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Otomatis tertutup saat stok baru masuk atau tandai terisi
+                  secara manual.
+                </p>
+              </div>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {openStockouts.slice(0, 6).map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs dark:bg-slate-800/45"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm">
+                    {item.sku} — {item.productName}
+                  </div>
+                  <div style={{ color: "var(--muted)" }}>
+                    {item.locationLabel} · Habis{" "}
+                    {isoToWIBDisplay(item.stockedOutAt)} ·{" "}
+                    {STOCKOUT_SOURCE_LABEL[item.source]}
+                    {item.notes ? ` · ${item.notes}` : ""}
+                  </div>
+                </div>
+                {(isAdmin ||
+                  isCentralKitchen ||
+                  item.locationId === myOutletId) && (
+                  <button
+                    type="button"
+                    className="btn-outline h-8 px-2.5 text-xs shrink-0"
+                    disabled={resolveBusyId === item.id}
+                    onClick={() => void handleResolveStockout(item.id)}
+                  >
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    {resolveBusyId === item.id ? "Menyimpan..." : "Tandai Terisi"}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -823,6 +965,20 @@ export function InventoryDashboardClient({
                           {s.fromLabel} ({s.fromQty}) → {s.toLabel} ({s.toQty}) ·
                           Saran {s.suggestedQty} {s.unit}
                         </div>
+                        {typeof s.estSavedValueRp === "number" &&
+                          s.estSavedValueRp > 0 && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+                              <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                                Est. selamatkan {formatIDR(s.estSavedValueRp)}
+                              </span>
+                              <span style={{ color: "var(--muted)" }}>
+                                ·{" "}
+                                {s.estSavedValueRp < 50000
+                                  ? "Saran: Tim Ops"
+                                  : "Tim Ops / Jasa Kirim"}
+                              </span>
+                            </div>
+                          )}
                       </div>
                       <Link
                         href={`/inventory/transfers/new?from=${s.fromLocationId}&to=${s.toLocationId}`}
@@ -1158,6 +1314,104 @@ export function InventoryDashboardClient({
       )}
 
       <BackToTop />
+
+      <Modal
+        open={stockoutOpen}
+        onClose={() => !stockoutBusy && setStockoutOpen(false)}
+        title="Lapor Stok Habis (Stockout)"
+        size="md"
+      >
+        <form onSubmit={handleSubmitStockout} className="space-y-3.5">
+          <p className="text-xs" style={{ color: "var(--muted)" }}>
+            Catat jam varian mulai habis agar prediksi produksi tidak
+            meremehkan permintaan nyata.
+          </p>
+          {isAdmin && (
+            <div>
+              <label htmlFor="stockout-outlet" className="label">
+                Outlet
+              </label>
+              <select
+                id="stockout-outlet"
+                className="input mt-1 h-9"
+                value={stockoutOutletId}
+                onChange={(e) => setStockoutOutletId(e.target.value)}
+                required
+              >
+                {retailOutlets.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.code ? `${o.code} · ${o.name}` : o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label htmlFor="stockout-product" className="label">
+              Produk
+            </label>
+            <select
+              id="stockout-product"
+              className="input mt-1 h-9"
+              value={stockoutProductId}
+              onChange={(e) => setStockoutProductId(e.target.value)}
+              required
+            >
+              {activeProducts.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.sku} — {p.name} ({p.unit})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="stockout-at" className="label">
+              Waktu Habis (WIB, opsional)
+            </label>
+            <input
+              id="stockout-at"
+              type="datetime-local"
+              className="input mt-1 h-9 tabular-nums"
+              value={stockoutAt}
+              onChange={(e) => setStockoutAt(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="stockout-notes" className="label">
+              Catatan (opsional)
+            </label>
+            <textarea
+              id="stockout-notes"
+              rows={2}
+              maxLength={300}
+              className="input mt-1"
+              placeholder="Mis. habis saat ramai jam makan siang..."
+              value={stockoutNotes}
+              onChange={(e) => setStockoutNotes(e.target.value)}
+            />
+          </div>
+          <div
+            className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={stockoutBusy}
+              onClick={() => setStockoutOpen(false)}
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={stockoutBusy || !stockoutOutletId || !stockoutProductId}
+            >
+              {stockoutBusy ? "Menyimpan..." : "Simpan Laporan"}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={restockOpen}

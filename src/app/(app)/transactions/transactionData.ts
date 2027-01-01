@@ -26,6 +26,7 @@ export type TransactionRow = {
   company_expense: number;
   total_hpp?: number;
   is_fake: boolean;
+  is_preorder?: boolean;
   outlet_id: string;
   food_merchant_id: string;
   product_variant_id: string;
@@ -49,6 +50,7 @@ export type TransactionGroup = {
   company_expense: number;
   total_hpp: number;
   is_fake: boolean;
+  is_preorder?: boolean;
 };
 
 export type TransactionSummary = {
@@ -121,9 +123,11 @@ export function groupTransactionRows(
       company_expense: 0,
       total_hpp: 0,
       is_fake: row.is_fake,
+      is_preorder: Boolean(row.is_preorder),
     };
 
     current.rows.push(row);
+    if (row.is_preorder) current.is_preorder = true;
     current.qty += Number(row.qty || 0);
     current.gross += Number(row.qty || 0) * Number(row.initial_price || 0);
     current.fee += Number(row.deduction_fee || 0);

@@ -15,6 +15,7 @@ export type OrderCreateSeed = {
   date: string;
   netIncome: string;
   isFake: boolean;
+  isPreorder?: boolean;
   companyExpense: string;
   items: OrderFormItem[];
 };
@@ -26,6 +27,7 @@ export type EditOrderSnapshot = {
   date: string;
   netIncome: string;
   isFake: boolean;
+  isPreorder?: boolean;
   companyExpense: string;
   items: Array<{
     product_variant_id: string;
@@ -72,6 +74,7 @@ export function buildSaveAndNewResetState(
     orderNumber: "",
     netIncome: "",
     isFake: false,
+    isPreorder: false,
     companyExpense: "",
     items: [{ key: nextKey, product_variant_id: "", qty: 1, initial_price: "" }],
   };
@@ -282,6 +285,7 @@ export function isEditOrderDirty(
   if (initial.date !== current.date) return true;
   if (initial.netIncome !== current.netIncome) return true;
   if (initial.isFake !== current.isFake) return true;
+  if (Boolean(initial.isPreorder) !== Boolean(current.isPreorder)) return true;
   if (initial.companyExpense !== current.companyExpense) return true;
   if (initial.items.length !== current.items.length) return true;
   return initial.items.some((item, idx) => {

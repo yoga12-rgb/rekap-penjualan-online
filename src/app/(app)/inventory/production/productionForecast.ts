@@ -46,6 +46,14 @@ export type ForecastBaselineRow = {
   sample_days: number;
 };
 
+export type ForecastStockoutRow = {
+  shift_date: string;
+  location_id: string;
+  product_id: string;
+  lost_hours: number;
+  stocked_out_hour_wib?: number | null;
+};
+
 export type ForecastInputs = {
   sales_by_day: ForecastSalesDayRow[];
   active_sale_dates: ForecastActiveDateRow[];
@@ -53,6 +61,7 @@ export type ForecastInputs = {
   in_transit: ForecastInTransitRow[];
   holidays: HolidayEntry[];
   baselines?: ForecastBaselineRow[];
+  stockouts?: ForecastStockoutRow[];
 };
 
 export type ForecastLocation = {
@@ -104,6 +113,7 @@ export type OutletAllocation = {
   finalQty: number;
   isOverridden: boolean;
   forecastSource: ForecastSource;
+  stockoutCount: number;
 };
 
 export type ForecastProductRow = {
@@ -285,6 +295,16 @@ export function getDefaultProductionSession(now: Date = new Date()): {
 
 const BLEND_FULL_LIVE_SAMPLES = 4;
 
+export function computeStockoutUpliftFactor(
+  shift: ProductionShift,
+  lostHours: number,
+): number {
+  if (!Number.isFinite(lostHours) || lostHours < 1) return 1;
+  const openHours = shift === "morning" ? 8 : 7;
+  const activeHours = Math.max(1.5, openHours - lostHours);
+  return Math.min(1.35, openHours / activeHours);
+}
+
 /**
  * Menghitung rencana produksi per produk & rincian per outlet menggunakan
  * Weighted Moving Average berbobot resensi (decay 0.8/minggu), membaurkan
@@ -302,6 +322,7 @@ export function computeProductionPlan(params: {
   holidayBoosterPct: number;
   morningSharePct?: number;
   subtractCpStock: boolean;
+  adjustForStockouts?: boolean;
   manualOverrides?: Record<string, number>;
 }): ProductionPlan {
   const {
@@ -313,6 +334,7 @@ export function computeProductionPlan(params: {
     inputs,
     manualOverrides,
   } = params;
+  const adjustForStockouts = params.adjustForStockouts !== false;
 
   const bufferPct = Number.isFinite(params.bufferPct)
     ? Math.max(0, Math.min(200, params.bufferPct))
@@ -334,6 +356,17 @@ export function computeProductionPlan(params: {
   for (const s of inputs.sales_by_day) {
     const k = `${s.shift_date}:${s.location_id}:${s.product_id}`;
     salesMap.set(k, (salesMap.get(k) ?? 0) + Number(s.qty ?? 0));
+  }
+
+  const stockoutMap = new Map<string, number>();
+  const stockoutCountMap = new Map<string, number>();
+  for (const so of inputs.stockouts ?? []) {
+    const lost = Number(so.lost_hours ?? 0);
+    if (!Number.isFinite(lost) || lost <= 0) continue;
+    const dayKey = `${so.shift_date}:${so.location_id}:${so.product_id}`;
+    stockoutMap.set(dayKey, (stockoutMap.get(dayKey) ?? 0) + lost);
+    const pairKey = `${so.location_id}:${so.product_id}`;
+    stockoutCountMap.set(pairKey, (stockoutCountMap.get(pairKey) ?? 0) + 1);
   }
 
   const stockMap = new Map<string, number>();
@@ -430,7 +463,13 @@ export function computeProductionPlan(params: {
       let weightTotal = 0;
 
       for (const dw of dateWeights) {
-        const sold = salesMap.get(`${dw.date}:${outlet.id}:${product.id}`) ?? 0;
+        const dayKey = `${dw.date}:${outlet.id}:${product.id}`;
+        const rawSold = salesMap.get(dayKey) ?? 0;
+        const lostHours = stockoutMap.get(dayKey) ?? 0;
+        const sold =
+          adjustForStockouts && rawSold > 0 && lostHours >= 1
+            ? rawSold * computeStockoutUpliftFactor(shift, lostHours)
+            : rawSold;
         weightedQtySum += sold * dw.weight;
         weightTotal += dw.weight;
       }
@@ -466,9 +505,14 @@ export function computeProductionPlan(params: {
           let sumAll = 0;
           let weightAll = 0;
           for (const dw of allDatesWeights) {
-            sumAll +=
-              (salesMap.get(`${dw.date}:${outlet.id}:${product.id}`) ?? 0) *
-              dw.weight;
+            const dayKey = `${dw.date}:${outlet.id}:${product.id}`;
+            const rawSold = salesMap.get(dayKey) ?? 0;
+            const lostHours = stockoutMap.get(dayKey) ?? 0;
+            const sold =
+              adjustForStockouts && rawSold > 0 && lostHours >= 1
+                ? rawSold * computeStockoutUpliftFactor(shift, lostHours)
+                : rawSold;
+            sumAll += sold * dw.weight;
             weightAll += dw.weight;
           }
           if (weightAll > 0) {
@@ -520,6 +564,7 @@ export function computeProductionPlan(params: {
         finalQty,
         isOverridden,
         forecastSource,
+        stockoutCount: stockoutCountMap.get(`${outlet.id}:${product.id}`) ?? 0,
       };
       totalOutletNeed += finalQty;
     }

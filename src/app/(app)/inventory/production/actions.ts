@@ -24,6 +24,7 @@ const EMPTY_FORECAST_INPUTS: ForecastInputs = {
   in_transit: [],
   holidays: [],
   baselines: [],
+  stockouts: [],
 };
 
 export type ProductionHistoryRow = {
@@ -337,6 +338,7 @@ export async function loadProductionForecastAction(input: {
     in_transit: Array.isArray(raw.in_transit) ? raw.in_transit : [],
     holidays: Array.isArray(raw.holidays) ? raw.holidays : [],
     baselines: Array.isArray(raw.baselines) ? raw.baselines : [],
+    stockouts: Array.isArray(raw.stockouts) ? raw.stockouts : [],
   };
 
   if (cfgRes.error) {
@@ -967,4 +969,93 @@ export async function loadOpenRestockRequestsAction(): Promise<{
   });
 
   return { requests };
+}
+
+export type QuickWinsAnalyticsReport = {
+  stockout: {
+    total_events: number;
+    open_count: number;
+    total_lost_hours: number;
+    top_items: Array<{
+      location_id: string;
+      location_code: string | null;
+      location_name: string;
+      product_id: string;
+      sku: string;
+      product_name: string;
+      events_count: number;
+      lost_hours: number;
+    }>;
+  };
+  sales_mix: {
+    regular_qty: number;
+    clearance_qty: number;
+    clearance_avg_discount: number;
+    clearance_tx_count: number;
+    preorder_qty: number;
+    preorder_tx_count: number;
+  };
+  shipping: {
+    internal_ops_count: number;
+    third_party_count: number;
+    unspecified_count: number;
+    total_shipping_cost: number;
+    third_party_avg_cost: number;
+    avg_transit_hours: number;
+  };
+};
+
+export async function loadQuickWinsAnalyticsAction(
+  fromDate: string,
+  toDate: string,
+  locationId?: string,
+): Promise<{ report: QuickWinsAnalyticsReport | null; error?: string }> {
+  await requireAdmin();
+  if (!isValidDateKey(fromDate) || !isValidDateKey(toDate) || toDate < fromDate) {
+    return { report: null, error: "Rentang tanggal tidak valid." };
+  }
+  const cleanLoc = locationId?.trim() || null;
+  if (cleanLoc && !z.string().uuid().safeParse(cleanLoc).success) {
+    return { report: null, error: "Filter lokasi tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fn_inv_quick_wins_analytics", {
+    p_from: fromDate,
+    p_to: toDate,
+    p_location_id: cleanLoc,
+  });
+  if (error) return { report: null, error: error.message };
+
+  const raw = (data ?? {}) as Partial<QuickWinsAnalyticsReport>;
+  return {
+    report: {
+      stockout: {
+        total_events: Number(raw.stockout?.total_events ?? 0),
+        open_count: Number(raw.stockout?.open_count ?? 0),
+        total_lost_hours: Number(raw.stockout?.total_lost_hours ?? 0),
+        top_items: Array.isArray(raw.stockout?.top_items)
+          ? raw.stockout.top_items
+          : [],
+      },
+      sales_mix: {
+        regular_qty: Number(raw.sales_mix?.regular_qty ?? 0),
+        clearance_qty: Number(raw.sales_mix?.clearance_qty ?? 0),
+        clearance_avg_discount: Number(
+          raw.sales_mix?.clearance_avg_discount ?? 0,
+        ),
+        clearance_tx_count: Number(raw.sales_mix?.clearance_tx_count ?? 0),
+        preorder_qty: Number(raw.sales_mix?.preorder_qty ?? 0),
+        preorder_tx_count: Number(raw.sales_mix?.preorder_tx_count ?? 0),
+      },
+      shipping: {
+        internal_ops_count: Number(raw.shipping?.internal_ops_count ?? 0),
+        third_party_count: Number(raw.shipping?.third_party_count ?? 0),
+        unspecified_count: Number(raw.shipping?.unspecified_count ?? 0),
+        total_shipping_cost: Number(raw.shipping?.total_shipping_cost ?? 0),
+        third_party_avg_cost: Number(raw.shipping?.third_party_avg_cost ?? 0),
+        avg_transit_hours: Number(raw.shipping?.avg_transit_hours ?? 0),
+      },
+    },
+  };
 }

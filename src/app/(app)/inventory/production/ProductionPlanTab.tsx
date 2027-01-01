@@ -536,6 +536,8 @@ export function ProductionPlanTab({
   onChangeSubtractCpStock,
   roundToLoyang,
   onChangeRoundToLoyang,
+  adjustForStockouts,
+  onChangeAdjustForStockouts,
   manualOverrides,
   onChangeManualOverrides,
   productionOverrides,
@@ -567,6 +569,8 @@ export function ProductionPlanTab({
   onChangeSubtractCpStock: (v: boolean) => void;
   roundToLoyang: boolean;
   onChangeRoundToLoyang: (v: boolean) => void;
+  adjustForStockouts: boolean;
+  onChangeAdjustForStockouts: (v: boolean) => void;
   manualOverrides: Record<string, number>;
   onChangeManualOverrides: React.Dispatch<
     React.SetStateAction<Record<string, number>>
@@ -682,6 +686,7 @@ export function ProductionPlanTab({
         holidayBoosterPct,
         morningSharePct: kitchenConfig.morningSharePct,
         subtractCpStock,
+        adjustForStockouts,
         manualOverrides,
       }),
     [
@@ -695,6 +700,7 @@ export function ProductionPlanTab({
       holidayBoosterPct,
       kitchenConfig.morningSharePct,
       subtractCpStock,
+      adjustForStockouts,
       manualOverrides,
     ],
   );
@@ -1417,6 +1423,16 @@ export function ProductionPlanTab({
               />
               <span>Hanya yang perlu diproduksi</span>
             </label>
+            <label htmlFor="plan-adjust-stockouts" className="inline-flex cursor-pointer items-center gap-2">
+              <input
+                id="plan-adjust-stockouts"
+                type="checkbox"
+                className="h-4 w-4 rounded accent-brand"
+                checked={adjustForStockouts}
+                onChange={(e) => onChangeAdjustForStockouts(e.target.checked)}
+              />
+              <span>Koreksi hari stockout (+maks 35%)</span>
+            </label>
           </div>
         </div>
       </div>
@@ -1698,6 +1714,14 @@ export function ProductionPlanTab({
                             style={{ color: "var(--muted)" }}
                           >
                             S:{alloc?.currentStock ?? 0} O:{alloc?.inTransitQty ?? 0}
+                            {alloc && alloc.stockoutCount > 0 && (
+                              <span
+                                className="ml-1 font-semibold text-amber-700 dark:text-amber-300"
+                                title="Jumlah sesi historis mengalami stockout"
+                              >
+                                SO:{alloc.stockoutCount}x
+                              </span>
+                            )}
                           </div>
                         </td>
                       );

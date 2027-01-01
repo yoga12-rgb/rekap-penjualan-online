@@ -83,6 +83,7 @@ describe("inventory/transfers/actions", () => {
       createTransferAction,
       rejectTransferAction,
       shipTransferAction,
+      updateTransferShippingAction,
     } = await import("./actions");
 
     const createRes = await createTransferAction({
@@ -101,22 +102,43 @@ describe("inventory/transfers/actions", () => {
       p_items: [{ source_batch_id: BATCH_ID, quantity: 5 }],
     });
 
-    await shipTransferAction(TRANSFER_ID, "Budi", "morning");
+    await shipTransferAction(TRANSFER_ID, "Budi", "morning", "third_party", 35000);
     expect(rpcMock).toHaveBeenCalledWith("fn_inv_ship_transfer", {
       p_transfer_id: TRANSFER_ID,
       p_courier_name: "Budi",
       p_delivery_session: "morning",
+      p_delivery_method: "third_party",
+      p_shipping_cost: 35000,
     });
 
     await bulkShipTransfersAction({
       transfer_ids: [TRANSFER_ID],
       courier_name: "Andi",
       delivery_session: "afternoon",
+      delivery_method: "internal_ops",
+      shipping_cost: 0,
     });
     expect(rpcMock).toHaveBeenCalledWith("fn_inv_ship_transfers_bulk", {
       p_transfer_ids: [TRANSFER_ID],
       p_courier_name: "Andi",
       p_delivery_session: "afternoon",
+      p_delivery_method: "internal_ops",
+      p_shipping_cost: 0,
+    });
+
+    await updateTransferShippingAction({
+      transfer_id: TRANSFER_ID,
+      delivery_method: "third_party",
+      courier_name: "Lalamove",
+      delivery_session: "afternoon",
+      shipping_cost: 42000,
+    });
+    expect(rpcMock).toHaveBeenCalledWith("fn_inv_update_transfer_shipping", {
+      p_transfer_id: TRANSFER_ID,
+      p_delivery_method: "third_party",
+      p_courier_name: "Lalamove",
+      p_delivery_session: "afternoon",
+      p_shipping_cost: 42000,
     });
 
     await confirmTransferAction(TRANSFER_ID, [

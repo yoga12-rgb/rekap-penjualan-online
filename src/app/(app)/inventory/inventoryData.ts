@@ -363,6 +363,7 @@ export type InvRebalancingSuggestion = {
   toLabel: string;
   toQty: number;
   suggestedQty: number;
+  estSavedValueRp?: number;
 };
 
 export function computeRebalancingSuggestions(
@@ -385,6 +386,7 @@ export function computeRebalancingSuggestions(
   }>,
   nowMs: number = Date.now(),
   expiringWindowHours = 36,
+  unitHppByProductId?: Map<string, number>,
 ): InvRebalancingSuggestion[] {
   const retailOutlets = outlets.filter(
     (o) => o.is_active && o.location_type === "outlet",
@@ -448,6 +450,12 @@ export function computeRebalancingSuggestions(
       const suggestedQty = Math.min(maxGive, desired);
       if (suggestedQty < 1) continue;
 
+      const unitHpp = unitHppByProductId?.get(prod.id);
+      const estSavedValueRp =
+        typeof unitHpp === "number" && Number.isFinite(unitHpp) && unitHpp > 0
+          ? Math.round(suggestedQty * unitHpp)
+          : undefined;
+
       suggestions.push({
         key: `${prod.id}:${donor.outlet.id}:${def.outlet.id}`,
         productId: prod.id,
@@ -462,6 +470,7 @@ export function computeRebalancingSuggestions(
         toLabel: labelOf(def.outlet),
         toQty: def.qty,
         suggestedQty,
+        ...(estSavedValueRp !== undefined ? { estSavedValueRp } : {}),
       });
     }
   }

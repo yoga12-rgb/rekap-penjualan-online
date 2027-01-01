@@ -3,6 +3,7 @@ import {
   buildProductionPlanCsv,
   classifyJakartaDate,
   computeProductionPlan,
+  computeStockoutUpliftFactor,
   filterProductionPlanCategories,
   filterProductionPlanProducts,
   formatProductionWhatsApp,
@@ -223,6 +224,7 @@ describe("productionForecast", () => {
               finalQty: 2,
               isOverridden: false,
               forecastSource: "live",
+              stockoutCount: 0,
             },
           },
           totalOutletNeed: 2,
@@ -235,5 +237,60 @@ describe("productionForecast", () => {
     );
     expect(csv).toContain("\"'=HYPERLINK(\"\"evil\"\")\"");
     expect(csv).toContain(",4");
+  });
+
+  it("applies capped stockout uplift when enabled and disables it when toggled off", () => {
+    expect(computeStockoutUpliftFactor("morning", 0.5)).toBe(1);
+    expect(computeStockoutUpliftFactor("morning", 2)).toBeCloseTo(8 / 6, 3);
+    expect(computeStockoutUpliftFactor("morning", 6)).toBe(1.35);
+    expect(computeStockoutUpliftFactor("afternoon", 5)).toBe(1.35);
+
+    const inputs: ForecastInputs = {
+      sales_by_day: [
+        { shift_date: "2027-01-04", location_id: "o1", product_id: "p-so", qty: 10 },
+      ],
+      active_sale_dates: [{ shift_date: "2027-01-04", location_id: "o1" }],
+      outlet_stock: [],
+      in_transit: [],
+      holidays: [],
+      stockouts: [
+        {
+          shift_date: "2027-01-04",
+          location_id: "o1",
+          product_id: "p-so",
+          lost_hours: 4,
+        },
+      ],
+    };
+
+    const withUplift = computeProductionPlan({
+      targetDate: "2027-01-05",
+      shift: "morning",
+      outlets: [OUTLETS[0]],
+      centralKitchenIds: ["cp1"],
+      products: PRODUCTS,
+      inputs,
+      bufferPct: 0,
+      holidayBoosterPct: 0,
+      subtractCpStock: false,
+      adjustForStockouts: true,
+    });
+    expect(withUplift.rows[0].allocations.o1.baseForecast).toBeCloseTo(13.5, 2);
+    expect(withUplift.rows[0].allocations.o1.stockoutCount).toBe(1);
+
+    const withoutUplift = computeProductionPlan({
+      targetDate: "2027-01-05",
+      shift: "morning",
+      outlets: [OUTLETS[0]],
+      centralKitchenIds: ["cp1"],
+      products: PRODUCTS,
+      inputs,
+      bufferPct: 0,
+      holidayBoosterPct: 0,
+      subtractCpStock: false,
+      adjustForStockouts: false,
+    });
+    expect(withoutUplift.rows[0].allocations.o1.baseForecast).toBeCloseTo(10, 2);
+    expect(withoutUplift.rows[0].allocations.o1.stockoutCount).toBe(1);
   });
 });

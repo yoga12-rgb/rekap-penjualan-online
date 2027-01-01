@@ -45,6 +45,7 @@ import {
   deleteNationalHolidayAction,
   editProductionQtyAction,
   loadProductionForecastAction,
+  loadQuickWinsAnalyticsAction,
   recordProductionBatchAction,
   recordStockEntryAction,
   saveKitchenOrderConfigAction,
@@ -293,5 +294,83 @@ describe("production actions", () => {
       "fn_inv_create_transfers_bulk",
       expect.objectContaining({ p_from_location_id: LOC_ID }),
     );
+  });
+
+  it("passes stockouts from forecast RPC and loads quick wins analytics for admin", async () => {
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        sales_by_day: [],
+        active_sale_dates: [],
+        outlet_stock: [],
+        in_transit: [],
+        holidays: [],
+        baselines: [],
+        stockouts: [
+          {
+            shift_date: "2027-01-04",
+            location_id: LOC_ID,
+            product_id: PROD_1,
+            lost_hours: 3,
+          },
+        ],
+      },
+      error: null,
+    });
+    mockFrom.mockImplementation(() => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+        }),
+      }),
+    }));
+
+    const forecast = await loadProductionForecastAction({
+      targetDate: "2027-01-05",
+      shift: "morning",
+      lookbackDays: 56,
+    });
+    expect(forecast.inputs.stockouts).toHaveLength(1);
+
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        stockout: {
+          total_events: 4,
+          open_count: 1,
+          total_lost_hours: 9.5,
+          top_items: [],
+        },
+        sales_mix: {
+          regular_qty: 100,
+          clearance_qty: 12,
+          clearance_avg_discount: 20,
+          clearance_tx_count: 5,
+          preorder_qty: 30,
+          preorder_tx_count: 2,
+        },
+        shipping: {
+          internal_ops_count: 6,
+          third_party_count: 4,
+          unspecified_count: 0,
+          total_shipping_cost: 160000,
+          third_party_avg_cost: 40000,
+          avg_transit_hours: 1.8,
+        },
+      },
+      error: null,
+    });
+
+    const analytics = await loadQuickWinsAnalyticsAction(
+      "2027-01-01",
+      "2027-01-07",
+      "",
+    );
+    expect(analytics.error).toBeUndefined();
+    expect(analytics.report?.shipping.total_shipping_cost).toBe(160000);
+    expect(analytics.report?.sales_mix.preorder_qty).toBe(30);
+    expect(mockRpc).toHaveBeenCalledWith("fn_inv_quick_wins_analytics", {
+      p_from: "2027-01-01",
+      p_to: "2027-01-07",
+      p_location_id: null,
+    });
   });
 });

@@ -9,6 +9,7 @@ import type { CachedLocationRow } from "@/lib/mastersCache";
 import { cn, formatIDR } from "@/lib/utils";
 import type {
   PlanVsActualActuals,
+  QuickWinsAnalyticsReport,
   WasteValuationReport,
 } from "./actions";
 import { computePlanVsActualRows } from "./productionAnalytics";
@@ -30,6 +31,7 @@ export function ProductionAnalyticsTab({
   actualsLoading,
   onReloadActuals,
   wasteReport,
+  quickWinsReport,
   wasteLoading,
   wasteError,
   onLoadWaste,
@@ -42,6 +44,7 @@ export function ProductionAnalyticsTab({
   actualsLoading: boolean;
   onReloadActuals: () => void;
   wasteReport: WasteValuationReport | null;
+  quickWinsReport: QuickWinsAnalyticsReport | null;
   wasteLoading: boolean;
   wasteError: string | null;
   onLoadWaste: (fromDate: string, toDate: string, locationId: string) => void;
@@ -447,6 +450,144 @@ export function ProductionAnalyticsTab({
                 </div>
               )}
             </>
+          )}
+        </section>
+      )}
+
+      {isAdmin && quickWinsReport && (
+        <section className="card p-4 space-y-3.5">
+          <div>
+            <h2 className="text-base font-semibold">
+              Analitik Operasional: Stockout, Clearance &amp; Ongkir
+            </h2>
+            <p className="text-xs" style={{ color: "var(--muted)" }}>
+              Mengikuti rentang tanggal &amp; filter lokasi yang dipilih di
+              atas.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+              <div
+                className="text-[11px] font-semibold uppercase"
+                style={{ color: "var(--muted)" }}
+              >
+                Stockout &amp; Jam Kosong
+              </div>
+              <div className="mt-0.5 text-lg sm:text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
+                {quickWinsReport.stockout.total_events.toLocaleString("id-ID")}x
+              </div>
+              <div
+                className="mt-0.5 text-xs tabular-nums"
+                style={{ color: "var(--muted)" }}
+              >
+                {quickWinsReport.stockout.total_lost_hours.toFixed(1)} jam ·{" "}
+                {quickWinsReport.stockout.open_count} aktif
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+              <div
+                className="text-[11px] font-semibold uppercase"
+                style={{ color: "var(--muted)" }}
+              >
+                Penjualan Clearance FEFO
+              </div>
+              <div className="mt-0.5 text-lg sm:text-xl font-bold tabular-nums">
+                {quickWinsReport.sales_mix.clearance_qty.toLocaleString("id-ID")}{" "}
+                <span className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
+                  unit
+                </span>
+              </div>
+              <div
+                className="mt-0.5 text-xs tabular-nums"
+                style={{ color: "var(--muted)" }}
+              >
+                Rata-rata diskon{" "}
+                {quickWinsReport.sales_mix.clearance_avg_discount.toFixed(1)}% ·{" "}
+                {quickWinsReport.sales_mix.clearance_tx_count} trx
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+              <div
+                className="text-[11px] font-semibold uppercase"
+                style={{ color: "var(--muted)" }}
+              >
+                Pre-Order Terisolasi
+              </div>
+              <div className="mt-0.5 text-lg sm:text-xl font-bold tabular-nums">
+                {quickWinsReport.sales_mix.preorder_qty.toLocaleString("id-ID")}{" "}
+                <span className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
+                  unit
+                </span>
+              </div>
+              <div
+                className="mt-0.5 text-xs tabular-nums"
+                style={{ color: "var(--muted)" }}
+              >
+                {quickWinsReport.sales_mix.preorder_tx_count} order di luar
+                baseline
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-50/90 p-3 dark:bg-slate-800/45">
+              <div
+                className="text-[11px] font-semibold uppercase"
+                style={{ color: "var(--muted)" }}
+              >
+                Ongkir Jasa Kirim
+              </div>
+              <div className="mt-0.5 text-lg sm:text-xl font-bold tabular-nums">
+                {formatIDR(quickWinsReport.shipping.total_shipping_cost)}
+              </div>
+              <div
+                className="mt-0.5 text-xs tabular-nums"
+                style={{ color: "var(--muted)" }}
+              >
+                Ops {quickWinsReport.shipping.internal_ops_count}x · Jasa Kirim{" "}
+                {quickWinsReport.shipping.third_party_count}x · Transit{" "}
+                {quickWinsReport.shipping.avg_transit_hours.toFixed(1)}j
+              </div>
+            </div>
+          </div>
+
+          {quickWinsReport.stockout.top_items.length > 0 ? (
+            <div className="rounded-xl bg-slate-50/90 p-3 space-y-2 dark:bg-slate-800/45">
+              <div
+                className="text-xs font-semibold uppercase"
+                style={{ color: "var(--muted)" }}
+              >
+                Top Outlet &amp; Produk Sering Stockout
+              </div>
+              <ul className="space-y-1.5 text-xs tabular-nums">
+                {quickWinsReport.stockout.top_items.map((item) => (
+                  <li
+                    key={`${item.location_id}:${item.product_id}`}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="truncate">
+                      <strong>
+                        {item.location_code
+                          ? `${item.location_code} · ${item.location_name}`
+                          : item.location_name}
+                      </strong>{" "}
+                      — {item.sku} {item.product_name}
+                    </span>
+                    <span className="shrink-0 font-semibold text-red-600 dark:text-red-400">
+                      {item.events_count}x · {item.lost_hours.toFixed(1)} jam
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <EmptyState
+              embedded
+              icon={BarChart3}
+              title="Belum ada kejadian stockout di periode ini"
+              description="Kejadian otomatis tercatat saat stok layak jual habis atau saat kasir melaporkan stok habis."
+            />
           )}
         </section>
       )}

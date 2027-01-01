@@ -38,8 +38,11 @@ import {
   buildSalePayloadFromCart,
   canVoidSale,
   getCartItemTotalQty,
+  getRecommendedClearanceDiscount,
   partitionProductBatches,
+  SALE_TYPE_LABELS,
   validateCartAgainstStock,
+  type InvSaleType,
   type SaleCartItem,
   type SaleHistoryRow,
 } from "./salesUtils";
@@ -92,6 +95,8 @@ export function InventorySalesClient({
     currentWibLocalValue(),
   );
   const [notes, setNotes] = useState("");
+  const [saleType, setSaleType] = useState<InvSaleType>("regular");
+  const [clearanceDiscount, setClearanceDiscount] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
@@ -315,11 +320,17 @@ export function InventorySalesClient({
     }
 
     const occurredValue = isAdmin ? occurredAtLocal : currentWibLocalValue();
+    const parsedDisc =
+      saleType === "clearance"
+        ? Math.max(0, Math.min(100, Number(clearanceDiscount) || 0))
+        : 0;
     setSubmitting(true);
     const res = await createInventorySaleAction({
       location_id: selectedOutletId,
       occurred_at: occurredValue,
       notes: notes.trim() || null,
+      sale_type: saleType,
+      discount_percent: parsedDisc,
       items: buildSalePayloadFromCart(cart),
     });
     setSubmitting(false);
@@ -331,6 +342,8 @@ export function InventorySalesClient({
     toast("Penjualan stok berhasil dicatat (FEFO).", "success");
     setCart([]);
     setNotes("");
+    setSaleType("regular");
+    setClearanceDiscount("");
     setMobileCartOpen(false);
     router.refresh();
     void refreshHistory(historyDate, historyOutletFilter);
@@ -455,6 +468,73 @@ export function InventorySalesClient({
           })}
         </ul>
       )}
+
+      <div className="space-y-1.5">
+        <span className="label">Tipe Penjualan</span>
+        <div
+          role="tablist"
+          aria-label="Tipe penjualan stok"
+          className="grid grid-cols-3 gap-1 rounded-xl p-1"
+          style={{ backgroundColor: "var(--hover)" }}
+        >
+          {(["regular", "preorder_corporate", "clearance"] as const).map(
+            (type) => (
+              <button
+                key={type}
+                type="button"
+                role="tab"
+                aria-selected={saleType === type}
+                onClick={() => {
+                  setSaleType(type);
+                  if (type === "clearance" && !clearanceDiscount.trim()) {
+                    const suggested = getRecommendedClearanceDiscount(
+                      cart,
+                      productById,
+                    );
+                    if (suggested > 0) {
+                      setClearanceDiscount(String(Math.round(suggested)));
+                    }
+                  }
+                }}
+                className={cn(
+                  "rounded-lg px-2 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                  saleType === type
+                    ? "bg-brand text-white"
+                    : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                )}
+              >
+                {type === "preorder_corporate"
+                  ? "Pre-Order"
+                  : SALE_TYPE_LABELS[type]}
+              </button>
+            ),
+          )}
+        </div>
+        {saleType === "preorder_corporate" && (
+          <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+            Dikecualikan dari rata-rata forecast ritel harian.
+          </p>
+        )}
+        {saleType === "clearance" && (
+          <div className="pt-1">
+            <label htmlFor="sale-clearance-discount" className="label">
+              Diskon Clearance (%)
+            </label>
+            <input
+              id="sale-clearance-discount"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={100}
+              step="any"
+              className="input mt-1 h-9 text-xs tabular-nums"
+              placeholder="Mis. 20"
+              value={clearanceDiscount}
+              onChange={(e) => setClearanceDiscount(e.target.value)}
+            />
+          </div>
+        )}
+      </div>
 
       {isAdmin && (
         <div>
@@ -742,11 +822,34 @@ export function InventorySalesClient({
                           </span>
                         </div>
                         {isSoonExp && hoursLeft !== null && (
-                          <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                            {formatHoursLeftLabel(hoursLeft)}
-                            {product.expiry_discount_percent > 0
-                              ? ` · Saran diskon ${Math.round(product.expiry_discount_percent)}%`
-                              : ""}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                              {formatHoursLeftLabel(hoursLeft)}
+                              {product.expiry_discount_percent > 0
+                                ? ` · Saran diskon ${Math.round(product.expiry_discount_percent)}%`
+                                : ""}
+                            </span>
+                            {sellable > 0 && (
+                              <button
+                                type="button"
+                                className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-900/60"
+                                onClick={() => {
+                                  adjustFefoQty(product.id, 1);
+                                  setSaleType("clearance");
+                                  if (product.expiry_discount_percent > 0) {
+                                    setClearanceDiscount(
+                                      String(
+                                        Math.round(
+                                          product.expiry_discount_percent,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }}
+                              >
+                                Clearance
+                              </button>
+                            )}
                           </div>
                         )}
                         {expiredQty > 0 && (
@@ -855,7 +958,74 @@ export function InventorySalesClient({
                   }}
                 />
               </div>
-              {isAdmin && (
+              <div className="space-y-1.5">
+        <span className="label">Tipe Penjualan</span>
+        <div
+          role="tablist"
+          aria-label="Tipe penjualan stok"
+          className="grid grid-cols-3 gap-1 rounded-xl p-1"
+          style={{ backgroundColor: "var(--hover)" }}
+        >
+          {(["regular", "preorder_corporate", "clearance"] as const).map(
+            (type) => (
+              <button
+                key={type}
+                type="button"
+                role="tab"
+                aria-selected={saleType === type}
+                onClick={() => {
+                  setSaleType(type);
+                  if (type === "clearance" && !clearanceDiscount.trim()) {
+                    const suggested = getRecommendedClearanceDiscount(
+                      cart,
+                      productById,
+                    );
+                    if (suggested > 0) {
+                      setClearanceDiscount(String(Math.round(suggested)));
+                    }
+                  }
+                }}
+                className={cn(
+                  "rounded-lg px-2 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                  saleType === type
+                    ? "bg-brand text-white"
+                    : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                )}
+              >
+                {type === "preorder_corporate"
+                  ? "Pre-Order"
+                  : SALE_TYPE_LABELS[type]}
+              </button>
+            ),
+          )}
+        </div>
+        {saleType === "preorder_corporate" && (
+          <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+            Dikecualikan dari rata-rata forecast ritel harian.
+          </p>
+        )}
+        {saleType === "clearance" && (
+          <div className="pt-1">
+            <label htmlFor="sale-clearance-discount" className="label">
+              Diskon Clearance (%)
+            </label>
+            <input
+              id="sale-clearance-discount"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={100}
+              step="any"
+              className="input mt-1 h-9 text-xs tabular-nums"
+              placeholder="Mis. 20"
+              value={clearanceDiscount}
+              onChange={(e) => setClearanceDiscount(e.target.value)}
+            />
+          </div>
+        )}
+      </div>
+
+      {isAdmin && (
                 <div>
                   <label htmlFor="hist-outlet" className="label">
                     Outlet
@@ -931,6 +1101,22 @@ export function InventorySalesClient({
                         )}
                       </div>
                       <div className="rounded-xl bg-slate-50/90 p-2.5 space-y-0.5 dark:bg-slate-800/45">
+                        {sale.sale_type !== "regular" && (
+                          <div className="pb-1">
+                            <span
+                              className={cn(
+                                "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                sale.sale_type === "clearance"
+                                  ? "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+                                  : "bg-sky-50 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200",
+                              )}
+                            >
+                              {sale.sale_type === "clearance"
+                                ? `Clearance${sale.discount_percent > 0 ? ` -${Math.round(sale.discount_percent)}%` : ""}`
+                                : "Pre-Order"}
+                            </span>
+                          </div>
+                        )}
                         {sale.items.map((it, idx) => (
                           <div key={`${it.product_id}-${idx}`} className="flex justify-between gap-2">
                             <span className="truncate">{it.product_name}</span>
@@ -994,6 +1180,22 @@ export function InventorySalesClient({
                           </td>
                           <td>{sale.location_name}</td>
                           <td className="text-xs space-y-0.5">
+                            {sale.sale_type !== "regular" && (
+                              <div className="pb-0.5">
+                                <span
+                                  className={cn(
+                                    "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                    sale.sale_type === "clearance"
+                                      ? "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+                                      : "bg-sky-50 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200",
+                                  )}
+                                >
+                                  {sale.sale_type === "clearance"
+                                    ? `Clearance${sale.discount_percent > 0 ? ` -${Math.round(sale.discount_percent)}%` : ""}`
+                                    : "Pre-Order"}
+                                </span>
+                              </div>
+                            )}
                             {sale.items.map((it, idx) => (
                               <div key={`${it.product_id}-${idx}`}>
                                 <strong>{it.quantity}</strong> {it.unit}{" "}

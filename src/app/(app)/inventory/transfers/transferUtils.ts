@@ -168,6 +168,25 @@ export const DELIVERY_SESSION_LABELS: Record<"morning" | "afternoon", string> =
     afternoon: "Sesi Sore",
   };
 
+export type InvDeliveryMethod = "internal_ops" | "third_party";
+
+export const DELIVERY_METHOD_LABELS: Record<InvDeliveryMethod, string> = {
+  internal_ops: "Tim Operasional",
+  third_party: "Jasa Kirim",
+};
+
+export function splitShippingCostEqually(
+  totalCost: number,
+  count: number,
+): number[] {
+  if (!Number.isFinite(count) || count <= 0) return [];
+  const rounded = Math.max(0, Math.round(Number.isFinite(totalCost) ? totalCost : 0));
+  if (rounded <= 0) return Array.from({ length: count }, () => 0);
+  const base = Math.floor(rounded / count);
+  const rem = rounded - base * count;
+  return Array.from({ length: count }, (_, idx) => (idx === 0 ? base + rem : base));
+}
+
 export function isDelayedInTransit(
   status: InvTransferStatus,
   shippedAt: string | null | undefined,
@@ -210,6 +229,8 @@ export type PackingListTransferInput = {
 export function buildCourierPackingListText(params: {
   courierName?: string | null;
   deliverySession?: "morning" | "afternoon" | null;
+  deliveryMethod?: InvDeliveryMethod | null;
+  shippingCost?: number | null;
   transfers: ReadonlyArray<PackingListTransferInput>;
 }): string {
   const agg = new Map<
@@ -232,11 +253,23 @@ export function buildCourierPackingListText(params: {
   }
 
   const lines: string[] = ["*SURAT JALAN / PACKING LIST KURIR*"];
+  if (params.deliveryMethod) {
+    lines.push(`Metode: ${DELIVERY_METHOD_LABELS[params.deliveryMethod]}`);
+  }
   if (params.courierName?.trim()) {
     lines.push(`Kurir: *${params.courierName.trim()}*`);
   }
   if (params.deliverySession) {
     lines.push(`Sesi: ${DELIVERY_SESSION_LABELS[params.deliverySession]}`);
+  }
+  if (
+    typeof params.shippingCost === "number" &&
+    Number.isFinite(params.shippingCost) &&
+    params.shippingCost > 0
+  ) {
+    lines.push(
+      `Ongkir: Rp ${Math.round(params.shippingCost).toLocaleString("id-ID")}`,
+    );
   }
   lines.push(`Total Surat: ${params.transfers.length} outlet`, "");
   lines.push("*REKAP MUATAN GABUNGAN*");

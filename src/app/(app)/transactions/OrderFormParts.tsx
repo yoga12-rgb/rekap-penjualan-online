@@ -235,6 +235,53 @@ export function FakeOrderSection({
   );
 }
 
+export function PreorderOrderSwitch({
+  id,
+  checked,
+  onToggle,
+  disabled = false,
+}: {
+  id: string;
+  checked: boolean;
+  onToggle: (next: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-3">
+        <label
+          htmlFor={id}
+          className="cursor-pointer text-sm font-semibold text-[color:var(--fg)]"
+        >
+          Pre-Order / Corporate
+        </label>
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          disabled={disabled}
+          onClick={() => onToggle(!checked)}
+          className={cn(
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)] disabled:cursor-not-allowed disabled:opacity-50",
+            checked ? "bg-sky-600" : "bg-slate-300 dark:bg-slate-600",
+          )}
+        >
+          <span
+            className={cn(
+              "inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform",
+              checked ? "translate-x-5" : "translate-x-0.5",
+            )}
+          />
+        </button>
+      </div>
+      <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+        Order borongan — tidak mengubah baseline forecast harian.
+      </p>
+    </div>
+  );
+}
+
 export function OrderReceiptSummary({
   totals,
 }: {
@@ -316,6 +363,8 @@ export function OrderFormBody({
   onNetIncomeChange,
   isFake,
   onToggleFake,
+  isPreorder = false,
+  onTogglePreorder,
   companyExpense,
   onCompanyExpenseChange,
   totals,
@@ -352,6 +401,8 @@ export function OrderFormBody({
   onNetIncomeChange: (value: string) => void;
   isFake: boolean;
   onToggleFake: (next: boolean) => void;
+  isPreorder?: boolean;
+  onTogglePreorder?: (next: boolean) => void;
   companyExpense: string;
   onCompanyExpenseChange: (value: string) => void;
   totals: OrderTotalsSummary;
@@ -600,9 +651,9 @@ export function OrderFormBody({
             </div>
           </div>
 
-          {/* Fake Order di Mobile */}
+          {/* Fake Order & Pre-Order di Mobile */}
           <div
-            className="border-t pt-3.5 lg:hidden"
+            className="space-y-3 border-t pt-3.5 lg:hidden"
             style={{ borderColor: "var(--border)" }}
           >
             <FakeOrderSection
@@ -614,6 +665,14 @@ export function OrderFormBody({
               totals={totals}
               disabled={pending}
             />
+            {!isFake && onTogglePreorder && (
+              <PreorderOrderSwitch
+                id={`${idPrefix}-mobile-preorder-switch`}
+                checked={isPreorder}
+                onToggle={onTogglePreorder}
+                disabled={pending}
+              />
+            )}
           </div>
         </div>
 
@@ -653,6 +712,15 @@ export function OrderFormBody({
             totals={totals}
             disabled={pending}
           />
+
+          {!isFake && onTogglePreorder && (
+            <PreorderOrderSwitch
+              id={`${idPrefix}-desktop-preorder-switch`}
+              checked={isPreorder}
+              onToggle={onTogglePreorder}
+              disabled={pending}
+            />
+          )}
 
           <div
             className="mt-auto space-y-2 border-t pt-4"

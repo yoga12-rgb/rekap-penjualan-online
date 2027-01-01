@@ -110,21 +110,27 @@ export async function shipTransferAction(
   transferId: string,
   courierName?: string | null,
   deliverySession?: "morning" | "afternoon" | null,
+  deliveryMethod?: "internal_ops" | "third_party" | null,
+  shippingCost?: number | null,
 ) {
   await requireProfile();
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
   }
+  const safeCost = Math.max(0, Math.round(Number(shippingCost ?? 0) || 0));
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("fn_inv_ship_transfer", {
     p_transfer_id: transferId,
     p_courier_name: courierName?.trim() || null,
     p_delivery_session: deliverySession ?? null,
+    p_delivery_method: deliveryMethod ?? null,
+    p_shipping_cost: safeCost,
   });
   if (error) return { error: error.message };
 
   revalidateTransferPaths(transferId);
+  revalidatePath("/inventory/production");
   return { ok: true };
 }
 
@@ -135,6 +141,8 @@ const BulkShipSchema = z.object({
     .max(50, "Maksimal 50 surat sekaligus"),
   courier_name: z.string().trim().max(100).nullable().optional(),
   delivery_session: z.enum(["morning", "afternoon"]).nullable().optional(),
+  delivery_method: z.enum(["internal_ops", "third_party"]).nullable().optional(),
+  shipping_cost: z.coerce.number().min(0, "Ongkir tidak boleh negatif").default(0),
 });
 
 export async function bulkShipTransfersAction(
@@ -153,12 +161,50 @@ export async function bulkShipTransfersAction(
     p_transfer_ids: parsed.data.transfer_ids,
     p_courier_name: parsed.data.courier_name?.trim() || null,
     p_delivery_session: parsed.data.delivery_session ?? null,
+    p_delivery_method: parsed.data.delivery_method ?? null,
+    p_shipping_cost: Math.round(parsed.data.shipping_cost),
   });
 
   if (error) return { error: error.message };
 
   revalidateTransferPaths();
+  revalidatePath("/inventory/production");
   return { ok: true, count: Number(data ?? parsed.data.transfer_ids.length) };
+}
+
+const UpdateTransferShippingSchema = z.object({
+  transfer_id: z.string().uuid("ID transfer tidak valid"),
+  delivery_method: z.enum(["internal_ops", "third_party"]).nullable().optional(),
+  courier_name: z.string().trim().max(100).nullable().optional(),
+  delivery_session: z.enum(["morning", "afternoon"]).nullable().optional(),
+  shipping_cost: z.coerce.number().min(0, "Ongkir tidak boleh negatif").default(0),
+});
+
+export async function updateTransferShippingAction(
+  input: z.input<typeof UpdateTransferShippingSchema>,
+): Promise<{ ok?: true; error?: string }> {
+  await requireProfile();
+  const parsed = UpdateTransferShippingSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ?? "Data pengiriman tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("fn_inv_update_transfer_shipping", {
+    p_transfer_id: parsed.data.transfer_id,
+    p_delivery_method: parsed.data.delivery_method ?? null,
+    p_courier_name: parsed.data.courier_name?.trim() || null,
+    p_delivery_session: parsed.data.delivery_session ?? null,
+    p_shipping_cost: Math.round(parsed.data.shipping_cost),
+  });
+  if (error) return { error: error.message };
+
+  revalidateTransferPaths(parsed.data.transfer_id);
+  revalidatePath("/inventory/production");
+  return { ok: true };
 }
 
 export async function confirmTransferAction(

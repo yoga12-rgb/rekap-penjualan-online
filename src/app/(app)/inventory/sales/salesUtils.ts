@@ -1,6 +1,14 @@
 import { isoToWIBDateKey } from "@/lib/date";
 import type { InvActiveBatchRow } from "../inventoryData";
 
+export type InvSaleType = "regular" | "preorder_corporate" | "clearance";
+
+export const SALE_TYPE_LABELS: Record<InvSaleType, string> = {
+  regular: "Reguler",
+  preorder_corporate: "Pre-Order / Corp",
+  clearance: "Clearance",
+};
+
 export type SaleCartSplit = {
   batch_id: string | null;
   quantity: number;
@@ -15,6 +23,7 @@ export type SaleRpcItem = {
   product_id: string;
   quantity: number;
   override_batch_id: string | null;
+  discount_percent?: number;
 };
 
 export type SaleHistoryItemSummary = {
@@ -31,6 +40,8 @@ export type SaleHistoryRow = {
   location_code: string | null;
   occurred_at: string;
   notes: string | null;
+  sale_type: InvSaleType;
+  discount_percent: number;
   created_by: string | null;
   created_by_name: string | null;
   voided_at: string | null;
@@ -142,6 +153,23 @@ export function validateCartAgainstStock(
     }
   }
   return null;
+}
+
+export function getRecommendedClearanceDiscount(
+  cart: SaleCartItem[],
+  productsById: Map<string, { expiry_discount_percent?: number | null }>,
+): number {
+  let maxDiscount = 0;
+  for (const item of cart) {
+    if (getCartItemTotalQty(item) <= 0) continue;
+    const d = Number(
+      productsById.get(item.product_id)?.expiry_discount_percent ?? 0,
+    );
+    if (Number.isFinite(d) && d > maxDiscount) {
+      maxDiscount = Math.min(100, d);
+    }
+  }
+  return maxDiscount;
 }
 
 export function canVoidSale(

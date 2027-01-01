@@ -272,5 +272,27 @@ describe("inventoryData", () => {
     });
     expect(suggestions.every((s) => s.fromLocationId !== "pro" && s.toLocationId !== "pro")).toBe(true);
     expect(suggestions.every((s) => s.fromLocationId !== "l-off" && s.toLocationId !== "l-off")).toBe(true);
+    expect(suggestions[0].estSavedValueRp).toBeUndefined();
+
+    const valued = computeRebalancingSuggestions(
+      [
+        { product_id: "p-1", location_id: "l-exp", total_qty: 4 },
+        { product_id: "p-1", location_id: "l-zero", total_qty: 0 },
+      ],
+      [
+        {
+          product_id: "p-1",
+          location_id: "l-exp",
+          remaining_qty: 3,
+          expires_at: "2027-01-01T18:00:00.000Z",
+        },
+      ],
+      productsById,
+      outlets,
+      now,
+      36,
+      new Map([["p-1", 18000]]),
+    );
+    expect(valued[0].estSavedValueRp).toBe(36000);
   });
 });

@@ -45,7 +45,7 @@ export default async function InventoryTransfersPage({
   let listQuery = supabase
     .from("inv_transfers")
     .select(
-      "id, code, from_location_id, to_location_id, mode, status, notes, courier_name, delivery_session, created_at, shipped_at, received_at, inv_transfer_items(product_id, quantity, received_qty)",
+      "id, code, from_location_id, to_location_id, mode, status, notes, courier_name, delivery_session, delivery_method, shipping_cost, created_at, shipped_at, received_at, inv_transfer_items(product_id, quantity, received_qty)",
     )
     .order("created_at", { ascending: false })
     .limit(100);
@@ -142,6 +142,12 @@ export default async function InventoryTransfersPage({
         r.delivery_session === "morning" || r.delivery_session === "afternoon"
           ? r.delivery_session
           : null,
+      deliveryMethod:
+        r.delivery_method === "internal_ops" ||
+        r.delivery_method === "third_party"
+          ? r.delivery_method
+          : null,
+      shippingCost: Number(r.shipping_cost ?? 0),
       shippedAt: r.shipped_at ? String(r.shipped_at) : null,
       itemCount: itemsRaw.length,
       totalQty,

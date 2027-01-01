@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSalePayloadFromCart,
   canVoidSale,
+  getRecommendedClearanceDiscount,
   partitionProductBatches,
   validateCartAgainstStock,
 } from "./salesUtils";
@@ -125,5 +126,29 @@ describe("inventory/sales/salesUtils", () => {
         },
       ),
     ).toBe(false);
+  });
+
+  it("recommends the highest expiry discount percent among items in cart", () => {
+    const products = new Map([
+      ["p1", { expiry_discount_percent: 20 }],
+      ["p2", { expiry_discount_percent: 35 }],
+      ["p3", { expiry_discount_percent: 0 }],
+    ]);
+    expect(
+      getRecommendedClearanceDiscount(
+        [
+          { product_id: "p1", splits: [{ batch_id: null, quantity: 1 }] },
+          { product_id: "p2", splits: [{ batch_id: null, quantity: 2 }] },
+        ],
+        products,
+      ),
+    ).toBe(35);
+    expect(
+      getRecommendedClearanceDiscount(
+        [{ product_id: "p3", splits: [{ batch_id: null, quantity: 1 }] }],
+        products,
+      ),
+    ).toBe(0);
+    expect(getRecommendedClearanceDiscount([], products)).toBe(0);
   });
 });

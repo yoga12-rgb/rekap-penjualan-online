@@ -25,10 +25,12 @@ import {
   loadProductionForecastAction,
   loadProductionHistoryAction,
   loadProductionPlanVsActualAction,
+  loadQuickWinsAnalyticsAction,
   loadWasteValuationAction,
   type OpenRestockRequestItem,
   type PlanVsActualActuals,
   type ProductionHistoryRow,
+  type QuickWinsAnalyticsReport,
   type WasteValuationReport,
 } from "./actions";
 import {
@@ -86,6 +88,7 @@ export function ProductionClient({
   initialActuals,
   initialWasteReport,
   initialWasteError,
+  initialQuickWinsReport,
   masterError,
 }: {
   isAdmin: boolean;
@@ -106,6 +109,7 @@ export function ProductionClient({
   initialActuals: PlanVsActualActuals;
   initialWasteReport: WasteValuationReport | null;
   initialWasteError: string | null;
+  initialQuickWinsReport: QuickWinsAnalyticsReport | null;
   masterError: string | null;
 }) {
   const [tab, setTab] = useState<ProductionTabKey>(initialTab);
@@ -122,6 +126,7 @@ export function ProductionClient({
   const [holidayBoosterPct, setHolidayBoosterPct] = useState(10);
   const [subtractCpStock, setSubtractCpStock] = useState(true);
   const [roundToLoyang, setRoundToLoyang] = useState(true);
+  const [adjustForStockouts, setAdjustForStockouts] = useState(true);
   const [manualOverrides, setManualOverrides] = useState<Record<string, number>>(
     {},
   );
@@ -150,6 +155,8 @@ export function ProductionClient({
   const [wasteReport, setWasteReport] = useState<WasteValuationReport | null>(
     initialWasteReport,
   );
+  const [quickWinsReport, setQuickWinsReport] =
+    useState<QuickWinsAnalyticsReport | null>(initialQuickWinsReport);
   const [wasteLoading, setWasteLoading] = useState(false);
   const [wasteError, setWasteError] = useState<string | null>(initialWasteError);
 
@@ -232,6 +239,7 @@ export function ProductionClient({
       holidayBoosterPct,
       morningSharePct: kitchenConfig.morningSharePct,
       subtractCpStock,
+      adjustForStockouts,
       manualOverrides,
     });
     const roundedMap = roundToLoyang
@@ -268,6 +276,7 @@ export function ProductionClient({
     holidayBoosterPct,
     kitchenConfig,
     subtractCpStock,
+    adjustForStockouts,
     manualOverrides,
     roundToLoyang,
     productionOverrides,
@@ -308,13 +317,19 @@ export function ProductionClient({
       if (!isAdmin) return;
       setWasteLoading(true);
       setWasteError(null);
-      const res = await loadWasteValuationAction(fromDate, toDate, locationId);
+      const [res, qwRes] = await Promise.all([
+        loadWasteValuationAction(fromDate, toDate, locationId),
+        loadQuickWinsAnalyticsAction(fromDate, toDate, locationId),
+      ]);
       setWasteLoading(false);
       if (res.error) {
         setWasteError(res.error);
         return;
       }
       setWasteReport(res.report);
+      if (!qwRes.error) {
+        setQuickWinsReport(qwRes.report);
+      }
     },
     [isAdmin],
   );
@@ -461,6 +476,8 @@ export function ProductionClient({
           onChangeSubtractCpStock={setSubtractCpStock}
           roundToLoyang={roundToLoyang}
           onChangeRoundToLoyang={setRoundToLoyang}
+          adjustForStockouts={adjustForStockouts}
+          onChangeAdjustForStockouts={setAdjustForStockouts}
           manualOverrides={manualOverrides}
           onChangeManualOverrides={setManualOverrides}
           productionOverrides={productionOverrides}
@@ -548,6 +565,7 @@ export function ProductionClient({
           actualsLoading={actualsLoading}
           onReloadActuals={() => void fetchActuals(targetDate)}
           wasteReport={wasteReport}
+          quickWinsReport={quickWinsReport}
           wasteLoading={wasteLoading}
           wasteError={wasteError}
           onLoadWaste={(fromDate, toDate, locationId) =>

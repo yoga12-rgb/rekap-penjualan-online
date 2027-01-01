@@ -69,6 +69,7 @@ describe("transactionFormUtils", () => {
         orderNumber: "",
         netIncome: "",
         isFake: false,
+        isPreorder: false,
         companyExpense: "",
         items: [{ key: 999, product_variant_id: "", qty: 1, initial_price: "" }],
       });
@@ -192,6 +193,7 @@ describe("transactionFormUtils", () => {
       expect(isEditOrderDirty(base, { ...base, date: "2026-12-20T13:00" })).toBe(true);
       expect(isEditOrderDirty(base, { ...base, netIncome: "70.000" })).toBe(true);
       expect(isEditOrderDirty(base, { ...base, isFake: true })).toBe(true);
+      expect(isEditOrderDirty(base, { ...base, isPreorder: true })).toBe(true);
       expect(isEditOrderDirty(base, { ...base, companyExpense: "100.000" })).toBe(true);
       expect(
         isEditOrderDirty(base, {

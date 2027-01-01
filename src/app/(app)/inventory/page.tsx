@@ -1,5 +1,5 @@
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
-import { todayWIBKey } from "@/lib/date";
+import { isoToWIBLocalInput, todayWIBKey } from "@/lib/date";
 import {
   getCachedActiveInventoryLocations,
   getCachedInvCategories,
@@ -10,6 +10,7 @@ import {
   InventoryDashboardClient,
   type DelayedTransferAlertItem,
   type OpenRestockRequestCardItem,
+  type OpenStockoutCardItem,
   type TransferLossAlertItem,
 } from "./InventoryDashboardClient";
 import {
@@ -83,6 +84,7 @@ export default async function InventoryDashboardPage() {
     recentLossRes,
     variantsHppRes,
     openRestockRes,
+    openStockoutsRes,
   ] = await Promise.all([
     getCachedActiveInventoryLocations(),
     getCachedInvCategories(),
@@ -121,6 +123,12 @@ export default async function InventoryDashboardPage() {
       .eq("status", "open")
       .order("needed_date", { ascending: true })
       .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("inv_stockout_events")
+      .select("id, location_id, product_id, stocked_out_at, source, notes")
+      .is("restocked_at", null)
+      .order("stocked_out_at", { ascending: false })
       .limit(50),
   ]);
 
@@ -267,6 +275,35 @@ export default async function InventoryDashboardPage() {
     };
   });
 
+  const unitHppByProductId = new Map<string, number>();
+  if (isAdmin) {
+    for (const prod of activeProducts) {
+      if (!prod.variant_id) continue;
+      const hpp = hppByVariantId.get(prod.variant_id);
+      if (hpp && hpp > 0) unitHppByProductId.set(prod.id, hpp);
+    }
+  }
+
+  const openStockouts: OpenStockoutCardItem[] = (
+    (openStockoutsRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((e) => {
+    const locId = String(e.location_id);
+    const prod = allProductsById.get(String(e.product_id));
+    const src = String(e.source ?? "auto_sale");
+    return {
+      id: String(e.id),
+      locationId: locId,
+      locationLabel: locLabel(locId),
+      productId: String(e.product_id),
+      sku: prod?.sku ?? "-",
+      productName: prod?.name ?? "Produk",
+      stockedOutAt: String(e.stocked_out_at),
+      source:
+        src === "auto_online" || src === "manual" ? src : "auto_sale",
+      notes: e.notes ? String(e.notes) : null,
+    };
+  });
+
   const rebalancingSuggestions = isAdmin
     ? computeRebalancingSuggestions(
         stockRows,
@@ -274,6 +311,8 @@ export default async function InventoryDashboardPage() {
         productsById,
         locationsRes.data,
         nowMs,
+        36,
+        unitHppByProductId,
       )
     : [];
 
@@ -284,6 +323,7 @@ export default async function InventoryDashboardPage() {
       myOutletId={myOutletId}
       todayDate={todayDate}
       initialNowMs={nowMs}
+      initialNowWibLocal={isoToWIBLocalInput(new Date(nowMs).toISOString())}
       locations={locationsRes.data}
       categories={categoriesRes.data.filter((c) => c.is_active)}
       activeProducts={activeProducts.map((p) => ({
@@ -299,6 +339,7 @@ export default async function InventoryDashboardPage() {
       delayedTransfers={delayedTransfers}
       recentLossAlerts={recentLossAlerts}
       openRestockRequests={openRestockRequests}
+      openStockouts={openStockouts}
       rebalancingSuggestions={rebalancingSuggestions}
       pendingTransfersCount={pendingTransfersRes.count ?? 0}
       loadError={stockRes.error?.message ?? null}

@@ -20,7 +20,7 @@ import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
 import { compressEvidenceImage } from "@/lib/imageCompress";
 import type { CachedInvProductRow } from "@/lib/mastersCache";
-import { cn } from "@/lib/utils";
+import { cn, formatIDR } from "@/lib/utils";
 import type { InvActiveBatchRow } from "../../inventoryData";
 import {
   cancelTransferAction,
@@ -28,13 +28,16 @@ import {
   rejectTransferAction,
   shipTransferAction,
   updateTransferItemsAction,
+  updateTransferShippingAction,
 } from "../actions";
 import {
+  DELIVERY_METHOD_LABELS,
   DELIVERY_SESSION_LABELS,
   getTransferStatusClass,
   TRANSFER_MODE_LABEL,
   TRANSFER_STATUS_LABEL,
   validatePartialReceiveItems,
+  type InvDeliveryMethod,
   type InvTransferMode,
   type InvTransferStatus,
   type PartialReceiveDraft,
@@ -77,6 +80,8 @@ export type TransferDetailData = {
   notes: string | null;
   courierName: string | null;
   deliverySession: "morning" | "afternoon" | null;
+  deliveryMethod: InvDeliveryMethod | null;
+  shippingCost: number;
   lossPhotos: TransferLossPhotoItem[];
   createdByName: string | null;
   confirmedByName: string | null;
@@ -119,10 +124,17 @@ export function TransferDetailClient({
   const [busy, setBusy] = useState(false);
 
   const [shipModalOpen, setShipModalOpen] = useState(false);
+  const [editShippingOpen, setEditShippingOpen] = useState(false);
   const [courierName, setCourierName] = useState(detail.courierName ?? "");
   const [deliverySession, setDeliverySession] = useState<
     "" | "morning" | "afternoon"
   >(detail.deliverySession ?? "");
+  const [deliveryMethod, setDeliveryMethod] = useState<InvDeliveryMethod>(
+    detail.deliveryMethod ?? "internal_ops",
+  );
+  const [shippingCost, setShippingCost] = useState(
+    detail.shippingCost > 0 ? String(Math.round(detail.shippingCost)) : "",
+  );
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -163,6 +175,9 @@ export function TransferDetailClient({
     detail.mode === "two_way" &&
     detail.status === "pending" &&
     (canSend || isAdmin);
+  const showEditShipping =
+    (detail.status === "in_transit" || detail.status === "received") &&
+    (isAdmin || canSend || canReceive);
   const showCancel =
     (detail.status === "pending" || detail.status === "in_transit") &&
     (canSend || isAdmin);
@@ -220,7 +235,21 @@ export function TransferDetailClient({
   function openShipModal() {
     setCourierName(detail.courierName ?? "");
     setDeliverySession(detail.deliverySession ?? "");
+    setDeliveryMethod(detail.deliveryMethod ?? "internal_ops");
+    setShippingCost(
+      detail.shippingCost > 0 ? String(Math.round(detail.shippingCost)) : "",
+    );
     setShipModalOpen(true);
+  }
+
+  function openEditShippingModal() {
+    setCourierName(detail.courierName ?? "");
+    setDeliverySession(detail.deliverySession ?? "");
+    setDeliveryMethod(detail.deliveryMethod ?? "internal_ops");
+    setShippingCost(
+      detail.shippingCost > 0 ? String(Math.round(detail.shippingCost)) : "",
+    );
+    setEditShippingOpen(true);
   }
 
   function openEditModal() {
@@ -239,6 +268,10 @@ export function TransferDetailClient({
       detail.id,
       courierName.trim() || null,
       deliverySession || null,
+      deliveryMethod,
+      deliveryMethod === "third_party"
+        ? Math.max(0, Math.round(Number(shippingCost) || 0))
+        : 0,
     );
     setBusy(false);
     if ("error" in res && res.error) {
@@ -247,6 +280,29 @@ export function TransferDetailClient({
     }
     toast("Transfer ditandai sedang dikirim.", "success");
     setShipModalOpen(false);
+    router.refresh();
+  }
+
+  async function handleSaveShipping() {
+    if (busy) return;
+    setBusy(true);
+    const res = await updateTransferShippingAction({
+      transfer_id: detail.id,
+      delivery_method: deliveryMethod,
+      courier_name: courierName.trim() || null,
+      delivery_session: deliverySession || null,
+      shipping_cost:
+        deliveryMethod === "third_party"
+          ? Math.max(0, Math.round(Number(shippingCost) || 0))
+          : 0,
+    });
+    setBusy(false);
+    if ("error" in res && res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast("Info kurir & ongkir berhasil diperbarui.", "success");
+    setEditShippingOpen(false);
     router.refresh();
   }
 
@@ -436,6 +492,16 @@ export function TransferDetailClient({
                 Edit Item
               </button>
             )}
+            {showEditShipping && (
+              <button
+                type="button"
+                className="btn-outline h-9 text-xs"
+                onClick={openEditShippingModal}
+              >
+                <Pencil size={14} aria-hidden="true" />
+                Edit Kurir / Ongkir
+              </button>
+            )}
             {showShip && (
               <button
                 type="button"
@@ -509,6 +575,20 @@ export function TransferDetailClient({
               detail.deliverySession
                 ? DELIVERY_SESSION_LABELS[detail.deliverySession]
                 : "-"
+            }
+          />
+          <MetaBlock
+            label="Metode Kirim"
+            value={
+              detail.deliveryMethod
+                ? DELIVERY_METHOD_LABELS[detail.deliveryMethod]
+                : "-"
+            }
+          />
+          <MetaBlock
+            label="Ongkir"
+            value={
+              detail.shippingCost > 0 ? formatIDR(detail.shippingCost) : "Rp 0"
             }
           />
         </div>
@@ -706,19 +786,72 @@ export function TransferDetailClient({
             bersifat opsional.
           </p>
           <div>
+            <span className="label">Metode Pengiriman</span>
+            <div
+              role="tablist"
+              aria-label="Metode pengiriman"
+              className="mt-1 grid grid-cols-2 gap-1 rounded-xl p-1"
+              style={{ backgroundColor: "var(--hover)" }}
+            >
+              {(["internal_ops", "third_party"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={deliveryMethod === m}
+                  onClick={() => {
+                    setDeliveryMethod(m);
+                    if (m === "internal_ops") setShippingCost("");
+                  }}
+                  className={cn(
+                    "rounded-lg py-1.5 text-xs font-semibold transition",
+                    deliveryMethod === m
+                      ? "bg-brand text-white"
+                      : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                  )}
+                >
+                  {DELIVERY_METHOD_LABELS[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
             <label htmlFor="ship-courier" className="label">
-              Nama Kurir (opsional)
+              {deliveryMethod === "third_party"
+                ? "Jasa Kirim / Driver (opsional)"
+                : "Nama Tim Operasional (opsional)"}
             </label>
             <input
               id="ship-courier"
               type="text"
               maxLength={100}
               className="input mt-1 h-9"
-              placeholder="Mis. Pak Budi / Lalamove"
+              placeholder={
+                deliveryMethod === "third_party"
+                  ? "Mis. Lalamove / GoSend"
+                  : "Mis. Tim Ops - Pak Budi"
+              }
               value={courierName}
               onChange={(e) => setCourierName(e.target.value)}
             />
           </div>
+          {deliveryMethod === "third_party" && (
+            <div>
+              <label htmlFor="ship-cost" className="label">
+                Biaya Ongkir (Rp)
+              </label>
+              <input
+                id="ship-cost"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className="input mt-1 h-9 tabular-nums"
+                placeholder="Mis. 35000"
+                value={shippingCost}
+                onChange={(e) => setShippingCost(e.target.value)}
+              />
+            </div>
+          )}
           <div>
             <label htmlFor="ship-session" className="label">
               Sesi Pengiriman (opsional)
@@ -1007,6 +1140,125 @@ export function TransferDetailClient({
               onClick={handleConfirmReceive}
             >
               {busy ? "Menyimpan..." : "Simpan Penerimaan"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={editShippingOpen}
+        onClose={() => !busy && setEditShippingOpen(false)}
+        title="Edit Kurir & Ongkir Aktual"
+        size="md"
+      >
+        <div className="space-y-3.5">
+          <div>
+            <span className="label">Metode Pengiriman</span>
+            <div
+              role="tablist"
+              aria-label="Edit metode pengiriman"
+              className="mt-1 grid grid-cols-2 gap-1 rounded-xl p-1"
+              style={{ backgroundColor: "var(--hover)" }}
+            >
+              {(["internal_ops", "third_party"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={deliveryMethod === m}
+                  onClick={() => {
+                    setDeliveryMethod(m);
+                    if (m === "internal_ops") setShippingCost("");
+                  }}
+                  className={cn(
+                    "rounded-lg py-1.5 text-xs font-semibold transition",
+                    deliveryMethod === m
+                      ? "bg-brand text-white"
+                      : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                  )}
+                >
+                  {DELIVERY_METHOD_LABELS[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="edit-ship-courier" className="label">
+              {deliveryMethod === "third_party"
+                ? "Jasa Kirim / Driver"
+                : "Nama Tim Operasional"}
+            </label>
+            <input
+              id="edit-ship-courier"
+              type="text"
+              maxLength={100}
+              className="input mt-1 h-9"
+              placeholder={
+                deliveryMethod === "third_party"
+                  ? "Mis. Lalamove / GoSend"
+                  : "Mis. Tim Ops - Pak Budi"
+              }
+              value={courierName}
+              onChange={(e) => setCourierName(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="edit-ship-session" className="label">
+              Sesi Pengiriman
+            </label>
+            <select
+              id="edit-ship-session"
+              className="input mt-1 h-9"
+              value={deliverySession}
+              onChange={(e) =>
+                setDeliverySession(
+                  e.target.value === "morning" || e.target.value === "afternoon"
+                    ? e.target.value
+                    : "",
+                )
+              }
+            >
+              <option value="">Belum ditentukan</option>
+              <option value="morning">Sesi Pagi</option>
+              <option value="afternoon">Sesi Sore</option>
+            </select>
+          </div>
+          {deliveryMethod === "third_party" && (
+            <div>
+              <label htmlFor="edit-ship-cost" className="label">
+                Biaya Ongkir Aktual (Rp)
+              </label>
+              <input
+                id="edit-ship-cost"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className="input mt-1 h-9 tabular-nums"
+                placeholder="Mis. 42000"
+                value={shippingCost}
+                onChange={(e) => setShippingCost(e.target.value)}
+              />
+            </div>
+          )}
+          <div
+            className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={busy}
+              onClick={() => setEditShippingOpen(false)}
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void handleSaveShipping()}
+            >
+              {busy ? "Menyimpan..." : "Simpan Info Kirim"}
             </button>
           </div>
         </div>

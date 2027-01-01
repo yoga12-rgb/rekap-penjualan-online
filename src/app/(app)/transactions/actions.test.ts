@@ -131,8 +131,61 @@ describe("transactions/actions", () => {
     expect(insertedRows[0].outlet_id).toBe(OUTLET_KASIR);
     expect(insertedRows[0].order_number).toBe("GF-001");
     expect(insertedRows[0].total_hpp).toBe(24000);
+    expect(insertedRows[0].is_preorder).toBe(false);
     expect(revalidatePathMock).toHaveBeenCalledWith("/transactions");
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("createOrder persists is_preorder for normal orders and forces false on fake orders", async () => {
+    requireProfileMock.mockResolvedValue({
+      id: "u-kasir",
+      role: "kasir",
+      outlet_id: OUTLET_KASIR,
+    });
+    const insertMock = vi.fn(async () => ({ error: null }));
+    fromMock.mockImplementation((table: string) => {
+      if (table === "product_variants") {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [{ id: VARIANT_1, hpp: 12000 }],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === "transactions") return { insert: insertMock };
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const { createOrder } = await import("./actions");
+    await createOrder({
+      outlet_id: OUTLET_KASIR,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 0,
+      is_preorder: true,
+      items: [{ product_variant_id: VARIANT_1, qty: 10, initial_price: 25000 }],
+    });
+    const poRows = (insertMock.mock.calls as unknown[][])[0][0] as Array<
+      Record<string, unknown>
+    >;
+    expect(poRows[0].is_preorder).toBe(true);
+
+    await createOrder({
+      outlet_id: OUTLET_KASIR,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 0,
+      is_fake: true,
+      is_preorder: true,
+      company_expense: 250000,
+      items: [{ product_variant_id: VARIANT_1, qty: 10, initial_price: 25000 }],
+    });
+    const fakeRows = (insertMock.mock.calls as unknown[][])[1][0] as Array<
+      Record<string, unknown>
+    >;
+    expect(fakeRows[0].is_preorder).toBe(false);
   });
 
   it("updateOrder rejects deduction_fee > gross and missing orders", async () => {

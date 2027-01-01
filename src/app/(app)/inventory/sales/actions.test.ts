@@ -76,6 +76,8 @@ describe("inventory/sales/actions", () => {
       location_id: LOC_ID,
       occurred_at: "2027-01-01T10:00",
       notes: "Order kasir",
+      sale_type: "clearance",
+      discount_percent: 25,
       items: [{ product_id: PROD_ID, quantity: 2, override_batch_id: null }],
     });
     expect(saleRes).toEqual({ ok: true, saleId: "sale-uuid-1" });
@@ -83,6 +85,8 @@ describe("inventory/sales/actions", () => {
       p_location_id: LOC_ID,
       p_occurred_at: "2027-01-01T03:00:00.000Z",
       p_notes: "Order kasir",
+      p_sale_type: "clearance",
+      p_discount_percent: 25,
       p_items: [
         {
           product_id: PROD_ID,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getProfile } from "@/lib/auth";
+import { isInventoryEnabledForProfile } from "@/lib/inventoryAccess";
 import { createClient } from "@/lib/supabase/server";
 import {
   isValidDateKey,
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
   const supabase = await createClient();
   const searchParams = new URL(request.url).searchParams;
 
@@ -87,7 +89,7 @@ export async function GET(request: Request) {
       missing_items: unknown[];
     }
   > = {};
-  if (orderIds.length > 0) {
+  if (inventoryEnabled && orderIds.length > 0) {
     const { data: syncRows } = await supabase
       .from("inv_order_sync_status")
       .select("order_id,status,inv_sale_id,missing_items")

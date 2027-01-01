@@ -1,4 +1,5 @@
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import { isoToWIBLocalInput, todayWIBKey } from "@/lib/date";
 import {
   getCachedActiveInventoryLocations,
@@ -28,6 +29,7 @@ function getRequestNowMs() {
 
 export default async function InventoryDashboardPage() {
   const profile = await requireProfile();
+  await requireInventoryPageAccess(profile);
   const isAdmin = profile.role === "super_admin";
   const isCentralKitchen = isCentralKitchenProfile(profile);
   const myOutletId = profile.outlet_id;

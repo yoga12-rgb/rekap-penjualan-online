@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { createClient } from "@/lib/supabase/server";
 
 const DisposalSchema = z.object({
@@ -27,6 +28,8 @@ export type RecordDisposalInput = z.input<typeof DisposalSchema>;
 
 export async function recordDisposalAction(input: RecordDisposalInput) {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = DisposalSchema.safeParse(input);
   if (!parsed.success) {
     return {

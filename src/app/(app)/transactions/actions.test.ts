@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireProfileMock = vi.fn();
+const isInvEnabledMock = vi.fn(async () => true);
+const checkInvAccessMock = vi.fn(async (): Promise<string | null> => null);
 const revalidatePathMock = vi.fn();
 const fromMock = vi.fn();
 const rpcMock = vi.fn();
@@ -15,6 +17,11 @@ vi.mock("next/cache", () => ({
 
 vi.mock("@/lib/auth", () => ({
   requireProfile: requireProfileMock,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  isInventoryEnabledForProfile: isInvEnabledMock,
+  checkInventoryActionAccess: checkInvAccessMock,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -32,6 +39,8 @@ describe("transactions/actions", () => {
     vi.clearAllMocks();
     fromMock.mockReset();
     rpcMock.mockReset();
+    isInvEnabledMock.mockResolvedValue(true);
+    checkInvAccessMock.mockResolvedValue(null);
     rpcMock.mockResolvedValue({ data: { status: "synced", deducted_count: 1, missing_items: [] }, error: null });
   });
 
@@ -280,5 +289,98 @@ describe("transactions/actions", () => {
     const syncRes = await syncOnlineOrderStockAction(ORDER_ID);
     expect(syncRes.ok).toBe(true);
     expect(syncRes.stockSync?.status).toBe("pending_stock");
+  });
+
+  it("skips inventory RPCs, forces is_preorder false, and blocks manual sync when flag is off", async () => {
+    isInvEnabledMock.mockResolvedValue(false);
+    checkInvAccessMock.mockResolvedValue("Fitur inventaris belum diaktifkan.");
+    requireProfileMock.mockResolvedValue({
+      id: "u-kasir",
+      role: "kasir",
+      outlet_id: OUTLET_KASIR,
+      location_type: "outlet",
+    });
+
+    const insertedRows: Array<Record<string, unknown>> = [];
+    const updatedRows: Array<Record<string, unknown>> = [];
+    fromMock.mockImplementation((table: string) => {
+      if (table === "product_variants") {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [{ id: VARIANT_1, hpp: 12000 }],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === "transactions") {
+        return {
+          insert: async (rows: Array<Record<string, unknown>>) => {
+            insertedRows.push(...rows);
+            return { error: null };
+          },
+          select: () => ({
+            eq: async () => ({
+              data: [{ id: "66666666-6666-4666-8666-666666666666" }],
+              error: null,
+            }),
+          }),
+          update: (row: Record<string, unknown>) => ({
+            eq: async () => {
+              updatedRows.push(row);
+              return { error: null };
+            },
+          }),
+          delete: () => ({
+            eq: async () => ({ error: null }),
+            in: async () => ({ error: null }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const { createOrder, updateOrder, deleteOrder, syncOnlineOrderStockAction } =
+      await import("./actions");
+
+    const createRes = await createOrder({
+      outlet_id: OUTLET_KASIR,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 0,
+      is_preorder: true,
+      items: [{ product_variant_id: VARIANT_1, qty: 1, initial_price: 25000 }],
+    });
+    expect(createRes).toMatchObject({ ok: true });
+    expect("stockSync" in createRes).toBe(false);
+    expect(insertedRows[0].is_preorder).toBe(false);
+
+    const updateRes = await updateOrder({
+      order_id: ORDER_ID,
+      outlet_id: OUTLET_KASIR,
+      food_merchant_id: MERCHANT_ID,
+      transaction_date: "2026-12-29T10:00",
+      deduction_fee: 0,
+      is_preorder: true,
+      items: [
+        {
+          id: "66666666-6666-4666-8666-666666666666",
+          product_variant_id: VARIANT_1,
+          qty: 1,
+          initial_price: 25000,
+        },
+      ],
+    });
+    expect(updateRes).toMatchObject({ ok: true });
+    expect(updatedRows).toHaveLength(1);
+    expect("is_preorder" in updatedRows[0]).toBe(false);
+
+    const delRes = await deleteOrder(ORDER_ID);
+    expect(delRes).toEqual({ ok: true });
+    expect(rpcMock).not.toHaveBeenCalled();
+
+    const syncRes = await syncOnlineOrderStockAction(ORDER_ID);
+    expect(syncRes).toEqual({ error: "Fitur inventaris belum diaktifkan." });
   });
 });

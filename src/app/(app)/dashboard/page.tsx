@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { isInventoryEnabledForProfile } from "@/lib/inventoryAccess";
 import {
   getCachedActiveInventoryLocations,
   getCachedInvProducts,
@@ -91,8 +92,9 @@ export default async function DashboardPage({
   searchParams: Promise<SP>;
 }) {
   const profile = await requireProfile();
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
   if (isCentralKitchenProfile(profile)) {
-    redirect("/inventory");
+    redirect(inventoryEnabled ? "/inventory" : "/feature-locked");
   }
   const supabase = await createClient();
   const params = await searchParams;
@@ -381,7 +383,7 @@ export default async function DashboardPage({
     getCachedPublicProducts(),
     fetchDashboardRpc(),
     fetchTransferSummary(),
-    fetchInventoryAlertSummary(),
+    inventoryEnabled ? fetchInventoryAlertSummary() : Promise.resolve(null),
   ]);
 
   let dashboardData = rpcResult.data;

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { isValidDateKey } from "@/lib/date";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type {
@@ -52,6 +53,8 @@ export async function loadInventoryMatrixAction(
   locationId?: string | null,
 ): Promise<{ rows: InvMatrixRow[]; error?: string }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { rows: [], error: lockedErr };
   if (!isValidDateKey(dateKey)) {
     return { rows: [], error: "Format tanggal tidak valid." };
   }
@@ -87,6 +90,8 @@ export async function loadMatrixCellDrilldownAction(
   kind: MatrixCellKind,
 ): Promise<{ items: MatrixDrilldownItem[]; error?: string }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { items: [], error: lockedErr };
   if (
     !z.string().uuid().safeParse(productId).success ||
     !z.string().uuid().safeParse(locationId).success

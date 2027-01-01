@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockRequireAdmin,
   mockRequireProductionAccess,
+  mockCheckInventoryActionAccess,
   mockRevalidatePath,
   mockRpc,
   mockFrom,
@@ -10,6 +11,7 @@ const {
 } = vi.hoisted(() => ({
   mockRequireAdmin: vi.fn(),
   mockRequireProductionAccess: vi.fn(),
+  mockCheckInventoryActionAccess: vi.fn(async (): Promise<string | null> => null),
   mockRevalidatePath: vi.fn(),
   mockRpc: vi.fn(),
   mockFrom: vi.fn(),
@@ -19,6 +21,10 @@ const {
 vi.mock("@/lib/auth", () => ({
   requireAdmin: mockRequireAdmin,
   requireProductionAccess: mockRequireProductionAccess,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: mockCheckInventoryActionAccess,
 }));
 
 vi.mock("next/cache", () => ({
@@ -73,6 +79,7 @@ describe("production actions", () => {
       role: "super_admin",
       outlet_id: null,
     });
+    mockCheckInventoryActionAccess.mockResolvedValue(null);
   });
 
   it("rejects duplicate products and invalid expiry order in recordProductionBatchAction", async () => {
@@ -482,5 +489,31 @@ describe("production actions", () => {
     expect(reqs.error).toBeUndefined();
     expect(reqs.requests).toHaveLength(1);
     expect(reqs.requests[0].requested_qty).toBe(5);
+  });
+
+  it("blocks PRO account when inventory feature flag is disabled", async () => {
+    mockRequireProductionAccess.mockResolvedValue({
+      id: "pro-1",
+      role: "kasir",
+      outlet_id: LOC_ID,
+      location_type: "central_kitchen",
+    });
+    mockCheckInventoryActionAccess.mockResolvedValue(
+      "Fitur inventaris belum diaktifkan.",
+    );
+
+    const res = await recordProductionBatchAction({
+      location_id: LOC_ID,
+      produced_at: "2027-01-01T08:00",
+      items: [{ product_id: PROD_1, quantity: 5 }],
+    });
+    expect(res.error).toBe("Fitur inventaris belum diaktifkan.");
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    const reqs = await loadOpenRestockRequestsAction();
+    expect(reqs).toEqual({
+      requests: [],
+      error: "Fitur inventaris belum diaktifkan.",
+    });
   });
 });

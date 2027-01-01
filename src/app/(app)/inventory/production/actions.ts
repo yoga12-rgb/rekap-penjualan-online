@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireProductionAccess } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { isValidDateKey, wibEndOfDay, wibStartOfDay } from "@/lib/date";
 import {
   getCachedAllLocations,
@@ -97,6 +98,8 @@ export async function recordProductionBatchAction(
   input: z.input<typeof RecordProductionBatchSchema>,
 ): Promise<{ ok?: true; count?: number; error?: string }> {
   const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = RecordProductionBatchSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -174,6 +177,8 @@ export async function recordStockEntryAction(
   input: z.input<typeof RecordStockEntrySchema>,
 ): Promise<{ ok?: true; batchId?: string; error?: string }> {
   const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = RecordStockEntrySchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -292,7 +297,15 @@ export async function loadProductionForecastAction(input: {
   kitchenConfig: KitchenOrderConfig;
   error?: string;
 }> {
-  await requireProductionAccess();
+  const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) {
+    return {
+      inputs: EMPTY_FORECAST_INPUTS,
+      kitchenConfig: { ...DEFAULT_KITCHEN_ORDER_CONFIG },
+      error: lockedErr,
+    };
+  }
   const parsed = LoadForecastSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -375,6 +388,8 @@ export async function loadProductionHistoryAction(input: {
   error?: string;
 }> {
   const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { rows: [], error: lockedErr };
   const parsed = LoadHistorySchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -669,6 +684,8 @@ export async function loadCentralKitchenStockSummaryAction(
   fromLocationId: string,
 ): Promise<{ stockByProduct: Record<string, number>; error?: string }> {
   const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { stockByProduct: {}, error: lockedErr };
   if (!z.string().uuid().safeParse(fromLocationId).success) {
     return { stockByProduct: {}, error: "Lokasi Central Kitchen tidak valid." };
   }
@@ -711,6 +728,8 @@ export async function createBulkTransfersFromPlanAction(
   error?: string;
 }> {
   const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = CreateBulkTransfersSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -800,7 +819,19 @@ export type OpenRestockRequestItem = {
 export async function loadProductionPlanVsActualAction(
   date: string,
 ): Promise<{ actuals: PlanVsActualActuals; error?: string }> {
-  await requireProductionAccess();
+  const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) {
+    return {
+      actuals: {
+        date,
+        producedByProduct: {},
+        shippedOutByProduct: {},
+        proStockByProduct: {},
+      },
+      error: lockedErr,
+    };
+  }
   if (!isValidDateKey(date)) {
     return {
       actuals: {
@@ -921,7 +952,9 @@ export async function loadOpenRestockRequestsAction(): Promise<{
   requests: OpenRestockRequestItem[];
   error?: string;
 }> {
-  await requireProductionAccess();
+  const profile = await requireProductionAccess();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { requests: [], error: lockedErr };
   const supabase = await createClient();
   const [reqRes, locRes, prodRes] = await Promise.all([
     supabase

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { isInventoryEnabledForProfile } from "@/lib/inventoryAccess";
 import {
   getCachedMerchantOptions,
   getCachedOutlets,
@@ -106,6 +107,7 @@ export default async function TransactionsPage({
   searchParams: Promise<SP>;
 }) {
   const profile = await requireProfile();
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
   const supabase = await createClient();
   const params = await searchParams;
 
@@ -235,7 +237,7 @@ export default async function TransactionsPage({
 
   const orderIds = orderPage.groups.map((g) => g.order_id).filter(Boolean);
   const initialSyncMap: Record<string, OrderSyncStatusRecord> = {};
-  if (orderIds.length > 0) {
+  if (inventoryEnabled && orderIds.length > 0) {
     const { data: syncRows } = await supabase
       .from("inv_order_sync_status")
       .select("order_id,status,inv_sale_id,missing_items")
@@ -262,6 +264,7 @@ export default async function TransactionsPage({
       variants={(variants ?? []) as TransactionVariant[]}
       initialGroups={orderPage.groups}
       initialSyncMap={initialSyncMap}
+      inventoryEnabled={inventoryEnabled}
       initialNextOffset={orderPage.nextOffset}
       initialHasMore={orderPage.hasMore}
       summary={summary}

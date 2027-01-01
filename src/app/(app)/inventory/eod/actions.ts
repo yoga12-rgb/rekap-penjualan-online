@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import {
   isoToWIBDateKey,
   isValidDateKey,
@@ -31,6 +32,8 @@ export async function loadEodReportAction(
 }> {
   const empty: EodReportData = { sold: [], disposal: {}, stock_now: [] };
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { report: empty, transfers: [], error: lockedErr };
   if (isCentralKitchenProfile(profile)) {
     return {
       report: empty,

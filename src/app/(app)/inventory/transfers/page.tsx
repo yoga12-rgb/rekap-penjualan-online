@@ -1,4 +1,5 @@
 import { requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import { firstParam } from "@/lib/date";
 import {
   getCachedAllLocations,
@@ -32,6 +33,7 @@ export default async function InventoryTransfersPage({
   searchParams: Promise<SP>;
 }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
+  await requireInventoryPageAccess(profile);
   const isAdmin = profile.role === "super_admin";
   const myOutletId = profile.outlet_id;
   const canHaveOutletBoxes = Boolean(myOutletId);

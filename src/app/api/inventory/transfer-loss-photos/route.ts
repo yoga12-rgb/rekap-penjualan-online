@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
 import {
+  INVENTORY_LOCKED_ERROR,
+  isInventoryEnabledForProfile,
+} from "@/lib/inventoryAccess";
+import {
   detectImageMimeFromBytes,
   type DetectedImageMime,
 } from "@/lib/imageMagicBytes";
@@ -44,6 +48,12 @@ export async function POST(req: Request) {
   const profile = await getProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!(await isInventoryEnabledForProfile(profile))) {
+    return NextResponse.json(
+      { error: INVENTORY_LOCKED_ERROR },
+      { status: 403 },
+    );
   }
 
   let formData: FormData;

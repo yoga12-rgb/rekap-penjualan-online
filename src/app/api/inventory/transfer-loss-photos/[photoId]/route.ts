@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
+import {
+  INVENTORY_LOCKED_ERROR,
+  isInventoryEnabledForProfile,
+} from "@/lib/inventoryAccess";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 const BUCKET_NAME = "inv-transfer-loss-evidence";
@@ -13,6 +17,12 @@ export async function GET(
   const profile = await getProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!(await isInventoryEnabledForProfile(profile))) {
+    return NextResponse.json(
+      { error: INVENTORY_LOCKED_ERROR },
+      { status: 403 },
+    );
   }
 
   const { photoId } = await context.params;
@@ -82,6 +92,12 @@ export async function DELETE(
   const profile = await getProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!(await isInventoryEnabledForProfile(profile))) {
+    return NextResponse.json(
+      { error: INVENTORY_LOCKED_ERROR },
+      { status: 403 },
+    );
   }
 
   const { photoId } = await context.params;

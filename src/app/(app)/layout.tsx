@@ -1,4 +1,5 @@
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { isInventoryEnabledForProfile } from "@/lib/inventoryAccess";
 import { getCachedPendingStatementsCount } from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import { InventoryTransferInboxProvider } from "@/components/InventoryTransferInbox";
@@ -46,6 +47,8 @@ export default async function AppLayout({
   const profile = await requireProfile();
   const isAdmin = profile.role === "super_admin";
   const isCentralKitchen = isCentralKitchenProfile(profile);
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
+  const hideNav = isCentralKitchen && !inventoryEnabled;
   const roleLabel = isAdmin
     ? "Super Admin"
     : isCentralKitchen
@@ -53,13 +56,16 @@ export default async function AppLayout({
       : "Kasir";
   const [pendingStatementsCount, pendingTransfersCount] = await Promise.all([
     isAdmin ? getCachedPendingStatementsCount() : Promise.resolve(0),
-    getPendingTransfersCount(isAdmin, profile.outlet_id),
+    inventoryEnabled
+      ? getPendingTransfersCount(isAdmin, profile.outlet_id)
+      : Promise.resolve(0),
   ]);
   return (
     <InventoryTransferInboxProvider
       initialCount={pendingTransfersCount}
       myOutletId={profile.outlet_id}
       isAdmin={isAdmin}
+      enabled={inventoryEnabled}
     >
       <div className="min-h-screen flex">
       <Suspense fallback={null}>
@@ -67,11 +73,14 @@ export default async function AppLayout({
         <RouteMemoryTracker />
       </Suspense>
       <PresenceHeartbeat />
-      <Sidebar
-        isAdmin={isAdmin}
-        isCentralKitchen={isCentralKitchen}
-        pendingStatementsCount={pendingStatementsCount}
-      />
+      {!hideNav && (
+        <Sidebar
+          isAdmin={isAdmin}
+          isCentralKitchen={isCentralKitchen}
+          inventoryEnabled={inventoryEnabled}
+          pendingStatementsCount={pendingStatementsCount}
+        />
+      )}
       <main className="flex-1 min-w-0 w-full">
         <header
           className="app-header sticky top-0 z-20 flex items-center justify-between gap-2 border-b backdrop-blur-md px-3 sm:px-6 py-3 lg:top-3 lg:mx-6 lg:mt-3 lg:rounded-2xl lg:border lg:px-5"
@@ -108,11 +117,14 @@ export default async function AppLayout({
           <PageTransition>{children}</PageTransition>
         </div>
       </main>
-      <MobileNavbar
-        isAdmin={isAdmin}
-        isCentralKitchen={isCentralKitchen}
-        pendingStatementsCount={pendingStatementsCount}
-      />
+      {!hideNav && (
+        <MobileNavbar
+          isAdmin={isAdmin}
+          isCentralKitchen={isCentralKitchen}
+          inventoryEnabled={inventoryEnabled}
+          pendingStatementsCount={pendingStatementsCount}
+        />
+      )}
       <ToastHost />
       </div>
     </InventoryTransferInboxProvider>

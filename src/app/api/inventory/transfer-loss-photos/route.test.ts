@@ -2,9 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getProfileMock = vi.fn();
 const createClientMock = vi.fn();
+const isInvEnabledMock = vi.fn(async () => true);
 
 vi.mock("@/lib/auth", () => ({
   getProfile: getProfileMock,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  INVENTORY_LOCKED_ERROR: "Fitur inventaris belum diaktifkan.",
+  isInventoryEnabledForProfile: isInvEnabledMock,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -18,6 +24,24 @@ const LOC_ID = "22222222-2222-4222-8222-222222222222";
 describe("POST /api/inventory/transfer-loss-photos", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isInvEnabledMock.mockResolvedValue(true);
+  });
+
+  it("returns 403 for kasir when inventory feature flag is off", async () => {
+    getProfileMock.mockResolvedValueOnce({
+      id: "u-kasir",
+      role: "kasir",
+      outlet_id: LOC_ID,
+    });
+    isInvEnabledMock.mockResolvedValueOnce(false);
+    const { POST } = await import("./route");
+    const res = await POST(
+      new Request("http://localhost/api/inventory/transfer-loss-photos", {
+        method: "POST",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(createClientMock).not.toHaveBeenCalled();
   });
 
   it("returns 401 when unauthenticated", async () => {

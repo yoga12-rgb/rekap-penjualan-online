@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireProfileMock = vi.fn();
 const rpcMock = vi.fn(async () => ({ data: [], error: null }));
+const checkAccessMock = vi.fn(async (): Promise<string | null> => null);
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: checkAccessMock,
+}));
 
 vi.mock("@/lib/auth", () => ({
   requireProfile: requireProfileMock,
@@ -19,6 +24,7 @@ const OTHER_LOC_ID = "99999999-9999-4999-8999-999999999999";
 describe("inventory/matrix/actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    checkAccessMock.mockResolvedValue(null);
     requireProfileMock.mockResolvedValue({
       id: "u-kasir",
       role: "kasir",

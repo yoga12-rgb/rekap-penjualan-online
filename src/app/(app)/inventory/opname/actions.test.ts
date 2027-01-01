@@ -3,9 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireProfileMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const rpcMock = vi.fn(async () => ({ data: "op-id-1", error: null }));
+const checkAccessMock = vi.fn(async (): Promise<string | null> => null);
 
 vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: checkAccessMock,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -23,6 +28,7 @@ const PROD_1 = "22222222-2222-4222-8222-222222222222";
 describe("inventory/opname/actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    checkAccessMock.mockResolvedValue(null);
     requireProfileMock.mockResolvedValue({
       id: "u-kasir",
       role: "kasir",

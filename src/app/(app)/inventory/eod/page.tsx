@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import { todayWIBKey } from "@/lib/date";
 import {
   getCachedActiveInventoryLocations,
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function InventoryEodPage() {
   const profile = await requireProfile();
+  await requireInventoryPageAccess(profile);
   if (isCentralKitchenProfile(profile)) {
     redirect("/inventory");
   }

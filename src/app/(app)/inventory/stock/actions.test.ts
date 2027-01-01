@@ -4,9 +4,14 @@ const requireProfileMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const rpcMock = vi.fn(async () => ({ data: 3, error: null }));
 const maybeSingleMock = vi.fn(async () => ({ data: { id: "33333333-3333-4333-8333-333333333333" }, error: null }));
+const checkAccessMock = vi.fn(async (): Promise<string | null> => null);
 
 vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: checkAccessMock,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -38,6 +43,7 @@ const BATCH_ID = "33333333-3333-4333-8333-333333333333";
 describe("inventory/stock/actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    checkAccessMock.mockResolvedValue(null);
     requireProfileMock.mockResolvedValue({
       id: "u-kasir",
       role: "kasir",

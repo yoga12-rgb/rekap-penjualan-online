@@ -5,9 +5,14 @@ const revalidatePathMock = vi.fn();
 const insertMock = vi.fn();
 const outletRowMock = vi.fn();
 const updateResultMock = vi.fn();
+const checkAccessMock = vi.fn(async (): Promise<string | null> => null);
 
 vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: checkAccessMock,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -62,6 +67,7 @@ describe("restockActions", () => {
       error: null,
     });
     updateResultMock.mockResolvedValue({ data: [{ id: REQ_1 }], error: null });
+    checkAccessMock.mockResolvedValue(null);
   });
 
   it("blocks PRO account, non-retail target, forces kasir outlet_id, and guards non-open updates", async () => {

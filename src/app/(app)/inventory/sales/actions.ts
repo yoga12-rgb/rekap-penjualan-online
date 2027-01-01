@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { isValidDateKey, wibEndOfDay, wibStartOfDay } from "@/lib/date";
 import { getCachedAllLocations, getCachedInvProducts } from "@/lib/mastersCache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -35,6 +36,8 @@ export type CreateInventorySaleInput = z.input<typeof CreateSaleSchema>;
 
 export async function createInventorySaleAction(input: CreateInventorySaleInput) {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (isCentralKitchenProfile(profile)) {
     return { error: "Akun Produksi (Central Kitchen) tidak dapat mencatat penjualan." };
   }
@@ -88,7 +91,9 @@ export async function voidInventorySaleAction(
   saleId: string,
   reason: string | null,
 ) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(saleId).success) {
     return { error: "ID transaksi tidak valid." };
   }
@@ -114,6 +119,8 @@ export async function loadSalesHistoryAction(
   outletId?: string | null,
 ): Promise<{ rows: SaleHistoryRow[]; error?: string }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { rows: [], error: lockedErr };
   if (isCentralKitchenProfile(profile)) {
     return { rows: [], error: "Akses riwayat penjualan hanya untuk outlet retail." };
   }

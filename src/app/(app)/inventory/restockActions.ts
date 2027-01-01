@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { isValidDateKey } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +27,8 @@ export async function createRestockRequestAction(
   input: z.input<typeof CreateRestockSchema>,
 ): Promise<{ ok?: true; id?: string; error?: string }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (isCentralKitchenProfile(profile)) {
     return {
       error: "Akun Produksi tidak dapat membuat permintaan restock.",
@@ -91,6 +94,8 @@ export async function updateRestockRequestStatusAction(
   status: "fulfilled" | "cancelled",
 ): Promise<{ ok?: true; error?: string }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(requestId).success) {
     return { error: "ID permintaan tidak valid." };
   }

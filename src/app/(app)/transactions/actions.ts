@@ -1,6 +1,10 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import {
+  checkInventoryActionAccess,
+  isInventoryEnabledForProfile,
+} from "@/lib/inventoryAccess";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isValidTransactionTimestamp, wibLocalToIso } from "@/lib/date";
@@ -84,6 +88,7 @@ const UpdateOrderSchema = OrderSchema.extend({
 
 export async function createOrder(payload: unknown) {
   const profile = await requireProfile();
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
   const supabase = await createClient();
 
   const parsed = OrderSchema.safeParse(payload);
@@ -132,7 +137,7 @@ export async function createOrder(payload: unknown) {
     initial_price: it.initial_price,
     deduction_fee: fees[i],
     is_fake,
-    is_preorder: is_fake ? false : is_preorder,
+    is_preorder: inventoryEnabled && !is_fake ? is_preorder : false,
     company_expense: companyExpenses[i],
     total_hpp: is_fake ? 0 : (hppMap.get(it.product_variant_id) || 0) * it.qty,
     created_by: profile.id,
@@ -141,7 +146,12 @@ export async function createOrder(payload: unknown) {
   const { error } = await supabase.from("transactions").insert(rows);
   if (error) return { error: error.message };
 
-  const syncRes = await runOnlineOrderStockSync(supabase, order_id);
+  const syncRes: {
+    stockSync?: OrderSyncRpcResult | null;
+    stockSyncError?: string;
+  } = inventoryEnabled
+    ? await runOnlineOrderStockSync(supabase, order_id)
+    : {};
 
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
@@ -150,6 +160,7 @@ export async function createOrder(payload: unknown) {
 
 export async function updateOrder(payload: unknown) {
   const profile = await requireProfile();
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
   const supabase = await createClient();
 
   const parsed = UpdateOrderSchema.safeParse(payload);
@@ -201,7 +212,7 @@ export async function updateOrder(payload: unknown) {
   const toInsert: Array<Record<string, unknown>> = [];
 
   for (const [i, item] of items.entries()) {
-    const row = {
+    const baseRow = {
       order_id,
       order_number,
       outlet_id,
@@ -212,15 +223,23 @@ export async function updateOrder(payload: unknown) {
       initial_price: item.initial_price,
       deduction_fee: fees[i],
       is_fake,
-      is_preorder: is_fake ? false : is_preorder,
       company_expense: companyExpenses[i],
       total_hpp: is_fake ? 0 : (hppMap.get(item.product_variant_id) || 0) * item.qty,
     };
 
     if (item.id && existingIds.has(item.id)) {
-      toUpdate.push({ id: item.id, row });
+      const updateRow = inventoryEnabled
+        ? { ...baseRow, is_preorder: is_fake ? false : is_preorder }
+        : is_fake
+          ? { ...baseRow, is_preorder: false }
+          : baseRow;
+      toUpdate.push({ id: item.id, row: updateRow });
     } else {
-      toInsert.push({ ...row, created_by: profile.id });
+      toInsert.push({
+        ...baseRow,
+        is_preorder: inventoryEnabled && !is_fake ? is_preorder : false,
+        created_by: profile.id,
+      });
     }
   }
 
@@ -248,7 +267,12 @@ export async function updateOrder(payload: unknown) {
     if (deleteError) return { error: deleteError.message };
   }
 
-  const syncRes = await runOnlineOrderStockSync(supabase, order_id);
+  const syncRes: {
+    stockSync?: OrderSyncRpcResult | null;
+    stockSyncError?: string;
+  } = inventoryEnabled
+    ? await runOnlineOrderStockSync(supabase, order_id)
+    : {};
 
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
@@ -256,7 +280,8 @@ export async function updateOrder(payload: unknown) {
 }
 
 export async function deleteOrder(orderId: string) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const inventoryEnabled = await isInventoryEnabledForProfile(profile);
 
   // Validasi format UUID
   const uuidResult = z.string().uuid().safeParse(orderId);
@@ -270,21 +295,23 @@ export async function deleteOrder(orderId: string) {
   if (error) return { error: error.message };
 
   let stockVoidError: string | undefined;
-  try {
-    const { error: voidErr } = await supabase.rpc(
-      "fn_inv_void_online_order_stock",
-      {
-        p_order_id: orderId,
-        p_reason: "Transaksi online dihapus",
-      },
-    );
-    if (voidErr) {
-      stockVoidError = voidErr.message;
-    } else {
-      revalidateInventoryAfterOrderSync();
+  if (inventoryEnabled) {
+    try {
+      const { error: voidErr } = await supabase.rpc(
+        "fn_inv_void_online_order_stock",
+        {
+          p_order_id: orderId,
+          p_reason: "Transaksi online dihapus",
+        },
+      );
+      if (voidErr) {
+        stockVoidError = voidErr.message;
+      } else {
+        revalidateInventoryAfterOrderSync();
+      }
+    } catch (err) {
+      stockVoidError = err instanceof Error ? err.message : String(err);
     }
-  } catch (err) {
-    stockVoidError = err instanceof Error ? err.message : String(err);
   }
 
   revalidatePath("/transactions");
@@ -293,7 +320,9 @@ export async function deleteOrder(orderId: string) {
 }
 
 export async function syncOnlineOrderStockAction(orderId: string) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const uuidResult = z.string().uuid().safeParse(orderId);
   if (!uuidResult.success) return { error: "ID transaksi tidak valid" };
 

@@ -1,4 +1,5 @@
 import { requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import {
   getCachedActiveInventoryLocations,
   getCachedAllLocations,
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function InventoryOpnamePage() {
   const profile = await requireProfile();
+  await requireInventoryPageAccess(profile);
   const isAdmin = profile.role === "super_admin";
   const myOutletId = profile.outlet_id;
   const supabase = await createClient();

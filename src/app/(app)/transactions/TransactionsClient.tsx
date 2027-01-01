@@ -175,6 +175,7 @@ export function TransactionsClient({
   variants,
   initialGroups,
   initialSyncMap = {},
+  inventoryEnabled = true,
   initialNextOffset,
   initialHasMore,
   summary,
@@ -188,6 +189,7 @@ export function TransactionsClient({
   variants: Variant[];
   initialGroups: Group[];
   initialSyncMap?: Record<string, OrderSyncStatusRecord>;
+  inventoryEnabled?: boolean;
   initialNextOffset: number;
   initialHasMore: boolean;
   summary: TransactionSummary;
@@ -878,12 +880,13 @@ export function TransactionsClient({
                           Fake Order
                         </span>
                       )}
-                      {!g.is_fake && g.is_preorder && (
+                      {inventoryEnabled && !g.is_fake && g.is_preorder && (
                         <span className="badge border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-200">
                           PO / Corporate
                         </span>
                       )}
-                      {!g.is_fake &&
+                      {inventoryEnabled &&
+                        !g.is_fake &&
                         (syncMap[g.order_id]?.status === "pending_stock" ||
                           syncMap[g.order_id]?.status === "partial") && (
                           <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -1134,6 +1137,7 @@ export function TransactionsClient({
           outlets={outlets}
           merchants={merchants}
           variants={variants}
+          inventoryEnabled={inventoryEnabled}
           onDirtyChange={setCreateFormDirty}
           onSavedContinue={() => router.refresh()}
           onDone={closeCreateModalAndFocusAddButton}
@@ -1175,6 +1179,7 @@ export function TransactionsClient({
             outlets={outlets}
             merchants={merchants}
             variants={variants}
+            inventoryEnabled={inventoryEnabled}
             group={editingOrder}
             onDirtyChange={setEditFormDirty}
             onCancel={() => {
@@ -1334,6 +1339,7 @@ function CreateOrderForm({
   outlets,
   merchants,
   variants,
+  inventoryEnabled = true,
   onDirtyChange,
   onSavedContinue,
   onDone,
@@ -1343,6 +1349,7 @@ function CreateOrderForm({
   outlets: Option[];
   merchants: Option[];
   variants: Variant[];
+  inventoryEnabled?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSavedContinue?: () => void;
   onDone: () => void;
@@ -1385,12 +1392,12 @@ function CreateOrderForm({
           merchantId,
           netIncome,
           companyExpense,
-          isPreorder,
+          isPreorder: inventoryEnabled ? isPreorder : false,
           items,
         },
         retainedMerchantId,
       ),
-    [orderNumber, merchantId, netIncome, companyExpense, isPreorder, items, retainedMerchantId],
+    [orderNumber, merchantId, netIncome, companyExpense, inventoryEnabled, isPreorder, items, retainedMerchantId],
   );
 
   useEffect(() => {
@@ -1449,7 +1456,7 @@ function CreateOrderForm({
     if (d.date) setDate(d.date);
     setNetIncome(d.netIncome ?? "");
     setIsFake(Boolean(d.isFake));
-    setIsPreorder(Boolean(d.isPreorder));
+    setIsPreorder(inventoryEnabled && Boolean(d.isPreorder));
     setCompanyExpense(d.companyExpense ?? "");
     if (Array.isArray(d.items) && d.items.length > 0) {
       setItems(
@@ -1545,7 +1552,7 @@ function CreateOrderForm({
           transaction_date: date,
           deduction_fee: validated.fee,
           is_fake: isFake,
-          is_preorder: isFake ? false : isPreorder,
+          is_preorder: inventoryEnabled && !isFake ? isPreorder : false,
           company_expense: validated.companyExpense,
           items: items.map((it) => ({
             product_variant_id: it.product_variant_id,
@@ -1574,7 +1581,7 @@ function CreateOrderForm({
           onDirtyChange?.(false);
           onSavedContinue?.();
           toast("Transaksi tersimpan — siap input berikutnya", "success");
-          if ("stockSync" in res) {
+          if (inventoryEnabled && "stockSync" in res) {
             toastStockSyncFeedback(res.stockSync, res.stockSyncError);
           }
           requestAnimationFrame(() => orderNumberInputRef.current?.focus());
@@ -1582,7 +1589,7 @@ function CreateOrderForm({
         }
         onDirtyChange?.(false);
         toast("Transaksi tersimpan", "success");
-        if ("stockSync" in res) {
+        if (inventoryEnabled && "stockSync" in res) {
           toastStockSyncFeedback(res.stockSync, res.stockSyncError);
         }
         onDone();
@@ -1671,7 +1678,7 @@ function CreateOrderForm({
       isFake={isFake}
       onToggleFake={setIsFake}
       isPreorder={isPreorder}
-      onTogglePreorder={setIsPreorder}
+      onTogglePreorder={inventoryEnabled ? setIsPreorder : undefined}
       companyExpense={companyExpense}
       onCompanyExpenseChange={setCompanyExpense}
       totals={totals}
@@ -1693,6 +1700,7 @@ function EditOrderForm({
   outlets,
   merchants,
   variants,
+  inventoryEnabled = true,
   group,
   onDirtyChange,
   onCancel,
@@ -1703,6 +1711,7 @@ function EditOrderForm({
   outlets: Option[];
   merchants: Option[];
   variants: Variant[];
+  inventoryEnabled?: boolean;
   group: Group;
   onDirtyChange?: (dirty: boolean) => void;
   onCancel: () => void;
@@ -1758,7 +1767,9 @@ function EditOrderForm({
         date,
         netIncome,
         isFake,
-        isPreorder,
+        isPreorder: inventoryEnabled
+          ? isPreorder
+          : Boolean(initialSnapshot.isPreorder),
         companyExpense,
         items: items.map((item) => ({
           product_variant_id: item.product_variant_id,
@@ -1774,6 +1785,7 @@ function EditOrderForm({
       date,
       netIncome,
       isFake,
+      inventoryEnabled,
       isPreorder,
       companyExpense,
       items,
@@ -1860,7 +1872,7 @@ function EditOrderForm({
         transaction_date: date,
         deduction_fee: validated.fee,
         is_fake: isFake,
-        is_preorder: isFake ? false : isPreorder,
+        is_preorder: inventoryEnabled && !isFake ? isPreorder : false,
         company_expense: validated.companyExpense,
         items: items.map((it) => ({
           id: it.id,
@@ -1873,7 +1885,7 @@ function EditOrderForm({
       else {
         onDirtyChange?.(false);
         toast("Transaksi diperbarui", "success");
-        if ("stockSync" in res) {
+        if (inventoryEnabled && "stockSync" in res) {
           toastStockSyncFeedback(res.stockSync, res.stockSyncError);
         }
         onDone();
@@ -1909,7 +1921,7 @@ function EditOrderForm({
       isFake={isFake}
       onToggleFake={setIsFake}
       isPreorder={isPreorder}
-      onTogglePreorder={setIsPreorder}
+      onTogglePreorder={inventoryEnabled ? setIsPreorder : undefined}
       companyExpense={companyExpense}
       onCompanyExpenseChange={setCompanyExpense}
       totals={totals}

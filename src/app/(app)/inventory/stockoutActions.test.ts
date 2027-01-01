@@ -3,9 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireProfileMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const rpcMock = vi.fn();
+const checkAccessMock = vi.fn(async (): Promise<string | null> => null);
 
 vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
+}));
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: checkAccessMock,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -33,6 +38,7 @@ describe("inventory/stockoutActions", () => {
       location_type: "outlet",
     });
     rpcMock.mockResolvedValue({ data: EVENT_ID, error: null });
+    checkAccessMock.mockResolvedValue(null);
   });
 
   it("blocks central kitchen accounts and locks kasir to own outlet", async () => {

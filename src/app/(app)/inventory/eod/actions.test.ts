@@ -8,6 +8,11 @@ const rpcMock = vi.fn(async () => ({
 const transfersRowsMock = vi.fn<
   () => Promise<{ data: Array<Record<string, unknown>>; error: null }>
 >(async () => ({ data: [], error: null }));
+const checkAccessMock = vi.fn(async (): Promise<string | null> => null);
+
+vi.mock("@/lib/inventoryAccess", () => ({
+  checkInventoryActionAccess: checkAccessMock,
+}));
 
 vi.mock("@/lib/auth", () => ({
   requireProfile: requireProfileMock,
@@ -48,6 +53,7 @@ describe("inventory/eod/actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     transfersRowsMock.mockResolvedValue({ data: [], error: null });
+    checkAccessMock.mockResolvedValue(null);
     requireProfileMock.mockResolvedValue({
       id: "u-kasir",
       role: "kasir",

@@ -1,0 +1,12 @@
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
+
+export const dynamic = "force-dynamic";
+
+export default async function InventoryLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  await requireInventoryPageAccess();
+  return <>{children}</>;
+}

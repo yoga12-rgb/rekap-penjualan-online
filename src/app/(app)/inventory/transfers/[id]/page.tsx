@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import { getCachedAllLocations, getCachedInvProducts } from "@/lib/mastersCache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type { InvActiveBatchRow } from "../../inventoryData";
@@ -22,6 +23,7 @@ export default async function TransferDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const [profile, { id }] = await Promise.all([requireProfile(), params]);
+  await requireInventoryPageAccess(profile);
   if (!z.string().uuid().safeParse(id).success) {
     notFound();
   }

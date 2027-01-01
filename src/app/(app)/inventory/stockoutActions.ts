@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { createClient } from "@/lib/supabase/server";
 import { parseWibDateTimeToIso } from "./inventoryData";
 
@@ -17,6 +18,8 @@ export async function reportStockoutAction(
   input: z.input<typeof ReportStockoutSchema>,
 ): Promise<{ ok?: true; id?: string; error?: string }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (isCentralKitchenProfile(profile)) {
     return {
       error: "Laporan stok habis hanya berlaku untuk akun outlet retail.",
@@ -67,7 +70,9 @@ export async function reportStockoutAction(
 export async function resolveStockoutAction(
   eventId: string,
 ): Promise<{ ok?: true; error?: string }> {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(eventId).success) {
     return { error: "ID catatan stockout tidak valid." };
   }

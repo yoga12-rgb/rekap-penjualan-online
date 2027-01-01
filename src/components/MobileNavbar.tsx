@@ -83,10 +83,12 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
 export function MobileNavbar({
   isAdmin = false,
   isCentralKitchen = false,
+  inventoryEnabled = true,
   pendingStatementsCount = 0,
 }: {
   isAdmin?: boolean;
   isCentralKitchen?: boolean;
+  inventoryEnabled?: boolean;
   pendingStatementsCount?: number;
 }) {
   const router = useRouter();
@@ -208,7 +210,9 @@ export function MobileNavbar({
   const pendingTransfersCount = useInventoryTransferInboxCount();
   const activeModule: AppModule = isCentralKitchen
     ? "inventory"
-    : getActiveModule(pathname);
+    : inventoryEnabled
+      ? getActiveModule(pathname)
+      : "ops";
   const { leftTabs, rightTabs, indexedSections } = useMemo(() => {
     const config = getMobileNavConfig(admin, activeModule, isCentralKitchen);
     const sections = config.popupSections.reduce<
@@ -362,7 +366,7 @@ export function MobileNavbar({
               </div>
 
               <div className="space-y-4">
-                {!isCentralKitchen && (
+                {!isCentralKitchen && inventoryEnabled && (
                   <div
                     role="tablist"
                     aria-label="Pilih mode modul"

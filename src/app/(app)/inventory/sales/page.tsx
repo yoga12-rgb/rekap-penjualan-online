@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import { todayWIBKey } from "@/lib/date";
 import {
   getCachedActiveInventoryLocations,
@@ -19,6 +20,7 @@ function getRequestNowMs(): number {
 
 export default async function InventorySalesPage() {
   const profile = await requireProfile();
+  await requireInventoryPageAccess(profile);
   if (isCentralKitchenProfile(profile)) {
     redirect("/inventory");
   }

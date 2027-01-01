@@ -1,4 +1,5 @@
 import { requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import {
   getCachedActiveInventoryLocations,
   getCachedInvCategories,
@@ -27,6 +28,7 @@ export default async function InventoryStockPage({
   searchParams: Promise<SP>;
 }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
+  await requireInventoryPageAccess(profile);
   const isAdmin = profile.role === "super_admin";
   const myOutletId = profile.outlet_id;
   const supabase = await createClient();

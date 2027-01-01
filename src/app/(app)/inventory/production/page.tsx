@@ -1,4 +1,5 @@
 import { requireProductionAccess } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import {
   daysAgoWIBKey,
   firstParam,
@@ -46,6 +47,7 @@ export default async function InventoryProductionPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const profile = await requireProductionAccess();
+  await requireInventoryPageAccess(profile);
   const isAdmin = profile.role === "super_admin";
 
   const resolvedParams = await searchParams;

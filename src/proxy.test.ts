@@ -24,6 +24,7 @@ describe("proxy matcher & API auth invariants", () => {
   it("excludes API routes and static PWA assets from proxy middleware", () => {
     const excluded = [
       "/api/presence",
+      "/.well-known/vercel/flags",
       "/api/reports/matrix",
       "/api/transactions/orders",
       "/api/dashboard/export",

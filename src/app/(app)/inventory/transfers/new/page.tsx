@@ -1,4 +1,5 @@
 import { requireProfile } from "@/lib/auth";
+import { requireInventoryPageAccess } from "@/lib/inventoryAccess";
 import {
   getCachedActiveInventoryLocations,
   getCachedInvProducts,
@@ -21,6 +22,7 @@ export default async function NewTransferPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
+  await requireInventoryPageAccess(profile);
   const initialFromId = uuidParam(firstParam(sp.from));
   const initialToId = uuidParam(firstParam(sp.to));
   const initialProductId = uuidParam(firstParam(sp.product));

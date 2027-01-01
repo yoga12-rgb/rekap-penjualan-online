@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { createClient } from "@/lib/supabase/server";
 
 const OpnameItemSchema = z.object({
@@ -39,6 +40,8 @@ export async function recordStockOpnameAction(
   input: z.input<typeof RecordOpnameSchema>,
 ) {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = RecordOpnameSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -90,6 +93,8 @@ export async function loadOpnameLocationStockAction(locationId: string): Promise
   error?: string;
 }> {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { stockMap: {}, error: lockedErr };
   if (!z.string().uuid().safeParse(locationId).success) {
     return { stockMap: {}, error: "Lokasi tidak valid." };
   }

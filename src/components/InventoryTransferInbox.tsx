@@ -29,18 +29,21 @@ export function InventoryTransferInboxProvider({
   initialCount,
   myOutletId,
   isAdmin,
+  enabled = true,
   children,
 }: {
   initialCount: number;
   myOutletId: string | null;
   isAdmin: boolean;
+  enabled?: boolean;
   children: React.ReactNode;
 }) {
-  const [count, setCount] = useState<number>(initialCount);
-  const [prevInitial, setPrevInitial] = useState<number>(initialCount);
-  if (prevInitial !== initialCount) {
-    setPrevInitial(initialCount);
-    setCount(initialCount);
+  const effectiveInitial = enabled ? initialCount : 0;
+  const [count, setCount] = useState<number>(effectiveInitial);
+  const [prevInitial, setPrevInitial] = useState<number>(effectiveInitial);
+  if (prevInitial !== effectiveInitial) {
+    setPrevInitial(effectiveInitial);
+    setCount(effectiveInitial);
   }
   const lastFetchedAtRef = useRef<number>(0);
   const seenEventsRef = useRef<Set<string>>(new Set());
@@ -55,7 +58,7 @@ export function InventoryTransferInboxProvider({
   }, []);
 
   const refreshCount = useCallback(async () => {
-    if (!isAdmin && !myOutletId) return;
+    if (!enabled || (!isAdmin && !myOutletId)) return;
     lastFetchedAtRef.current = Date.now();
     try {
       let query = supabase
@@ -73,10 +76,10 @@ export function InventoryTransferInboxProvider({
     } catch {
       // Abaikan error jaringan sementara
     }
-  }, [supabase, isAdmin, myOutletId]);
+  }, [supabase, enabled, isAdmin, myOutletId]);
 
   useEffect(() => {
-    if (!REALTIME_ENABLED || (!isAdmin && !myOutletId)) return;
+    if (!enabled || !REALTIME_ENABLED || (!isAdmin && !myOutletId)) return;
 
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let debounceTimer: number | null = null;
@@ -179,10 +182,10 @@ export function InventoryTransferInboxProvider({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       teardown();
     };
-  }, [supabase, isAdmin, myOutletId, refreshCount]);
+  }, [supabase, enabled, isAdmin, myOutletId, refreshCount]);
 
   return (
-    <InventoryTransferInboxContext.Provider value={count}>
+    <InventoryTransferInboxContext.Provider value={enabled ? count : 0}>
       {children}
     </InventoryTransferInboxContext.Provider>
   );

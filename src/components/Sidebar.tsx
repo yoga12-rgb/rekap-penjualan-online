@@ -82,10 +82,12 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
 export function Sidebar({
   isAdmin,
   isCentralKitchen = false,
+  inventoryEnabled = true,
   pendingStatementsCount = 0,
 }: {
   isAdmin: boolean;
   isCentralKitchen?: boolean;
+  inventoryEnabled?: boolean;
   pendingStatementsCount?: number;
 }) {
   const pathname = usePathname();
@@ -154,7 +156,9 @@ export function Sidebar({
   const pendingTransfersCount = useInventoryTransferInboxCount();
   const activeModule: AppModule = isCentralKitchen
     ? "inventory"
-    : getActiveModule(pathname);
+    : inventoryEnabled
+      ? getActiveModule(pathname)
+      : "ops";
   const groups = getSidebarGroups(isAdmin, activeModule, isCentralKitchen);
   const pendingStatementsBadge = isAdmin
     ? formatBadgeCount(pendingStatementsCount)
@@ -206,7 +210,7 @@ export function Sidebar({
           collapsed ? "overflow-visible" : "overflow-y-auto",
         )}
       >
-        {!isCentralKitchen && (
+        {!isCentralKitchen && inventoryEnabled && (
           <div className="mb-2">
             {collapsed ? (
               <Link

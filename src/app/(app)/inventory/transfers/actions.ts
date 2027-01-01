@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { checkInventoryActionAccess } from "@/lib/inventoryAccess";
 import { createClient } from "@/lib/supabase/server";
 
 const TransferItemSchema = z.object({
@@ -50,6 +51,8 @@ export async function createTransferAction(
   input: z.input<typeof CreateTransferSchema>,
 ) {
   const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = CreateTransferSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -113,7 +116,9 @@ export async function shipTransferAction(
   deliveryMethod?: "internal_ops" | "third_party" | null,
   shippingCost?: number | null,
 ) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
   }
@@ -148,7 +153,9 @@ const BulkShipSchema = z.object({
 export async function bulkShipTransfersAction(
   input: z.input<typeof BulkShipSchema>,
 ): Promise<{ ok?: true; count?: number; error?: string }> {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = BulkShipSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -183,7 +190,9 @@ const UpdateTransferShippingSchema = z.object({
 export async function updateTransferShippingAction(
   input: z.input<typeof UpdateTransferShippingSchema>,
 ): Promise<{ ok?: true; error?: string }> {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   const parsed = UpdateTransferShippingSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -224,7 +233,9 @@ export async function confirmTransferAction(
     still_pending_count: number;
   } | null;
 }> {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
   }
@@ -292,7 +303,9 @@ export async function confirmTransferAction(
 }
 
 export async function cancelTransferAction(transferId: string) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
   }
@@ -311,7 +324,9 @@ export async function rejectTransferAction(
   transferId: string,
   reason?: string | null,
 ) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
   }
@@ -331,7 +346,9 @@ export async function updateTransferItemsAction(
   transferId: string,
   items: Array<{ source_batch_id: string; quantity: number }>,
 ) {
-  await requireProfile();
+  const profile = await requireProfile();
+  const lockedErr = await checkInventoryActionAccess(profile);
+  if (lockedErr) return { error: lockedErr };
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
   }

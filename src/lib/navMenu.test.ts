@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatBadgeCount,
+  getActiveModule,
   getMobileNavConfig,
   getSidebarGroups,
   isMobilePopupActive,
@@ -90,5 +91,33 @@ describe("navMenu", () => {
 
     expect(isMobilePopupActive("/bundling", false)).toBe(true);
     expect(isMobilePopupActive("/statements", false)).toBe(false);
+  });
+
+  it("switches modules cleanly and locks central kitchen profiles to inventory mode", () => {
+    expect(getActiveModule("/dashboard")).toBe("ops");
+    expect(getActiveModule("/transfers")).toBe("ops");
+    expect(getActiveModule("/inventory")).toBe("inventory");
+    expect(getActiveModule("/inventory/initial-stock")).toBe("inventory");
+    expect(isRouteActive("/inventory", "/inventory")).toBe(true);
+    expect(isRouteActive("/inventory/initial-stock", "/inventory")).toBe(false);
+
+    const adminInvSidebar = getSidebarGroups(true, "inventory").flatMap((g) =>
+      g.items.map((i) => i.href),
+    );
+    expect(adminInvSidebar).toEqual([
+      "/inventory",
+      "/inventory/initial-stock",
+      "/inventory/master/categories",
+      "/inventory/master/products",
+    ]);
+
+    const proSidebar = getSidebarGroups(false, "ops", true).flatMap((g) =>
+      g.items.map((i) => i.href),
+    );
+    expect(proSidebar).toEqual(["/inventory"]);
+
+    const proMobile = getMobileNavConfig(false, "ops", true);
+    expect(proMobile.leftTabs.map((t) => t.href)).toEqual(["/inventory"]);
+    expect(proMobile.rightTabs).toEqual([]);
   });
 });

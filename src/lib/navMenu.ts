@@ -1,3 +1,5 @@
+export type AppModule = "ops" | "inventory";
+
 export type NavIconKey =
   | "layoutDashboard"
   | "receiptText"
@@ -13,7 +15,16 @@ export type NavIconKey =
   | "utensilsCrossed"
   | "users"
   | "activity"
-  | "building2";
+  | "building2"
+  | "boxes"
+  | "packagePlus"
+  | "tags"
+  | "factory"
+  | "arrowLeftRight"
+  | "clipboardCheck"
+  | "fileBarChart"
+  | "history"
+  | "shoppingBag";
 
 export type NavBadgeKey = "pendingStatements";
 
@@ -87,7 +98,50 @@ const SIDEBAR_GROUPS: NavGroupDef[] = [
   },
 ];
 
+const INVENTORY_SIDEBAR_GROUPS: NavGroupDef[] = [
+  {
+    id: "inventory-ops",
+    label: "Operasional Stok",
+    items: [
+      { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
+      {
+        href: "/inventory/initial-stock",
+        label: "Stok Awal",
+        icon: "packagePlus",
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    id: "inventory-masters",
+    label: "Master Stok",
+    adminOnly: true,
+    items: [
+      {
+        href: "/inventory/master/categories",
+        label: "Kategori Stok",
+        icon: "tags",
+        adminOnly: true,
+      },
+      {
+        href: "/inventory/master/products",
+        label: "Produk Stok",
+        icon: "package",
+        adminOnly: true,
+      },
+    ],
+  },
+];
+
+export function getActiveModule(pathname: string): AppModule {
+  if (pathname === "/inventory" || pathname.startsWith("/inventory/")) {
+    return "inventory";
+  }
+  return "ops";
+}
+
 export function isRouteActive(pathname: string, href: string): boolean {
+  if (href === "/inventory") return pathname === "/inventory";
   return pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
 }
 
@@ -97,8 +151,19 @@ export function formatBadgeCount(count: number): string | null {
   return String(count);
 }
 
-export function getSidebarGroups(isAdmin: boolean): NavGroupDef[] {
-  return SIDEBAR_GROUPS.filter((group) => !group.adminOnly || isAdmin)
+export function getSidebarGroups(
+  isAdmin: boolean,
+  activeModule: AppModule = "ops",
+  isCentralKitchen = false,
+): NavGroupDef[] {
+  const effectiveModule: AppModule = isCentralKitchen
+    ? "inventory"
+    : activeModule;
+  const source =
+    effectiveModule === "inventory" ? INVENTORY_SIDEBAR_GROUPS : SIDEBAR_GROUPS;
+
+  return source
+    .filter((group) => !group.adminOnly || isAdmin)
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => !item.adminOnly || isAdmin),
@@ -106,7 +171,78 @@ export function getSidebarGroups(isAdmin: boolean): NavGroupDef[] {
     .filter((group) => group.items.length > 0);
 }
 
-export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
+export function getMobileNavConfig(
+  isAdmin: boolean,
+  activeModule: AppModule = "ops",
+  isCentralKitchen = false,
+): MobileNavConfig {
+  const effectiveModule: AppModule = isCentralKitchen
+    ? "inventory"
+    : activeModule;
+
+  if (effectiveModule === "inventory") {
+    if (isAdmin) {
+      return {
+        leftTabs: [
+          { href: "/inventory", label: "Stok", icon: "boxes" },
+          {
+            href: "/inventory/initial-stock",
+            label: "Stok Awal",
+            icon: "packagePlus",
+          },
+        ],
+        rightTabs: [
+          {
+            href: "/inventory/master/categories",
+            label: "Kategori",
+            icon: "tags",
+          },
+          {
+            href: "/inventory/master/products",
+            label: "Produk",
+            icon: "package",
+          },
+        ],
+        popupSections: [
+          {
+            id: "inventory-quick",
+            label: "Stok & Produksi",
+            items: [
+              { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
+              {
+                href: "/inventory/initial-stock",
+                label: "Stok Awal",
+                icon: "packagePlus",
+              },
+              {
+                href: "/inventory/master/categories",
+                label: "Kategori Stok",
+                icon: "tags",
+              },
+              {
+                href: "/inventory/master/products",
+                label: "Produk Stok",
+                icon: "package",
+              },
+            ],
+          },
+        ],
+      };
+    }
+
+    return {
+      leftTabs: [{ href: "/inventory", label: "Stok", icon: "boxes" }],
+      rightTabs: [],
+      popupSections: [
+        {
+          id: "inventory-quick",
+          label: "Stok & Produksi",
+          items: [{ href: "/inventory", label: "Dashboard Stok", icon: "boxes" }],
+        },
+      ],
+    };
+  }
+
   const leftTabs: NavItemDef[] = [
     { href: "/dashboard", label: "Dashboard", icon: "layoutDashboard" },
     { href: "/transactions", label: "Transaksi", icon: "receiptText" },
@@ -176,8 +312,17 @@ export function getMobileNavConfig(isAdmin: boolean): MobileNavConfig {
   return { leftTabs, rightTabs, popupSections };
 }
 
-export function isMobilePopupActive(pathname: string, isAdmin: boolean): boolean {
-  const { popupSections } = getMobileNavConfig(isAdmin);
+export function isMobilePopupActive(
+  pathname: string,
+  isAdmin: boolean,
+  activeModule: AppModule = "ops",
+  isCentralKitchen = false,
+): boolean {
+  const { popupSections } = getMobileNavConfig(
+    isAdmin,
+    activeModule,
+    isCentralKitchen,
+  );
   return popupSections.some((section) =>
     section.items.some((item) => isRouteActive(pathname, item.href)),
   );

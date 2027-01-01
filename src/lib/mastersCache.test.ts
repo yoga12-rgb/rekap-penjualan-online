@@ -113,6 +113,22 @@ describe("mastersCache", () => {
       revalidate: 300,
       tags: [MASTER_CACHE_TAGS.pendingStatements],
     });
+    expect(byKey.get("masters-all-locations")).toEqual({
+      revalidate: 3600,
+      tags: [MASTER_CACHE_TAGS.outlets],
+    });
+    expect(byKey.get("masters-inv-categories")).toEqual({
+      revalidate: 3600,
+      tags: [MASTER_CACHE_TAGS.invCategories],
+    });
+    expect(byKey.get("masters-inv-products")).toEqual({
+      revalidate: 3600,
+      tags: [
+        MASTER_CACHE_TAGS.invProducts,
+        MASTER_CACHE_TAGS.invCategories,
+        MASTER_CACHE_TAGS.products,
+      ],
+    });
   });
 
   it("getCachedPendingStatementsCount returns count and fails safe to 0 on DB error", async () => {

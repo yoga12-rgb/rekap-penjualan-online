@@ -12,6 +12,8 @@ export const MASTER_CACHE_TAGS = {
   productPrices: "masters:product-prices",
   statementCategories: "masters:statement-categories",
   pendingStatements: "statements:pending",
+  invCategories: "masters:inv-categories",
+  invProducts: "masters:inv-products",
 } as const;
 
 export type MasterCacheTag =
@@ -25,6 +27,46 @@ export type CachedResult<T> = {
 export type CachedOutletRow = {
   id: string;
   name: string;
+  created_at: string;
+};
+
+export type CachedLocationRow = {
+  id: string;
+  code: string | null;
+  name: string;
+  location_type: "central_kitchen" | "outlet";
+  is_active: boolean;
+  created_at: string;
+};
+
+export type CachedInvCategoryRow = {
+  id: string;
+  code: string;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type CachedInvProductRow = {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  category_id: string | null;
+  category_name: string | null;
+  category_color: string | null;
+  variant_id: string | null;
+  variant_name: string | null;
+  is_perishable: boolean;
+  default_shelf_life_hours: number | null;
+  expiry_warning_hours: number;
+  expiry_discount_percent: number;
+  min_stock: number;
+  sort_order: number;
+  is_active: boolean;
   created_at: string;
 };
 
@@ -114,6 +156,103 @@ const loadCachedOutlets = unstable_cache(
   {
     revalidate: MASTER_CACHE_TTL_SECONDS,
     tags: [MASTER_CACHE_TAGS.outlets],
+  },
+);
+
+const loadCachedAllLocations = unstable_cache(
+  async (): Promise<CachedLocationRow[]> => {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("outlets")
+      .select("id,code,name,location_type,is_active,created_at")
+      .order("location_type")
+      .order("name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as CachedLocationRow[];
+  },
+  ["masters-all-locations"],
+  {
+    revalidate: MASTER_CACHE_TTL_SECONDS,
+    tags: [MASTER_CACHE_TAGS.outlets],
+  },
+);
+
+const loadCachedInvCategories = unstable_cache(
+  async (): Promise<CachedInvCategoryRow[]> => {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("inv_categories")
+      .select("id,code,name,icon,color,sort_order,is_active,created_at")
+      .order("is_active", { ascending: false })
+      .order("sort_order")
+      .order("name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as CachedInvCategoryRow[];
+  },
+  ["masters-inv-categories"],
+  {
+    revalidate: MASTER_CACHE_TTL_SECONDS,
+    tags: [MASTER_CACHE_TAGS.invCategories],
+  },
+);
+
+const loadCachedInvProducts = unstable_cache(
+  async (): Promise<CachedInvProductRow[]> => {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("inv_products")
+      .select(
+        "id,sku,name,unit,category_id,variant_id,is_perishable,default_shelf_life_hours,expiry_warning_hours,expiry_discount_percent,min_stock,sort_order,is_active,created_at,inv_categories(name,color),product_variants(name)",
+      )
+      .order("is_active", { ascending: false })
+      .order("sort_order")
+      .order("name");
+    if (error) throw new Error(error.message);
+
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const catRaw = row.inv_categories as
+        | { name?: string | null; color?: string | null }
+        | Array<{ name?: string | null; color?: string | null }>
+        | null;
+      const cat = Array.isArray(catRaw) ? catRaw[0] : catRaw;
+      const varRaw = row.product_variants as
+        | { name?: string | null }
+        | Array<{ name?: string | null }>
+        | null;
+      const variant = Array.isArray(varRaw) ? varRaw[0] : varRaw;
+      return {
+        id: String(row.id),
+        sku: String(row.sku),
+        name: String(row.name),
+        unit: String(row.unit),
+        category_id: row.category_id ? String(row.category_id) : null,
+        category_name: cat?.name ? String(cat.name) : null,
+        category_color: cat?.color ? String(cat.color) : null,
+        variant_id: row.variant_id ? String(row.variant_id) : null,
+        variant_name: variant?.name ? String(variant.name) : null,
+        is_perishable: Boolean(row.is_perishable),
+        default_shelf_life_hours:
+          row.default_shelf_life_hours === null ||
+          row.default_shelf_life_hours === undefined
+            ? null
+            : Number(row.default_shelf_life_hours),
+        expiry_warning_hours: Number(row.expiry_warning_hours ?? 24),
+        expiry_discount_percent: Number(row.expiry_discount_percent ?? 0),
+        min_stock: Number(row.min_stock ?? 0),
+        sort_order: Number(row.sort_order ?? 0),
+        is_active: Boolean(row.is_active),
+        created_at: String(row.created_at),
+      };
+    });
+  },
+  ["masters-inv-products"],
+  {
+    revalidate: MASTER_CACHE_TTL_SECONDS,
+    tags: [
+      MASTER_CACHE_TAGS.invProducts,
+      MASTER_CACHE_TAGS.invCategories,
+      MASTER_CACHE_TAGS.products,
+    ],
   },
 );
 
@@ -243,6 +382,35 @@ export function filterOutletsForProfile(
 
 export async function getCachedOutlets(): Promise<CachedResult<CachedOutletRow>> {
   return safeCachedRead(loadCachedOutlets);
+}
+
+export async function getCachedAllLocations(): Promise<
+  CachedResult<CachedLocationRow>
+> {
+  return safeCachedRead(loadCachedAllLocations);
+}
+
+export async function getCachedActiveInventoryLocations(): Promise<
+  CachedResult<CachedLocationRow>
+> {
+  const res = await getCachedAllLocations();
+  if (res.error) return { data: [], error: res.error };
+  return {
+    data: res.data.filter((loc) => loc.is_active),
+    error: null,
+  };
+}
+
+export async function getCachedInvCategories(): Promise<
+  CachedResult<CachedInvCategoryRow>
+> {
+  return safeCachedRead(loadCachedInvCategories);
+}
+
+export async function getCachedInvProducts(): Promise<
+  CachedResult<CachedInvProductRow>
+> {
+  return safeCachedRead(loadCachedInvProducts);
 }
 
 export async function getCachedOutletsForProfile(

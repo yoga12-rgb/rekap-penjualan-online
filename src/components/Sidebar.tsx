@@ -20,14 +20,25 @@ import {
   Activity,
   Table,
   Building2,
+  Boxes,
+  PackagePlus,
+  Tags,
+  Factory,
+  ArrowLeftRight,
+  ClipboardCheck,
+  FileBarChart,
+  History,
+  ShoppingBag,
   Loader2,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   formatBadgeCount,
+  getActiveModule,
   getSidebarGroups,
   isRouteActive,
+  type AppModule,
   type NavIconKey,
   type NavItemDef,
 } from "@/lib/navMenu";
@@ -56,15 +67,27 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   users: Users,
   activity: Activity,
   building2: Building2,
+  boxes: Boxes,
+  packagePlus: PackagePlus,
+  tags: Tags,
+  factory: Factory,
+  arrowLeftRight: ArrowLeftRight,
+  clipboardCheck: ClipboardCheck,
+  fileBarChart: FileBarChart,
+  history: History,
+  shoppingBag: ShoppingBag,
 };
 
 export function Sidebar({
   isAdmin,
+  isCentralKitchen = false,
   pendingStatementsCount = 0,
 }: {
   isAdmin: boolean;
+  isCentralKitchen?: boolean;
   pendingStatementsCount?: number;
 }) {
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [memoryTick, setMemoryTick] = useState(0);
@@ -127,7 +150,10 @@ export function Sidebar({
     });
   }
 
-  const groups = getSidebarGroups(isAdmin);
+  const activeModule: AppModule = isCentralKitchen
+    ? "inventory"
+    : getActiveModule(pathname);
+  const groups = getSidebarGroups(isAdmin, activeModule, isCentralKitchen);
   const pendingBadge = isAdmin
     ? formatBadgeCount(pendingStatementsCount)
     : null;
@@ -177,6 +203,71 @@ export function Sidebar({
           collapsed ? "overflow-visible" : "overflow-y-auto",
         )}
       >
+        {!isCentralKitchen && (
+          <div className="mb-2">
+            {collapsed ? (
+              <Link
+                href={activeModule === "ops" ? "/inventory" : "/dashboard"}
+                prefetch={false}
+                title={
+                  activeModule === "ops"
+                    ? "Pindah ke Stok & Produksi"
+                    : "Pindah ke Omset & Ops"
+                }
+                aria-label={
+                  activeModule === "ops"
+                    ? "Pindah ke Stok & Produksi"
+                    : "Pindah ke Omset & Ops"
+                }
+                className="flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-[var(--hover)] dark:bg-slate-800/80 dark:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              >
+                {activeModule === "ops" ? (
+                  <Boxes size={18} aria-hidden="true" />
+                ) : (
+                  <LayoutDashboard size={18} aria-hidden="true" />
+                )}
+              </Link>
+            ) : (
+              <div
+                role="tablist"
+                aria-label="Pilih mode modul"
+                className="grid grid-cols-2 gap-1 rounded-xl p-1"
+                style={{ backgroundColor: "var(--hover)" }}
+              >
+                <Link
+                  href="/dashboard"
+                  prefetch={false}
+                  role="tab"
+                  aria-selected={activeModule === "ops"}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                    activeModule === "ops"
+                      ? "bg-brand text-white"
+                      : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                  )}
+                >
+                  <LayoutDashboard size={13} aria-hidden="true" />
+                  <span>Omset &amp; Ops</span>
+                </Link>
+                <Link
+                  href="/inventory"
+                  prefetch={false}
+                  role="tab"
+                  aria-selected={activeModule === "inventory"}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                    activeModule === "inventory"
+                      ? "bg-brand text-white"
+                      : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                  )}
+                >
+                  <Boxes size={13} aria-hidden="true" />
+                  <span>Stok</span>
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
         {groups.map((group, groupIndex) => (
           <div key={group.id} className={cn(groupIndex > 0 && "pt-2.5")}>
             <div

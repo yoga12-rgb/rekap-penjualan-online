@@ -1,5 +1,6 @@
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
 import {
   getCachedMerchantOptions,
   getCachedOutletsForProfile,
@@ -83,6 +84,9 @@ export default async function DashboardPage({
   searchParams: Promise<SP>;
 }) {
   const profile = await requireProfile();
+  if (isCentralKitchenProfile(profile)) {
+    redirect("/inventory");
+  }
   const supabase = await createClient();
   const params = await searchParams;
 

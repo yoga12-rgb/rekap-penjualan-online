@@ -19,6 +19,10 @@ const KNOWN_MENU_ROUTES = new Set<string>([
   "/masters/surveys",
   "/masters/users",
   "/masters/user-presence",
+  "/inventory",
+  "/inventory/initial-stock",
+  "/inventory/master/categories",
+  "/inventory/master/products",
 ]);
 
 const memoryCache = new Map<string, string>();

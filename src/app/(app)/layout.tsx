@@ -1,4 +1,4 @@
-import { requireProfile } from "@/lib/auth";
+import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
 import { getCachedPendingStatementsCount } from "@/lib/mastersCache";
 import { ToastHost } from "@/components/Toast";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -21,6 +21,12 @@ export default async function AppLayout({
 }) {
   const profile = await requireProfile();
   const isAdmin = profile.role === "super_admin";
+  const isCentralKitchen = isCentralKitchenProfile(profile);
+  const roleLabel = isAdmin
+    ? "Super Admin"
+    : isCentralKitchen
+      ? "Produksi"
+      : "Kasir";
   const pendingStatementsCount = isAdmin
     ? await getCachedPendingStatementsCount()
     : 0;
@@ -33,6 +39,7 @@ export default async function AppLayout({
       <PresenceHeartbeat />
       <Sidebar
         isAdmin={isAdmin}
+        isCentralKitchen={isCentralKitchen}
         pendingStatementsCount={pendingStatementsCount}
       />
       <main className="flex-1 min-w-0 w-full">
@@ -53,10 +60,10 @@ export default async function AppLayout({
                 className="text-[11px] leading-tight sm:hidden"
                 style={{ color: "var(--muted)" }}
               >
-                {profile.role === "super_admin" ? "Super Admin" : "Kasir"}
+                {roleLabel}
               </span>
               <span className="badge hidden sm:inline-flex shrink-0">
-                {profile.role === "super_admin" ? "Super Admin" : "Kasir"}
+                {roleLabel}
               </span>
             </div>
           </div>
@@ -73,6 +80,7 @@ export default async function AppLayout({
       </main>
       <MobileNavbar
         isAdmin={isAdmin}
+        isCentralKitchen={isCentralKitchen}
         pendingStatementsCount={pendingStatementsCount}
       />
       <ToastHost />

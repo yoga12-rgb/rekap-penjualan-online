@@ -46,23 +46,59 @@ describe("auth helpers", () => {
     expect(getUserMock).not.toHaveBeenCalled();
   });
 
-  it("getProfile queries profiles by verified userId when authenticated", async () => {
+  it("getProfile queries profiles by verified userId and normalizes location_type", async () => {
     const sampleProfile = {
       id: "uid-2",
       full_name: "Kasir Satu",
       role: "kasir",
       outlet_id: "out-1",
+      is_active: true,
+      outlets: { location_type: "outlet" },
     };
     getVerifiedUserIdFromClientMock.mockResolvedValueOnce("uid-2");
     maybeSingleMock.mockResolvedValueOnce({ data: sampleProfile });
-    const { getProfile } = await import("./auth");
+    const { getProfile, isCentralKitchenProfile } = await import("./auth");
 
     const profile = await getProfile();
 
-    expect(profile).toEqual(sampleProfile);
+    expect(profile).toEqual({
+      id: "uid-2",
+      full_name: "Kasir Satu",
+      role: "kasir",
+      outlet_id: "out-1",
+      is_active: true,
+      location_type: "outlet",
+    });
     expect(fromMock).toHaveBeenCalledWith("profiles");
-    expect(selectMock).toHaveBeenCalledWith("id, full_name, role, outlet_id");
+    expect(selectMock).toHaveBeenCalledWith(
+      "id, full_name, role, outlet_id, is_active, outlets(location_type)",
+    );
     expect(eqMock).toHaveBeenCalledWith("id", "uid-2");
     expect(getUserMock).not.toHaveBeenCalled();
+    expect(isCentralKitchenProfile(profile!)).toBe(false);
+    expect(
+      isCentralKitchenProfile({ role: "kasir", location_type: "central_kitchen" }),
+    ).toBe(true);
+    expect(
+      isCentralKitchenProfile({ role: "super_admin", location_type: "central_kitchen" }),
+    ).toBe(false);
+  });
+
+  it("getProfile returns null when profile is deactivated", async () => {
+    getVerifiedUserIdFromClientMock.mockResolvedValueOnce("uid-3");
+    maybeSingleMock.mockResolvedValueOnce({
+      data: {
+        id: "uid-3",
+        full_name: "Nonaktif",
+        role: "kasir",
+        outlet_id: "out-1",
+        is_active: false,
+        outlets: [{ location_type: "central_kitchen" }],
+      },
+    });
+    const { getProfile } = await import("./auth");
+
+    const profile = await getProfile();
+    expect(profile).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ const requireAdminMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const updateEqMock = vi.fn(async () => ({ error: null }));
 const deleteUserMock = vi.fn(async () => ({ error: null }));
+const updateUserByIdMock = vi.fn(async () => ({ error: null }));
 const createUserMock = vi.fn();
 
 vi.mock("next/cache", () => ({
@@ -26,7 +27,7 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       admin: {
         createUser: createUserMock,
-        updateUserById: vi.fn(async () => ({ error: null })),
+        updateUserById: updateUserByIdMock,
         deleteUser: deleteUserMock,
       },
     },
@@ -126,5 +127,24 @@ describe("masters/users/actions", () => {
 
     expect(await deleteUser(OTHER_USER_ID)).toEqual({ ok: true });
     expect(deleteUserMock).toHaveBeenCalledWith(OTHER_USER_ID);
+  });
+
+  it("blocks admin from deactivating self and bans/unbans other accounts on toggleUserActive", async () => {
+    const { toggleUserActive } = await import("./actions");
+
+    expect(await toggleUserActive(ADMIN_ID, false)).toEqual({
+      error: "Tidak dapat menonaktifkan akun Anda sendiri",
+    });
+    expect(updateUserByIdMock).not.toHaveBeenCalled();
+
+    expect(await toggleUserActive(OTHER_USER_ID, false)).toEqual({ ok: true });
+    expect(updateUserByIdMock).toHaveBeenCalledWith(OTHER_USER_ID, {
+      ban_duration: "876000h",
+    });
+
+    expect(await toggleUserActive(OTHER_USER_ID, true)).toEqual({ ok: true });
+    expect(updateUserByIdMock).toHaveBeenCalledWith(OTHER_USER_ID, {
+      ban_duration: "none",
+    });
   });
 });

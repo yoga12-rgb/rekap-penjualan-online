@@ -19,6 +19,15 @@ import {
   Activity,
   LayoutGrid,
   Building2,
+  Boxes,
+  PackagePlus,
+  Tags,
+  Factory,
+  ArrowLeftRight,
+  ClipboardCheck,
+  FileBarChart,
+  History,
+  ShoppingBag,
   Loader2,
   X,
   type LucideIcon,
@@ -28,9 +37,11 @@ import { useScrollLock } from "@/lib/useScrollLock";
 import { isTopModal, popModal, pushModal } from "@/lib/modalStack";
 import {
   formatBadgeCount,
+  getActiveModule,
   getMobileNavConfig,
   isMobilePopupActive,
   isRouteActive,
+  type AppModule,
   type NavIconKey,
   type NavItemDef,
 } from "@/lib/navMenu";
@@ -57,13 +68,24 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   users: Users,
   activity: Activity,
   building2: Building2,
+  boxes: Boxes,
+  packagePlus: PackagePlus,
+  tags: Tags,
+  factory: Factory,
+  arrowLeftRight: ArrowLeftRight,
+  clipboardCheck: ClipboardCheck,
+  fileBarChart: FileBarChart,
+  history: History,
+  shoppingBag: ShoppingBag,
 };
 
 export function MobileNavbar({
   isAdmin = false,
+  isCentralKitchen = false,
   pendingStatementsCount = 0,
 }: {
   isAdmin?: boolean;
+  isCentralKitchen?: boolean;
   pendingStatementsCount?: number;
 }) {
   const router = useRouter();
@@ -182,8 +204,11 @@ export function MobileNavbar({
   }, [isOpen]);
 
   const admin = Boolean(isAdmin);
+  const activeModule: AppModule = isCentralKitchen
+    ? "inventory"
+    : getActiveModule(pathname);
   const { leftTabs, rightTabs, indexedSections } = useMemo(() => {
-    const config = getMobileNavConfig(admin);
+    const config = getMobileNavConfig(admin, activeModule, isCentralKitchen);
     const sections = config.popupSections.reduce<
       Array<{
         id: string;
@@ -209,9 +234,17 @@ export function MobileNavbar({
       rightTabs: config.rightTabs,
       indexedSections: sections,
     };
-  }, [admin]);
-  const isSubMenuRouteActive = isMobilePopupActive(pathname, admin);
-  const pendingBadge = admin ? formatBadgeCount(pendingStatementsCount) : null;
+  }, [admin, activeModule, isCentralKitchen]);
+  const isSubMenuRouteActive = isMobilePopupActive(
+    pathname,
+    admin,
+    activeModule,
+    isCentralKitchen,
+  );
+  const pendingBadge =
+    admin && activeModule === "ops"
+      ? formatBadgeCount(pendingStatementsCount)
+      : null;
 
   function renderTab(tab: NavItemDef) {
     void memoryTick;
@@ -317,6 +350,47 @@ export function MobileNavbar({
               </div>
 
               <div className="space-y-4">
+                {!isCentralKitchen && (
+                  <div
+                    role="tablist"
+                    aria-label="Pilih mode modul"
+                    className="grid grid-cols-2 gap-1 rounded-xl p-1"
+                    style={{ backgroundColor: "var(--hover)" }}
+                  >
+                    <Link
+                      href="/dashboard"
+                      prefetch={false}
+                      role="tab"
+                      aria-selected={activeModule === "ops"}
+                      onClick={closeMenu}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                        activeModule === "ops"
+                          ? "bg-brand text-white"
+                          : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                      )}
+                    >
+                      <LayoutDashboard size={14} aria-hidden="true" />
+                      <span>Omset &amp; Ops</span>
+                    </Link>
+                    <Link
+                      href="/inventory"
+                      prefetch={false}
+                      role="tab"
+                      aria-selected={activeModule === "inventory"}
+                      onClick={closeMenu}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60",
+                        activeModule === "inventory"
+                          ? "bg-brand text-white"
+                          : "text-slate-700 hover:bg-[var(--card)]/70 dark:text-slate-300",
+                      )}
+                    >
+                      <Boxes size={14} aria-hidden="true" />
+                      <span>Stok &amp; Produksi</span>
+                    </Link>
+                  </div>
+                )}
                 {indexedSections.map((section) => (
                   <div key={section.id}>
                     <div

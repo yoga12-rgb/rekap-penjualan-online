@@ -44,6 +44,8 @@ const TABS: Array<{
 ];
 
 export function ProductionClient({
+  isAdmin,
+  myOutletId,
   initialTab,
   initialSession,
   initialTodayDate,
@@ -58,6 +60,8 @@ export function ProductionClient({
   initialHistoryError,
   masterError,
 }: {
+  isAdmin: boolean;
+  myOutletId: string | null;
   initialTab: ProductionTabKey;
   initialSession: { date: string; shift: ProductionShift };
   initialTodayDate: string;
@@ -94,7 +98,9 @@ export function ProductionClient({
 
   // History state
   const [historyDate, setHistoryDate] = useState(initialTodayDate);
-  const [historyLocation, setHistoryLocation] = useState("all");
+  const [historyLocation, setHistoryLocation] = useState(
+    isAdmin ? "all" : (myOutletId ?? "all"),
+  );
   const [historyRows, setHistoryRows] =
     useState<ProductionHistoryRow[]>(initialHistoryRows);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -103,8 +109,20 @@ export function ProductionClient({
   );
 
   const centralKitchens = useMemo(
-    () => locations.filter((l) => l.location_type === "central_kitchen"),
-    [locations],
+    () =>
+      locations.filter(
+        (l) =>
+          l.location_type === "central_kitchen" &&
+          (isAdmin || !myOutletId || l.id === myOutletId),
+      ),
+    [locations, isAdmin, myOutletId],
+  );
+  const entryLocations = useMemo(
+    () =>
+      isAdmin
+        ? locations
+        : locations.filter((l) => l.id === myOutletId),
+    [locations, isAdmin, myOutletId],
   );
   const nonPerishableProducts = useMemo(
     () => products.filter((p) => !p.is_perishable),
@@ -196,8 +214,8 @@ export function ProductionClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
             Produksi &amp; Planner
           </h1>
@@ -212,7 +230,7 @@ export function ProductionClient({
         <RefreshButton onRefresh={handleRefreshAll} />
       </div>
 
-      <div className="overflow-x-auto pb-1">
+      <div className="overflow-x-auto pb-1 no-scrollbar">
         <div
           role="tablist"
           aria-label="Navigasi halaman produksi"
@@ -249,6 +267,8 @@ export function ProductionClient({
 
       {tab === "rencana" && (
         <ProductionPlanTab
+          isAdmin={isAdmin}
+          centralKitchenId={centralKitchens[0]?.id ?? ""}
           locations={locations}
           categories={categories}
           products={products}
@@ -283,7 +303,9 @@ export function ProductionClient({
           products={products}
           initialNowWibLocal={initialNowWibLocal}
           prefillItems={prefillDraft?.items}
+          onClearPrefill={() => setPrefillDraft(null)}
           onSuccess={() => {
+            setPrefillDraft(null);
             void fetchForecast({ targetDate, shift, lookbackDays });
             void fetchHistory(historyDate, historyLocation);
           }}
@@ -292,7 +314,7 @@ export function ProductionClient({
 
       {tab === "stok-masuk" && (
         <StockEntryFormTab
-          locations={locations}
+          locations={entryLocations}
           nonPerishableProducts={nonPerishableProducts}
           defaultLocationId={centralKitchens[0]?.id ?? ""}
           initialNowWibLocal={initialNowWibLocal}
@@ -305,7 +327,8 @@ export function ProductionClient({
 
       {tab === "riwayat" && (
         <ProductionHistoryTab
-          locations={locations}
+          isAdmin={isAdmin}
+          locations={entryLocations}
           todayDate={initialTodayDate}
           rows={historyRows}
           date={historyDate}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCheck, ClipboardCheck, Eye, Search, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -10,6 +10,12 @@ import { Modal } from "@/components/ui/Modal";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
+import {
+  clearDraft,
+  isOpnameDraftMeaningful,
+  loadDraft,
+  saveDraft,
+} from "@/lib/formDraft";
 import type {
   CachedInvCategoryRow,
   CachedInvProductRow,
@@ -75,6 +81,17 @@ function VarianceIndicator({ variance }: { variance: number | null }) {
   );
 }
 
+const OPNAME_DRAFT_VERSION = 1;
+function getOpnameDraftKey(locId: string) {
+  return `inv_opname_draft_v1:${locId}`;
+}
+
+type SavedOpnameDraft = {
+  physicalInputs: Record<string, string>;
+  noteInputs: Record<string, string>;
+  headerNotes: string;
+};
+
 export function OpnameClient({
   isAdmin,
   defaultLocationId,
@@ -110,6 +127,64 @@ export function OpnameClient({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [detailTarget, setDetailTarget] = useState<OpnameHistoryRow | null>(null);
+  const [restorableDraft, setRestorableDraft] = useState<{
+    data: SavedOpnameDraft;
+    savedAt: number;
+  } | null>(null);
+  const [draftCheckedFor, setDraftCheckedFor] = useState<string | null>(null);
+
+  const hasMeaningfulDraft = useMemo(
+    () =>
+      isOpnameDraftMeaningful({
+        headerNotes,
+        physicalInputs,
+        noteInputs,
+      }),
+    [headerNotes, physicalInputs, noteInputs],
+  );
+
+  useEffect(() => {
+    if (!locationId) return;
+    const key = getOpnameDraftKey(locationId);
+    const t = window.setTimeout(() => {
+      const loaded = loadDraft<SavedOpnameDraft>(key, OPNAME_DRAFT_VERSION);
+      if (loaded?.data && isOpnameDraftMeaningful(loaded.data)) {
+        setRestorableDraft(loaded);
+      } else {
+        setRestorableDraft(null);
+      }
+      setDraftCheckedFor(locationId);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [locationId]);
+
+  useEffect(() => {
+    if (
+      !locationId ||
+      draftCheckedFor !== locationId ||
+      restorableDraft ||
+      !hasMeaningfulDraft
+    ) {
+      return;
+    }
+    const key = getOpnameDraftKey(locationId);
+    const t = window.setTimeout(() => {
+      saveDraft<SavedOpnameDraft>(key, OPNAME_DRAFT_VERSION, {
+        physicalInputs,
+        noteInputs,
+        headerNotes,
+      });
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [
+    locationId,
+    draftCheckedFor,
+    restorableDraft,
+    hasMeaningfulDraft,
+    physicalInputs,
+    noteInputs,
+    headerNotes,
+  ]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -138,6 +213,8 @@ export function OpnameClient({
     setLocationId(nextLocId);
     setPhysicalInputs({});
     setNoteInputs({});
+    setHeaderNotes("");
+    setRestorableDraft(null);
     setLoadingStock(true);
     const res = await loadOpnameLocationStockAction(nextLocId);
     setLoadingStock(false);
@@ -194,6 +271,8 @@ export function OpnameClient({
       "success",
     );
     setConfirmOpen(false);
+    clearDraft(getOpnameDraftKey(locationId));
+    setRestorableDraft(null);
     setPhysicalInputs({});
     setNoteInputs({});
     setHeaderNotes("");
@@ -235,6 +314,38 @@ export function OpnameClient({
         </div>
         <RefreshButton />
       </div>
+
+      {restorableDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>Draft opname tersimpan untuk lokasi ini ditemukan. Lanjutkan?</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-outline h-7 px-2.5 text-xs bg-[var(--card)]"
+              onClick={() => {
+                clearDraft(getOpnameDraftKey(locationId));
+                setRestorableDraft(null);
+              }}
+            >
+              Buang
+            </button>
+            <button
+              type="button"
+              className="btn-primary h-7 px-2.5 text-xs"
+              onClick={() => {
+                const d = restorableDraft.data;
+                setPhysicalInputs(d.physicalInputs ?? {});
+                setNoteInputs(d.noteInputs ?? {});
+                setHeaderNotes(d.headerNotes ?? "");
+                setRestorableDraft(null);
+                toast("Draft stock opname dipulihkan.", "success");
+              }}
+            >
+              Pulihkan Draft
+            </button>
+          </div>
+        </div>
+      )}
 
       <div
         role="tablist"

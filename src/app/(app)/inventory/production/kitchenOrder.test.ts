@@ -108,13 +108,16 @@ describe("kitchenOrder", () => {
         { sku: "SOM", name: "Sapi Ori Mini", categoryName: "Abon Gulung Mini", qty: 4 },
         { sku: "BK", name: "Bolu Susu Keju", categoryName: "Bolu Susu", qty: 8 },
         { sku: "BC", name: "Bolu Susu Coklat", categoryName: "Bolu Susu", qty: 8 },
+        { sku: "DS", name: "Roti Durian Sobek", categoryName: "Roti Durian Sobek", qty: 5 },
       ],
     });
     expect(wa).toContain("Orderan ke-1");
     expect(wa).toContain("SO:4");
     expect(wa).toContain("SOM:4");
     expect(wa).toContain("SO B : 6x100=600 gram");
+    expect(wa).toContain("*Note:* Siapkan abon sesuai perhitungan di atas, agar pemakaian abon tidak berlebihan.");
     expect(wa).toContain("Total 1,5 Loyang");
     expect(wa).toContain("Bolu Susu: 1 Resep (2 Loyang)");
+    expect(wa).toContain("Durian Sobek: 1 Resep (5 eq)");
   });
 });

@@ -140,6 +140,7 @@ describe("navMenu", () => {
     expect(proSidebar).toEqual([
       "/inventory",
       "/inventory/stock",
+      "/inventory/production",
       "/inventory/transfers",
       "/inventory/opname",
       "/inventory/matrix",

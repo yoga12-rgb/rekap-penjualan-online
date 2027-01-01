@@ -1,8 +1,14 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Factory, Minus, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "@/components/Toast";
+import {
+  clearDraft,
+  isProductionDraftMeaningful,
+  loadDraft,
+  saveDraft,
+} from "@/lib/formDraft";
 import type {
   CachedInvProductRow,
   CachedLocationRow,
@@ -56,17 +62,28 @@ function buildInitialRows(
   ];
 }
 
+const PRODUCTION_DRAFT_KEY = "inv_production_draft_v1";
+const PRODUCTION_DRAFT_VERSION = 1;
+
+type SavedProductionDraft = {
+  locationId: string;
+  producedAt: string;
+  items: ProductionLineDraft[];
+};
+
 export function ProductionFormTab({
   centralKitchens,
   products,
   initialNowWibLocal,
   prefillItems,
+  onClearPrefill,
   onSuccess,
 }: {
   centralKitchens: CachedLocationRow[];
   products: CachedInvProductRow[];
   initialNowWibLocal: string;
   prefillItems?: ReadonlyArray<{ product_id: string; quantity: number }>;
+  onClearPrefill: () => void;
   onSuccess: () => void;
 }) {
   const idPrefix = useId();
@@ -96,6 +113,54 @@ export function ProductionFormTab({
     buildInitialRows(idPrefix, initialNowWibLocal, productById, prefillItems),
   );
   const [submitting, setSubmitting] = useState(false);
+  const [restorableDraft, setRestorableDraft] = useState<{
+    data: SavedProductionDraft;
+    savedAt: number;
+  } | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
+  const hasPrefill = Boolean(prefillItems && prefillItems.length > 0);
+  const hasMeaningfulDraft = useMemo(
+    () => isProductionDraftMeaningful({ items }),
+    [items],
+  );
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (!hasPrefill) {
+        const loaded = loadDraft<SavedProductionDraft>(
+          PRODUCTION_DRAFT_KEY,
+          PRODUCTION_DRAFT_VERSION,
+        );
+        if (loaded?.data && isProductionDraftMeaningful(loaded.data)) {
+          setRestorableDraft(loaded);
+        }
+      }
+      setDraftChecked(true);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [hasPrefill]);
+
+  useEffect(() => {
+    if (!draftChecked || restorableDraft || hasPrefill || !hasMeaningfulDraft) {
+      return;
+    }
+    const t = window.setTimeout(() => {
+      saveDraft<SavedProductionDraft>(
+        PRODUCTION_DRAFT_KEY,
+        PRODUCTION_DRAFT_VERSION,
+        { locationId, producedAt, items },
+      );
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [
+    draftChecked,
+    restorableDraft,
+    hasPrefill,
+    hasMeaningfulDraft,
+    locationId,
+    producedAt,
+    items,
+  ]);
 
   function nextUid(): string {
     counterRef.current += 1;
@@ -167,6 +232,9 @@ export function ProductionFormTab({
   }
 
   function resetForm() {
+    clearDraft(PRODUCTION_DRAFT_KEY);
+    setRestorableDraft(null);
+    onClearPrefill();
     setProducedAt(initialNowWibLocal);
     setItems([
       {
@@ -276,6 +344,42 @@ export function ProductionFormTab({
           </span>
         )}
       </div>
+
+      {restorableDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>Draft produksi tersimpan ditemukan. Lanjutkan isian terakhir?</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-outline h-7 px-2.5 text-xs bg-[var(--card)]"
+              onClick={() => {
+                clearDraft(PRODUCTION_DRAFT_KEY);
+                setRestorableDraft(null);
+              }}
+            >
+              Buang
+            </button>
+            <button
+              type="button"
+              className="btn-primary h-7 px-2.5 text-xs"
+              onClick={() => {
+                const d = restorableDraft.data;
+                if (centralKitchens.some((c) => c.id === d.locationId)) {
+                  setLocationId(d.locationId);
+                }
+                if (d.producedAt) setProducedAt(d.producedAt);
+                if (Array.isArray(d.items) && d.items.length > 0) {
+                  setItems(d.items);
+                }
+                setRestorableDraft(null);
+                toast("Draft produksi dipulihkan.", "success");
+              }}
+            >
+              Pulihkan Draft
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockRequireAdmin,
+  mockRequireProductionAccess,
   mockRevalidatePath,
   mockRpc,
   mockFrom,
   mockAdminFrom,
 } = vi.hoisted(() => ({
   mockRequireAdmin: vi.fn(),
+  mockRequireProductionAccess: vi.fn(),
   mockRevalidatePath: vi.fn(),
   mockRpc: vi.fn(),
   mockFrom: vi.fn(),
@@ -16,6 +18,7 @@ const {
 
 vi.mock("@/lib/auth", () => ({
   requireAdmin: mockRequireAdmin,
+  requireProductionAccess: mockRequireProductionAccess,
 }));
 
 vi.mock("next/cache", () => ({
@@ -38,6 +41,7 @@ vi.mock("@/lib/mastersCache", () => ({
 }));
 
 import {
+  createBulkTransfersFromPlanAction,
   deleteNationalHolidayAction,
   editProductionQtyAction,
   loadProductionForecastAction,
@@ -56,6 +60,11 @@ describe("production actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAdmin.mockResolvedValue({
+      id: "admin-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    mockRequireProductionAccess.mockResolvedValue({
       id: "admin-1",
       role: "super_admin",
       outlet_id: null,
@@ -227,5 +236,62 @@ describe("production actions", () => {
     });
     expect(saved.ok).toBe(true);
     expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows PRO account at own location, blocks other location, and creates bulk transfers", async () => {
+    const OTHER_LOC = "44444444-4444-4444-8444-444444444444";
+    mockRequireProductionAccess.mockResolvedValue({
+      id: "pro-1",
+      role: "kasir",
+      outlet_id: LOC_ID,
+      location_type: "central_kitchen",
+    });
+
+    const blockedProd = await recordProductionBatchAction({
+      location_id: OTHER_LOC,
+      produced_at: "2027-01-05T07:00",
+      items: [{ product_id: PROD_1, quantity: 4, expires_at: null }],
+    });
+    expect(blockedProd.error).toContain("lokasi sendiri");
+
+    const blockedBulk = await createBulkTransfersFromPlanAction({
+      from_location_id: OTHER_LOC,
+      notes: "Uji",
+      transfers: [
+        { to_location_id: LOC_ID, items: [{ product_id: PROD_1, quantity: 2 }] },
+      ],
+    });
+    expect(blockedBulk.error).toContain("lokasi sendiri");
+
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        created: [
+          {
+            transfer_id: BATCH_1,
+            code: "TR-PRO-SWG-1-2027-01-05",
+            to_location_id: OTHER_LOC,
+            item_count: 1,
+            total_qty: 4,
+          },
+        ],
+      },
+      error: null,
+    });
+    const okBulk = await createBulkTransfersFromPlanAction({
+      from_location_id: LOC_ID,
+      notes: "Distribusi pagi",
+      transfers: [
+        {
+          to_location_id: OTHER_LOC,
+          items: [{ product_id: PROD_1, quantity: 4 }],
+        },
+      ],
+    });
+    expect(okBulk.ok).toBe(true);
+    expect(okBulk.created).toHaveLength(1);
+    expect(mockRpc).toHaveBeenCalledWith(
+      "fn_inv_create_transfers_bulk",
+      expect.objectContaining({ p_from_location_id: LOC_ID }),
+    );
   });
 });

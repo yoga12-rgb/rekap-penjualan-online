@@ -52,6 +52,7 @@ function BatchStatusIndicator({ row }: { row: ProductionHistoryRow }) {
 }
 
 export function ProductionHistoryTab({
+  isAdmin,
   locations,
   todayDate,
   rows,
@@ -63,6 +64,7 @@ export function ProductionHistoryTab({
   onChangeLocation,
   onReload,
 }: {
+  isAdmin: boolean;
   locations: CachedLocationRow[];
   todayDate: string;
   rows: ProductionHistoryRow[];
@@ -203,28 +205,35 @@ export function ProductionHistoryTab({
             </div>
           </div>
 
-          <div className="min-w-[180px] flex-1 sm:flex-none">
-            <label
-              htmlFor="hist-location"
-              className="mb-1 block text-xs font-semibold"
-              style={{ color: "var(--muted)" }}
-            >
-              Lokasi
-            </label>
-            <select
-              id="hist-location"
-              className="input h-9"
-              value={locationFilter}
-              onChange={(e) => onChangeLocation(e.target.value)}
-            >
-              <option value="all">Semua Lokasi</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.code ? `${loc.code} — ${loc.name}` : loc.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isAdmin ? (
+            <div className="min-w-[180px] flex-1 sm:flex-none">
+              <label
+                htmlFor="hist-location"
+                className="mb-1 block text-xs font-semibold"
+                style={{ color: "var(--muted)" }}
+              >
+                Lokasi
+              </label>
+              <select
+                id="hist-location"
+                className="input h-9"
+                value={locationFilter}
+                onChange={(e) => onChangeLocation(e.target.value)}
+              >
+                <option value="all">Semua Lokasi</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.code ? `${loc.code} — ${loc.name}` : loc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex h-9 items-center rounded-xl bg-slate-50/90 px-3 text-xs font-medium dark:bg-slate-800/45">
+              <span style={{ color: "var(--muted)" }}>Lokasi:</span>&nbsp;
+              <strong>{locations[0]?.name ?? "Produksi"}</strong>
+            </div>
+          )}
 
           <button
             type="button"
@@ -307,26 +316,28 @@ export function ProductionHistoryTab({
                     <span className="text-xs" style={{ color: "var(--muted)" }}>
                       {row.createdByName ?? "Admin"}
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        className="btn-outline h-8 px-2.5 text-xs"
-                        disabled={row.voided}
-                        onClick={() => openEditModal(row)}
-                      >
-                        <Pencil size={13} aria-hidden="true" />
-                        Edit Qty
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
-                        disabled={!canVoid}
-                        onClick={() => openVoidModal(row)}
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                        Batalkan
-                      </button>
-                    </div>
+                    {isAdmin && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          className="btn-outline h-8 px-2.5 text-xs"
+                          disabled={row.voided}
+                          onClick={() => openEditModal(row)}
+                        >
+                          <Pencil size={13} aria-hidden="true" />
+                          Edit Qty
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
+                          disabled={!canVoid}
+                          onClick={() => openVoidModal(row)}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                          Batalkan
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -345,7 +356,7 @@ export function ProductionHistoryTab({
                   <th>Kedaluwarsa</th>
                   <th>Status</th>
                   <th>Petugas</th>
-                  <th className="text-right">Aksi</th>
+                  {isAdmin && <th className="text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody>
@@ -395,28 +406,30 @@ export function ProductionHistoryTab({
                       >
                         {row.createdByName ?? "-"}
                       </td>
-                      <td className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            className="btn-outline h-8 px-2.5 text-xs"
-                            disabled={row.voided}
-                            onClick={() => openEditModal(row)}
-                          >
-                            <Pencil size={13} aria-hidden="true" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
-                            disabled={!canVoid}
-                            onClick={() => openVoidModal(row)}
-                          >
-                            <Trash2 size={13} aria-hidden="true" />
-                            Void
-                          </button>
-                        </div>
-                      </td>
+                      {isAdmin && (
+                        <td className="text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              className="btn-outline h-8 px-2.5 text-xs"
+                              disabled={row.voided}
+                              onClick={() => openEditModal(row)}
+                            >
+                              <Pencil size={13} aria-hidden="true" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
+                              disabled={!canVoid}
+                              onClick={() => openVoidModal(row)}
+                            >
+                              <Trash2 size={13} aria-hidden="true" />
+                              Void
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

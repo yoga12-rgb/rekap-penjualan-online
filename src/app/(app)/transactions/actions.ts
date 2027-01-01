@@ -6,6 +6,48 @@ import { z } from "zod";
 import { isValidTransactionTimestamp, wibLocalToIso } from "@/lib/date";
 import { generateUUID } from "@/lib/utils";
 import { splitFeeProportional } from "./transactionFormUtils";
+import type { OrderSyncStatusRecord } from "./transactionData";
+
+export type OrderSyncRpcResult = {
+  status: OrderSyncStatusRecord["status"] | "voided";
+  inv_sale_id?: string | null;
+  deducted_count?: number;
+  missing_items?: OrderSyncStatusRecord["missing_items"];
+};
+
+function revalidateInventoryAfterOrderSync() {
+  revalidatePath("/inventory");
+  revalidatePath("/inventory/stock");
+  revalidatePath("/inventory/sales");
+  revalidatePath("/inventory/eod");
+  revalidatePath("/inventory/matrix");
+  revalidatePath("/inventory/activity");
+  revalidatePath("/inventory/production");
+}
+
+async function runOnlineOrderStockSync(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orderId: string,
+): Promise<{
+  stockSync: OrderSyncRpcResult | null;
+  stockSyncError?: string;
+}> {
+  try {
+    const { data, error } = await supabase.rpc("fn_inv_sync_online_order", {
+      p_order_id: orderId,
+    });
+    if (error) {
+      return { stockSync: null, stockSyncError: error.message };
+    }
+    revalidateInventoryAfterOrderSync();
+    return { stockSync: (data ?? null) as OrderSyncRpcResult | null };
+  } catch (err) {
+    return {
+      stockSync: null,
+      stockSyncError: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
 
 const ItemSchema = z.object({
   id: z.string().uuid().optional(),
@@ -97,9 +139,11 @@ export async function createOrder(payload: unknown) {
   const { error } = await supabase.from("transactions").insert(rows);
   if (error) return { error: error.message };
 
+  const syncRes = await runOnlineOrderStockSync(supabase, order_id);
+
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
-  return { ok: true };
+  return { ok: true, orderId: order_id, ...syncRes };
 }
 
 export async function updateOrder(payload: unknown) {
@@ -201,9 +245,11 @@ export async function updateOrder(payload: unknown) {
     if (deleteError) return { error: deleteError.message };
   }
 
+  const syncRes = await runOnlineOrderStockSync(supabase, order_id);
+
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
-  return { ok: true };
+  return { ok: true, orderId: order_id, ...syncRes };
 }
 
 export async function deleteOrder(orderId: string) {
@@ -219,7 +265,42 @@ export async function deleteOrder(orderId: string) {
     .delete()
     .eq("order_id", orderId);
   if (error) return { error: error.message };
+
+  let stockVoidError: string | undefined;
+  try {
+    const { error: voidErr } = await supabase.rpc(
+      "fn_inv_void_online_order_stock",
+      {
+        p_order_id: orderId,
+        p_reason: "Transaksi online dihapus",
+      },
+    );
+    if (voidErr) {
+      stockVoidError = voidErr.message;
+    } else {
+      revalidateInventoryAfterOrderSync();
+    }
+  } catch (err) {
+    stockVoidError = err instanceof Error ? err.message : String(err);
+  }
+
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
-  return { ok: true };
+  return stockVoidError ? { ok: true, stockVoidError } : { ok: true };
+}
+
+export async function syncOnlineOrderStockAction(orderId: string) {
+  await requireProfile();
+  const uuidResult = z.string().uuid().safeParse(orderId);
+  if (!uuidResult.success) return { error: "ID transaksi tidak valid" };
+
+  const supabase = await createClient();
+  const syncRes = await runOnlineOrderStockSync(supabase, orderId);
+  if (syncRes.stockSyncError) {
+    return { error: syncRes.stockSyncError };
+  }
+
+  revalidatePath("/transactions");
+  revalidatePath("/dashboard");
+  return { ok: true, stockSync: syncRes.stockSync };
 }

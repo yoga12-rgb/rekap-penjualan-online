@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireProductionAccess } from "@/lib/auth";
 import { isValidDateKey, wibEndOfDay, wibStartOfDay } from "@/lib/date";
 import {
   getCachedAllLocations,
@@ -95,12 +95,18 @@ const RecordProductionBatchSchema = z
 export async function recordProductionBatchAction(
   input: z.input<typeof RecordProductionBatchSchema>,
 ): Promise<{ ok?: true; count?: number; error?: string }> {
-  await requireAdmin();
+  const profile = await requireProductionAccess();
   const parsed = RecordProductionBatchSchema.safeParse(input);
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? "Data produksi tidak valid.",
     };
+  }
+  if (
+    profile.role !== "super_admin" &&
+    profile.outlet_id !== parsed.data.location_id
+  ) {
+    return { error: "Akun produksi hanya dapat mencatat di lokasi sendiri." };
   }
 
   const producedIso = parseWibDateTimeToIso(parsed.data.produced_at);
@@ -166,12 +172,18 @@ const RecordStockEntrySchema = z.object({
 export async function recordStockEntryAction(
   input: z.input<typeof RecordStockEntrySchema>,
 ): Promise<{ ok?: true; batchId?: string; error?: string }> {
-  await requireAdmin();
+  const profile = await requireProductionAccess();
   const parsed = RecordStockEntrySchema.safeParse(input);
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? "Data stok masuk tidak valid.",
     };
+  }
+  if (
+    profile.role !== "super_admin" &&
+    profile.outlet_id !== parsed.data.location_id
+  ) {
+    return { error: "Akun produksi hanya dapat mencatat stok masuk di lokasi sendiri." };
   }
 
   const enteredIso = parseWibDateTimeToIso(parsed.data.entered_at);
@@ -279,7 +291,7 @@ export async function loadProductionForecastAction(input: {
   kitchenConfig: KitchenOrderConfig;
   error?: string;
 }> {
-  await requireAdmin();
+  await requireProductionAccess();
   const parsed = LoadForecastSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -360,7 +372,7 @@ export async function loadProductionHistoryAction(input: {
   rows: ProductionHistoryRow[];
   error?: string;
 }> {
-  await requireAdmin();
+  const profile = await requireProductionAccess();
   const parsed = LoadHistorySchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -368,6 +380,11 @@ export async function loadProductionHistoryAction(input: {
       error: parsed.error.issues[0]?.message ?? "Filter riwayat tidak valid.",
     };
   }
+
+  const effectiveLocationId =
+    profile.role === "super_admin"
+      ? parsed.data.locationId
+      : (profile.outlet_id ?? parsed.data.locationId);
 
   const supabase = await createClient();
   let movQuery = supabase
@@ -381,8 +398,8 @@ export async function loadProductionHistoryAction(input: {
     .order("occurred_at", { ascending: false })
     .limit(200);
 
-  if (parsed.data.locationId !== "all") {
-    movQuery = movQuery.eq("location_id", parsed.data.locationId);
+  if (effectiveLocationId !== "all") {
+    movQuery = movQuery.eq("location_id", effectiveLocationId);
   }
 
   const [movRes, locRes, prodRes] = await Promise.all([
@@ -613,4 +630,117 @@ export async function saveKitchenOrderConfigAction(
 
   revalidatePath("/inventory/production");
   return { ok: true, config: parsed.data };
+}
+
+export type BulkTransferCreatedItem = {
+  transfer_id: string;
+  code: string;
+  to_location_id: string;
+  item_count: number;
+  total_qty: number;
+};
+
+const BulkTransferItemSchema = z.object({
+  product_id: z.string().uuid("Produk tidak valid"),
+  quantity: z.coerce
+    .number()
+    .int("Kuantitas harus bilangan bulat")
+    .min(1, "Kuantitas minimal 1")
+    .max(999_999),
+});
+
+const BulkTransferDestinationSchema = z.object({
+  to_location_id: z.string().uuid("Lokasi tujuan tidak valid"),
+  items: z.array(BulkTransferItemSchema).min(1),
+});
+
+const CreateBulkTransfersSchema = z.object({
+  from_location_id: z.string().uuid("Lokasi asal Central Kitchen wajib dipilih"),
+  notes: z.string().trim().max(500).nullable().optional(),
+  transfers: z
+    .array(BulkTransferDestinationSchema)
+    .min(1, "Minimal satu outlet tujuan wajib dipilih")
+    .max(50, "Maksimal 50 tujuan transfer sekaligus"),
+});
+
+export async function loadCentralKitchenStockSummaryAction(
+  fromLocationId: string,
+): Promise<{ stockByProduct: Record<string, number>; error?: string }> {
+  const profile = await requireProductionAccess();
+  if (!z.string().uuid().safeParse(fromLocationId).success) {
+    return { stockByProduct: {}, error: "Lokasi Central Kitchen tidak valid." };
+  }
+  if (
+    profile.role !== "super_admin" &&
+    profile.outlet_id !== fromLocationId
+  ) {
+    return {
+      stockByProduct: {},
+      error: "Akun produksi hanya dapat melihat stok lokasi sendiri.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("inv_stock_batches")
+    .select("product_id, remaining_qty, expires_at")
+    .eq("location_id", fromLocationId)
+    .gt("remaining_qty", 0);
+
+  if (error) return { stockByProduct: {}, error: error.message };
+
+  const nowMs = Date.now();
+  const stockByProduct: Record<string, number> = {};
+  for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+    const exp = row.expires_at ? Date.parse(String(row.expires_at)) : null;
+    if (exp !== null && Number.isFinite(exp) && exp <= nowMs) continue;
+    const pid = String(row.product_id);
+    stockByProduct[pid] =
+      (stockByProduct[pid] ?? 0) + Number(row.remaining_qty ?? 0);
+  }
+  return { stockByProduct };
+}
+
+export async function createBulkTransfersFromPlanAction(
+  input: z.input<typeof CreateBulkTransfersSchema>,
+): Promise<{
+  ok?: true;
+  created?: BulkTransferCreatedItem[];
+  error?: string;
+}> {
+  const profile = await requireProductionAccess();
+  const parsed = CreateBulkTransfersSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ?? "Data transfer massal tidak valid.",
+    };
+  }
+
+  if (
+    profile.role !== "super_admin" &&
+    profile.outlet_id !== parsed.data.from_location_id
+  ) {
+    return {
+      error: "Akun produksi hanya dapat mengirim transfer dari lokasi sendiri.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fn_inv_create_transfers_bulk", {
+    p_from_location_id: parsed.data.from_location_id,
+    p_notes: parsed.data.notes?.trim() || null,
+    p_transfers: parsed.data.transfers,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidateAllProductionPaths();
+  revalidatePath("/inventory/transfers");
+
+  const payload = (data ?? {}) as { created?: BulkTransferCreatedItem[] };
+  return {
+    ok: true,
+    created: Array.isArray(payload.created) ? payload.created : [],
+  };
 }

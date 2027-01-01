@@ -6,6 +6,7 @@ import {
   defaultDivisionForOutlet,
   formatFileSize,
   formatLongDateID,
+  mapStatementCategoryToDisposalType,
   formatStatementProductLine,
   hasActiveStatementFilter,
   normalizeStatementStatus,
@@ -166,5 +167,14 @@ describe("statementData helpers", () => {
     expect(normalizeStatementReportSubTab("category")).toBe("category");
     expect(normalizeStatementReportSubTab("outlet")).toBe("outlet");
     expect(normalizeStatementReportSubTab("product")).toBe("product");
+  });
+
+  it("maps statement categories to inventory disposal movement types", () => {
+    expect(mapStatementCategoryToDisposalType("Compliment / Google Review")).toBe("compliment_out");
+    expect(mapStatementCategoryToDisposalType("Expired / Kedaluwarsa")).toBe("expired_out");
+    expect(mapStatementCategoryToDisposalType("Rusak / Hama")).toBe("damage_out");
+    expect(mapStatementCategoryToDisposalType("Cacat Produksi")).toBe("damage_out");
+    expect(mapStatementCategoryToDisposalType("Hilang / Selisih Stok")).toBe("adjustment_out");
+    expect(mapStatementCategoryToDisposalType(null)).toBe("adjustment_out");
   });
 });

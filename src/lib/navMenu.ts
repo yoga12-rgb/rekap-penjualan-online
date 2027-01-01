@@ -33,6 +33,7 @@ export type NavItemDef = {
   label: string;
   icon: NavIconKey;
   adminOnly?: boolean;
+  centralKitchenAllowed?: boolean;
   retailOnly?: boolean;
   badgeKey?: NavBadgeKey;
 };
@@ -111,6 +112,7 @@ const INVENTORY_SIDEBAR_GROUPS: NavGroupDef[] = [
         label: "Produksi",
         icon: "factory",
         adminOnly: true,
+        centralKitchenAllowed: true,
       },
       {
         href: "/inventory/sales",
@@ -216,7 +218,9 @@ export function getSidebarGroups(
       ...group,
       items: group.items.filter(
         (item) =>
-          (!item.adminOnly || isAdmin) &&
+          (!item.adminOnly ||
+            isAdmin ||
+            (Boolean(item.centralKitchenAllowed) && isCentralKitchen)) &&
           (!item.retailOnly || !isCentralKitchen),
       ),
     }))
@@ -350,6 +354,11 @@ export function getMobileNavConfig(
             items: [
               { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
               { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
+              {
+                href: "/inventory/production",
+                label: "Produksi",
+                icon: "factory",
+              },
               {
                 href: "/inventory/transfers",
                 label: "Transfer Stok",

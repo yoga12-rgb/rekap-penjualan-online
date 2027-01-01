@@ -14,7 +14,12 @@ import {
 } from "@/lib/googleReview";
 import { invalidateMasterTags, MASTER_CACHE_TAGS } from "@/lib/mastersCache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { normalizeNameKey, validateSignatureDataUrl } from "./statementData";
+import {
+  mapStatementCategoryToDisposalType,
+  normalizeNameKey,
+  validateSignatureDataUrl,
+  type DisposalMovementType,
+} from "./statementData";
 
 const BUCKET_NAME = "product-statement-evidence";
 const UuidSchema = z.string().uuid("ID tidak valid");
@@ -102,6 +107,7 @@ const ApproveInputSchema = z.object({
   signature_data: z.string().optional().nullable(),
   save_as_default: z.boolean().default(false),
   spv_notes: z.string().trim().max(500, "Catatan SPV maksimal 500 karakter").optional(),
+  stock_disposal_mode: z.enum(["available", "skip"]).default("available"),
 });
 
 const RejectInputSchema = z.object({
@@ -667,6 +673,195 @@ export async function deleteStatementPhoto(photoId: string) {
   return { ok: true };
 }
 
+export type StatementDisposalPreviewItem = {
+  productId: string;
+  sku: string;
+  productName: string;
+  unit: string;
+  needed: number;
+  available: number;
+  shortage: number;
+};
+
+export type StatementDisposalPreview = {
+  movementType: DisposalMovementType;
+  items: StatementDisposalPreviewItem[];
+  unmappedCount: number;
+  hasShortage: boolean;
+  error?: string;
+};
+
+export async function previewStatementStockDisposalAction(
+  statementId: string,
+): Promise<StatementDisposalPreview> {
+  await requireAdmin();
+  if (!UuidSchema.safeParse(statementId).success) {
+    return {
+      movementType: "adjustment_out",
+      items: [],
+      unmappedCount: 0,
+      hasShortage: false,
+      error: "ID surat pernyataan tidak valid",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data: stmt, error: stmtErr } = await supabase
+    .from("product_statements")
+    .select(
+      "id, outlet_id, category_id, product_statement_categories(name), product_statement_items(product_variant_id, qty)",
+    )
+    .eq("id", statementId)
+    .maybeSingle();
+
+  if (stmtErr || !stmt) {
+    return {
+      movementType: "adjustment_out",
+      items: [],
+      unmappedCount: 0,
+      hasShortage: false,
+      error: stmtErr?.message ?? "Surat pernyataan tidak ditemukan",
+    };
+  }
+
+  const rawCat = (stmt as Record<string, unknown>).product_statement_categories as
+    | { name?: string | null }
+    | Array<{ name?: string | null }>
+    | null;
+  const catName = Array.isArray(rawCat) ? rawCat[0]?.name : rawCat?.name;
+  const movementType = mapStatementCategoryToDisposalType(catName);
+
+  const rawItems = Array.isArray(
+    (stmt as Record<string, unknown>).product_statement_items,
+  )
+    ? ((stmt as Record<string, unknown>).product_statement_items as Array<{
+        product_variant_id: string | null;
+        qty: number;
+      }>)
+    : [];
+
+  const variantIds = Array.from(
+    new Set(
+      rawItems
+        .map((it) => it.product_variant_id)
+        .filter((v): v is string => Boolean(v)),
+    ),
+  );
+  if (variantIds.length === 0) {
+    return {
+      movementType,
+      items: [],
+      unmappedCount: rawItems.length,
+      hasShortage: false,
+    };
+  }
+
+  const { data: invProducts, error: invErr } = await supabase
+    .from("inv_products")
+    .select("id, sku, name, unit, variant_id")
+    .in("variant_id", variantIds)
+    .eq("is_active", true);
+
+  if (invErr) {
+    return {
+      movementType,
+      items: [],
+      unmappedCount: 0,
+      hasShortage: false,
+      error: invErr.message,
+    };
+  }
+
+  const invByVariant = new Map<
+    string,
+    { id: string; sku: string; name: string; unit: string }
+  >();
+  for (const p of (invProducts ?? []) as Array<Record<string, unknown>>) {
+    if (p.variant_id) {
+      invByVariant.set(String(p.variant_id), {
+        id: String(p.id),
+        sku: String(p.sku),
+        name: String(p.name),
+        unit: String(p.unit ?? "pcs"),
+      });
+    }
+  }
+
+  const neededByProd = new Map<
+    string,
+    { meta: { id: string; sku: string; name: string; unit: string }; qty: number }
+  >();
+  let unmappedCount = 0;
+  for (const it of rawItems) {
+    const mapped = it.product_variant_id
+      ? invByVariant.get(it.product_variant_id)
+      : undefined;
+    if (!mapped) {
+      unmappedCount += 1;
+      continue;
+    }
+    const existing = neededByProd.get(mapped.id);
+    if (existing) {
+      existing.qty += Number(it.qty ?? 0);
+    } else {
+      neededByProd.set(mapped.id, { meta: mapped, qty: Number(it.qty ?? 0) });
+    }
+  }
+
+  const prodIds = Array.from(neededByProd.keys());
+  if (prodIds.length === 0) {
+    return {
+      movementType,
+      items: [],
+      unmappedCount,
+      hasShortage: false,
+    };
+  }
+
+  const { data: stockRows, error: stockErr } = await supabase
+    .from("v_inv_stock_per_location")
+    .select("product_id, total_qty")
+    .eq("location_id", String((stmt as Record<string, unknown>).outlet_id))
+    .in("product_id", prodIds);
+
+  if (stockErr) {
+    return {
+      movementType,
+      items: [],
+      unmappedCount,
+      hasShortage: false,
+      error: stockErr.message,
+    };
+  }
+
+  const availMap = new Map<string, number>();
+  for (const r of (stockRows ?? []) as Array<Record<string, unknown>>) {
+    availMap.set(String(r.product_id), Number(r.total_qty ?? 0));
+  }
+
+  const items: StatementDisposalPreviewItem[] = prodIds.map((pid) => {
+    const entry = neededByProd.get(pid)!;
+    const available = availMap.get(pid) ?? 0;
+    const shortage = Math.max(0, entry.qty - available);
+    return {
+      productId: pid,
+      sku: entry.meta.sku,
+      productName: entry.meta.name,
+      unit: entry.meta.unit,
+      needed: entry.qty,
+      available,
+      shortage,
+    };
+  });
+
+  return {
+    movementType,
+    items,
+    unmappedCount,
+    hasShortage: items.some((it) => it.shortage > 0),
+  };
+}
+
 export async function approveProductStatement(
   id: string,
   rawInput: {
@@ -675,6 +870,7 @@ export async function approveProductStatement(
     signature_data?: string | null;
     save_as_default?: boolean;
     spv_notes?: string;
+    stock_disposal_mode?: "available" | "skip";
   },
 ) {
   const profile = await requireAdmin();
@@ -739,10 +935,39 @@ export async function approveProductStatement(
 
   if (updateError) return { error: updateError.message };
 
+  let stockDisposal: Record<string, unknown> | null = null;
+  let stockDisposalError: string | undefined;
+  try {
+    const { data: dispData, error: dispErr } = await supabase.rpc(
+      "fn_inv_apply_statement_disposal",
+      {
+        p_statement_id: id,
+        p_mode: parsed.data.stock_disposal_mode,
+      },
+    );
+    if (dispErr) {
+      stockDisposalError = dispErr.message;
+    } else {
+      stockDisposal = (dispData ?? null) as Record<string, unknown> | null;
+      revalidatePath("/inventory");
+      revalidatePath("/inventory/stock");
+      revalidatePath("/inventory/eod");
+      revalidatePath("/inventory/matrix");
+      revalidatePath("/inventory/activity");
+      revalidatePath("/dashboard");
+    }
+  } catch (err) {
+    stockDisposalError = err instanceof Error ? err.message : String(err);
+  }
+
   revalidatePath("/statements");
   revalidatePath(`/statements/${id}/print`);
   invalidateMasterTags(MASTER_CACHE_TAGS.pendingStatements);
-  return { ok: true };
+  return {
+    ok: true,
+    stockDisposal,
+    ...(stockDisposalError ? { stockDisposalError } : {}),
+  };
 }
 
 export async function rejectProductStatement(

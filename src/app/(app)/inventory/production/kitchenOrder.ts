@@ -34,7 +34,7 @@ export const DEFAULT_KITCHEN_ORDER_CONFIG: KitchenOrderConfig = {
   durianBoxesPerRecipe: 5,
   morningSharePct: 50,
   noteText:
-    "Siapkan abon sesuai perhitungan diatas,agar pemakaian abon tidak berlebihan.",
+    "Siapkan abon sesuai perhitungan di atas, agar pemakaian abon tidak berlebihan.",
 };
 
 export const ABON_REGULAR_SKUS = ["SO", "SP", "AO", "AP"] as const;
@@ -520,7 +520,7 @@ export function formatKitchenOrderWhatsApp(params: {
     }
 
     if (config.noteText.trim()) {
-      out.push(`*Note:*${config.noteText.trim()}`, "");
+      out.push(`*Note:* ${config.noteText.trim()}`, "");
     }
     out.push(`Total ${formatLoyangCount(summary.totalLoyang)} Loyang`);
   }
@@ -528,6 +528,12 @@ export function formatKitchenOrderWhatsApp(params: {
   if (summary.boluTotalBoxes > 0) {
     out.push(
       `Bolu Susu: ${formatLoyangCount(summary.boluTotalRecipes)} Resep (${formatLoyangCount(summary.boluTotalLoyang)} Loyang)`,
+    );
+  }
+
+  if (summary.durianRegularEq > 0) {
+    out.push(
+      `Durian Sobek: ${formatLoyangCount(summary.durianTotalRecipes)} Resep (${formatLoyangCount(summary.durianRegularEq)} eq)`,
     );
   }
 

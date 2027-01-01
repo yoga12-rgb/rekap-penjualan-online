@@ -88,3 +88,11 @@ export async function requireAdmin(): Promise<Profile> {
   if (profile.role !== "super_admin") redirect("/dashboard");
   return profile;
 }
+
+export async function requireProductionAccess(): Promise<Profile> {
+  const profile = await requireProfile();
+  if (profile.role !== "super_admin" && !isCentralKitchenProfile(profile)) {
+    redirect("/inventory");
+  }
+  return profile;
+}

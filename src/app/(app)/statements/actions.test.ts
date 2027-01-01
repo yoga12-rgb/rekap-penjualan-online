@@ -5,9 +5,11 @@ const requireAdminMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const invalidateMasterTagsMock = vi.fn();
 const fromMock = vi.fn();
+const rpcMock = vi.fn();
 const adminFromMock = vi.fn();
 const createClientMock = vi.fn(async () => ({
   from: fromMock,
+  rpc: rpcMock,
 }));
 const createAdminClientMock = vi.fn(() => ({
   from: adminFromMock,
@@ -403,5 +405,43 @@ describe("product statement cashier linking", () => {
 
     expect(res.error).toContain("sudah pernah digunakan");
     expect(res.error).toContain("BA/2026/12/0001");
+  });
+
+  it("approveProductStatement triggers fn_inv_apply_statement_disposal with requested mode", async () => {
+    requireAdminMock.mockResolvedValue({
+      id: "admin-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    fromMock.mockImplementation((table: string) => {
+      if (table === "product_statements") {
+        return {
+          update: () => ({
+            eq: async () => ({ error: null }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+    rpcMock.mockResolvedValueOnce({
+      data: { status: "deducted", total_deducted: 2, total_shortage: 0 },
+      error: null,
+    });
+
+    const { approveProductStatement } = await import("./actions");
+    const res = await approveProductStatement(STATEMENT_ID, {
+      spv_name: "SPV Uji",
+      signature_data: VALID_SIG,
+      stock_disposal_mode: "available",
+    });
+
+    expect("ok" in res && res.ok).toBe(true);
+    expect(rpcMock).toHaveBeenCalledWith("fn_inv_apply_statement_disposal", {
+      p_statement_id: STATEMENT_ID,
+      p_mode: "available",
+    });
+    expect("stockDisposal" in res ? res.stockDisposal : null).toMatchObject({
+      status: "deducted",
+    });
   });
 });

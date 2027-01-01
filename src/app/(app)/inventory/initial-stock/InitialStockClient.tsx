@@ -1,9 +1,15 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "@/components/Toast";
+import {
+  clearDraft,
+  isInitialStockDraftMeaningful,
+  loadDraft,
+  saveDraft,
+} from "@/lib/formDraft";
 import type {
   CachedInvProductRow,
   CachedLocationRow,
@@ -29,6 +35,14 @@ function makeRow(key: string, locationId: string, todayWib: string): RowWithKey 
   };
 }
 
+const INITIAL_STOCK_DRAFT_KEY = "inv_initial_stock_draft_v1";
+const INITIAL_STOCK_DRAFT_VERSION = 1;
+
+type SavedInitialStockDraft = {
+  defaultLoc: string;
+  rows: RowWithKey[];
+};
+
 export function InitialStockClient({
   locations,
   products,
@@ -48,6 +62,42 @@ export function InitialStockClient({
   ]);
   const [lastSavedCount, setLastSavedCount] = useState<number | null>(null);
   const [pending, start] = useTransition();
+  const [restorableDraft, setRestorableDraft] = useState<{
+    data: SavedInitialStockDraft;
+    savedAt: number;
+  } | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
+
+  const hasMeaningfulDraft = useMemo(
+    () => isInitialStockDraftMeaningful({ rows }),
+    [rows],
+  );
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const loaded = loadDraft<SavedInitialStockDraft>(
+        INITIAL_STOCK_DRAFT_KEY,
+        INITIAL_STOCK_DRAFT_VERSION,
+      );
+      if (loaded?.data && isInitialStockDraftMeaningful(loaded.data)) {
+        setRestorableDraft(loaded);
+      }
+      setDraftChecked(true);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!draftChecked || restorableDraft || !hasMeaningfulDraft) return;
+    const t = window.setTimeout(() => {
+      saveDraft<SavedInitialStockDraft>(
+        INITIAL_STOCK_DRAFT_KEY,
+        INITIAL_STOCK_DRAFT_VERSION,
+        { defaultLoc, rows },
+      );
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [draftChecked, restorableDraft, hasMeaningfulDraft, defaultLoc, rows]);
 
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -132,6 +182,8 @@ export function InitialStockClient({
         return;
       }
       const savedCount = "count" in res ? (res.count ?? rows.length) : rows.length;
+      clearDraft(INITIAL_STOCK_DRAFT_KEY);
+      setRestorableDraft(null);
       setLastSavedCount(savedCount);
       setRows([makeRow(`row-${crypto.randomUUID()}`, defaultLoc, todayWib)]);
       toast(`${savedCount} batch stok awal berhasil disimpan`, "success");
@@ -157,6 +209,41 @@ export function InitialStockClient({
           Lihat Dashboard Stok
         </Link>
       </div>
+
+      {restorableDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>Draft stok awal tersimpan ditemukan. Lanjutkan isian terakhir?</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-outline h-7 px-2.5 text-xs bg-[var(--card)]"
+              onClick={() => {
+                clearDraft(INITIAL_STOCK_DRAFT_KEY);
+                setRestorableDraft(null);
+              }}
+            >
+              Buang
+            </button>
+            <button
+              type="button"
+              className="btn-primary h-7 px-2.5 text-xs"
+              onClick={() => {
+                const d = restorableDraft.data;
+                if (locations.some((l) => l.id === d.defaultLoc)) {
+                  setDefaultLoc(d.defaultLoc);
+                }
+                if (Array.isArray(d.rows) && d.rows.length > 0) {
+                  setRows(d.rows);
+                }
+                setRestorableDraft(null);
+                toast("Draft stok awal dipulihkan.", "success");
+              }}
+            >
+              Pulihkan Draft
+            </button>
+          </div>
+        </div>
+      )}
 
       {lastSavedCount !== null && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50/90 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950/35 dark:text-emerald-200">

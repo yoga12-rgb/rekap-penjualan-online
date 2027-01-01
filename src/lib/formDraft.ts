@@ -121,3 +121,34 @@ export function isOrderDraftMeaningful(draft: {
       item.initial_price.trim().length > 0,
   );
 }
+
+export function isOpnameDraftMeaningful(draft: {
+  headerNotes?: string;
+  physicalInputs: Record<string, string>;
+  noteInputs?: Record<string, string>;
+}): boolean {
+  if (draft.headerNotes?.trim()) return true;
+  if (Object.values(draft.physicalInputs).some((v) => v.trim().length > 0)) {
+    return true;
+  }
+  return Object.values(draft.noteInputs ?? {}).some((v) => v.trim().length > 0);
+}
+
+export function isProductionDraftMeaningful(draft: {
+  items: Array<{ productId: string; quantity: string }>;
+}): boolean {
+  return draft.items.some(
+    (it) => Boolean(it.productId) || it.quantity.trim().length > 0,
+  );
+}
+
+export function isInitialStockDraftMeaningful(draft: {
+  rows: Array<{ product_id: string; quantity: string; notes: string }>;
+}): boolean {
+  return draft.rows.some(
+    (r) =>
+      Boolean(r.product_id) ||
+      r.quantity.trim().length > 0 ||
+      r.notes.trim().length > 0,
+  );
+}

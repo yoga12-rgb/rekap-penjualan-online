@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { requireProductionAccess } from "@/lib/auth";
 import {
   firstParam,
   isoToWIBLocalInput,
@@ -39,7 +39,8 @@ export default async function InventoryProductionPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireAdmin();
+  const profile = await requireProductionAccess();
+  const isAdmin = profile.role === "super_admin";
 
   const resolvedParams = await searchParams;
   const initialTab = resolveInitialTab(firstParam(resolvedParams.tab));
@@ -66,7 +67,7 @@ export default async function InventoryProductionPage({
     }),
     loadProductionHistoryAction({
       date: initialTodayDate,
-      locationId: "all",
+      locationId: isAdmin ? "all" : (profile.outlet_id ?? "all"),
     }),
   ]);
 
@@ -78,6 +79,8 @@ export default async function InventoryProductionPage({
 
   return (
     <ProductionClient
+      isAdmin={isAdmin}
+      myOutletId={profile.outlet_id}
       initialTab={initialTab}
       initialSession={initialSession}
       initialTodayDate={initialTodayDate}

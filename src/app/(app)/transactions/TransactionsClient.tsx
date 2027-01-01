@@ -43,7 +43,14 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { createOrder, updateOrder, deleteOrder } from "./actions";
+import {
+  createOrder,
+  updateOrder,
+  deleteOrder,
+  syncOnlineOrderStockAction,
+  type OrderSyncRpcResult,
+} from "./actions";
+import type { OrderSyncStatusRecord } from "./transactionData";
 import { MerchantBadge } from "@/components/MerchantBadge";
 import { getMerchantTheme } from "@/lib/merchantColors";
 import { Combobox } from "@/components/ui/Combobox";
@@ -135,6 +142,30 @@ function useIsDesktop() {
   return isDesktop;
 }
 
+function toastStockSyncFeedback(
+  stockSync: OrderSyncRpcResult | null | undefined,
+  stockSyncError?: string,
+) {
+  if (stockSyncError) {
+    toast(`Transaksi tersimpan, tapi sinkronisasi stok gagal: ${stockSyncError}`, "info");
+    return;
+  }
+  if (!stockSync) return;
+  if (stockSync.status === "pending_stock") {
+    const skus = (stockSync.missing_items ?? []).map((it) => it.sku).join(", ");
+    toast(
+      `Stok outlet belum cukup (${skus || "varian terkait"}). Order ditandai "Belum potong stok".`,
+      "info",
+    );
+  } else if (stockSync.status === "partial") {
+    const skus = (stockSync.missing_items ?? []).map((it) => it.sku).join(", ");
+    toast(
+      `Sebagian item terpotong. Stok kurang untuk: ${skus || "sebagian item"}.`,
+      "info",
+    );
+  }
+}
+
 export function TransactionsClient({
   role,
   myOutletId,
@@ -142,6 +173,7 @@ export function TransactionsClient({
   merchants,
   variants,
   initialGroups,
+  initialSyncMap = {},
   initialNextOffset,
   initialHasMore,
   summary,
@@ -154,6 +186,7 @@ export function TransactionsClient({
   merchants: Merchant[];
   variants: Variant[];
   initialGroups: Group[];
+  initialSyncMap?: Record<string, OrderSyncStatusRecord>;
   initialNextOffset: number;
   initialHasMore: boolean;
   summary: TransactionSummary;
@@ -173,6 +206,10 @@ export function TransactionsClient({
   const [editFormDirty, setEditFormDirty] = useState(false);
   const [confirmCloseEdit, setConfirmCloseEdit] = useState(false);
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [syncMap, setSyncMap] = useState<Record<string, OrderSyncStatusRecord>>(
+    initialSyncMap,
+  );
+  const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [filterPending, startFilterTransition] = useTransition();
   const [deletePending, startDelete] = useTransition();
@@ -369,11 +406,13 @@ export function TransactionsClient({
 
   useEffect(() => {
     setGroups(initialGroups);
+    setSyncMap(initialSyncMap);
     setNextOffset(initialNextOffset);
     setHasMore(initialHasMore);
     setIsLoadingMore(false);
   }, [
     initialGroups,
+    initialSyncMap,
     initialNextOffset,
     initialHasMore,
     filter.from,
@@ -402,6 +441,9 @@ export function TransactionsClient({
       if (!response.ok) throw new Error(payload?.error ?? "Gagal memuat data");
 
       setGroups((current) => [...current, ...(payload.groups ?? [])]);
+      if (payload.syncMap && typeof payload.syncMap === "object") {
+        setSyncMap((current) => ({ ...current, ...payload.syncMap }));
+      }
       setNextOffset(Number(payload.nextOffset ?? nextOffset));
       setHasMore(Boolean(payload.hasMore));
     } catch (error) {
@@ -466,6 +508,37 @@ export function TransactionsClient({
     } catch {
       toast("Gagal menyalin nomor pesanan", "error");
     }
+  }
+
+  async function handleSyncOrderStock(orderId: string) {
+    if (syncingOrderId) return;
+    setSyncingOrderId(orderId);
+    const res = await syncOnlineOrderStockAction(orderId);
+    setSyncingOrderId(null);
+    if ("error" in res && res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    const sync = res.stockSync;
+    if (sync && sync.status !== "voided") {
+      setSyncMap((prev) => ({
+        ...prev,
+        [orderId]: {
+          order_id: orderId,
+          status: sync.status as OrderSyncStatusRecord["status"],
+          inv_sale_id: sync.inv_sale_id ?? null,
+          missing_items: sync.missing_items ?? [],
+        },
+      }));
+    }
+    if (sync?.status === "synced") {
+      toast("Stok outlet berhasil dipotong otomatis.", "success");
+    } else if (sync?.status === "pending_stock" || sync?.status === "partial") {
+      toastStockSyncFeedback(sync);
+    } else {
+      toast("Status stok transaksi diperbarui.", "info");
+    }
+    router.refresh();
   }
 
   async function onConfirmDeleteOrder() {
@@ -804,6 +877,35 @@ export function TransactionsClient({
                           Fake Order
                         </span>
                       )}
+                      {!g.is_fake &&
+                        (syncMap[g.order_id]?.status === "pending_stock" ||
+                          syncMap[g.order_id]?.status === "partial") && (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="badge border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-200"
+                              title={(syncMap[g.order_id]?.missing_items ?? [])
+                                .map(
+                                  (m) =>
+                                    `${m.sku}: butuh ${m.needed}, stok ${m.available}`,
+                                )
+                                .join("; ")}
+                            >
+                              {syncMap[g.order_id]?.status === "partial"
+                                ? "Potong sebagian"
+                                : "Belum potong stok"}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={syncingOrderId === g.order_id}
+                              onClick={() => void handleSyncOrderStock(g.order_id)}
+                              className="inline-flex h-6 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-50 disabled:opacity-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/40"
+                            >
+                              {syncingOrderId === g.order_id
+                                ? "Menyinkronkan..."
+                                : "Sinkronkan Stok"}
+                            </button>
+                          </span>
+                        )}
                       <MerchantBadge
                         name={g.merchant}
                         color={g.merchantColor}
@@ -1459,11 +1561,17 @@ function CreateOrderForm({
           onDirtyChange?.(false);
           onSavedContinue?.();
           toast("Transaksi tersimpan — siap input berikutnya", "success");
+          if ("stockSync" in res) {
+            toastStockSyncFeedback(res.stockSync, res.stockSyncError);
+          }
           requestAnimationFrame(() => orderNumberInputRef.current?.focus());
           return;
         }
         onDirtyChange?.(false);
         toast("Transaksi tersimpan", "success");
+        if ("stockSync" in res) {
+          toastStockSyncFeedback(res.stockSync, res.stockSyncError);
+        }
         onDone();
       } finally {
         setPendingMode(null);
@@ -1745,6 +1853,9 @@ function EditOrderForm({
       else {
         onDirtyChange?.(false);
         toast("Transaksi diperbarui", "success");
+        if ("stockSync" in res) {
+          toastStockSyncFeedback(res.stockSync, res.stockSyncError);
+        }
         onDone();
       }
     });

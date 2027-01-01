@@ -45,9 +45,11 @@ import {
   approveProductStatement,
   deleteProductStatement,
   deleteStatementPhoto,
+  previewStatementStockDisposalAction,
   rejectProductStatement,
   reopenProductStatement,
   updateProductStatement,
+  type StatementDisposalPreview,
 } from "./actions";
 import {
   GoogleReviewCard,
@@ -55,6 +57,7 @@ import {
   type GoogleReviewDuplicate,
 } from "./GoogleReviewSection";
 import {
+  DISPOSAL_MOVEMENT_LABELS,
   MAX_STATEMENT_PHOTOS,
   calculateItemsTotalHpp,
   calculateItemsTotalQty,
@@ -1052,6 +1055,10 @@ function StatementDetailModal({
   const [freshSig, setFreshSig] = useState<string | null>(null);
   const [saveAsDefault, setSaveAsDefault] = useState(!spvProfile);
   const [spvNotes, setSpvNotes] = useState("");
+  const [stockDisposalEnabled, setStockDisposalEnabled] = useState(true);
+  const [disposalPreview, setDisposalPreview] =
+    useState<StatementDisposalPreview | null>(null);
+  const [disposalLoading, setDisposalLoading] = useState(false);
 
   const meta = statusMeta(statement.status);
   const items = statement.product_statement_items ?? [];
@@ -1066,6 +1073,24 @@ function StatementDetailModal({
     retry: retrySignatures,
   } = useStatementSignatures(statement);
 
+  useEffect(() => {
+    if (!isAdmin || statement.status !== "pending_spv") return;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      void (async () => {
+        setDisposalLoading(true);
+        const preview = await previewStatementStockDisposalAction(statement.id);
+        if (cancelled) return;
+        setDisposalPreview(preview);
+        setDisposalLoading(false);
+      })();
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [isAdmin, statement.id, statement.status]);
+
   function handleApprove() {
     if (!useSavedSig && !freshSig) {
       toast("Goreskan tanda tangan SPV terlebih dahulu", "error");
@@ -1078,12 +1103,34 @@ function StatementDetailModal({
         signature_data: useSavedSig ? null : freshSig,
         save_as_default: !useSavedSig && saveAsDefault,
         spv_notes: spvNotes,
+        stock_disposal_mode: stockDisposalEnabled ? "available" : "skip",
       });
       if (res?.error) {
         toast(res.error, "error");
         return;
       }
-      toast("Surat pernyataan disetujui & ditandatangani SPV", "success");
+      if ("stockDisposalError" in res && res.stockDisposalError) {
+        toast(
+          `Surat disetujui, namun potong stok gagal: ${res.stockDisposalError}`,
+          "info",
+        );
+      } else {
+        const dispStatus = (
+          "stockDisposal" in res
+            ? (res.stockDisposal as { status?: string } | null)
+            : null
+        )?.status;
+        if (dispStatus === "deducted") {
+          toast("Surat disetujui & stok disposal otomatis dipotong.", "success");
+        } else if (dispStatus === "partial") {
+          toast(
+            "Surat disetujui & sisa stok tersedia dipotong sebagian.",
+            "info",
+          );
+        } else {
+          toast("Surat pernyataan disetujui & ditandatangani SPV", "success");
+        }
+      }
       setSpvNotes("");
       onReload();
     });
@@ -1440,6 +1487,39 @@ function StatementDetailModal({
                 Catatan SPV: {statement.spv_notes}
               </div>
             )}
+            {statement.status === "approved" &&
+              statement.stock_disposal_status &&
+              statement.stock_disposal_status !== "none" && (
+                <div className="pt-1 flex justify-center">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 text-[11px] font-semibold",
+                      statement.stock_disposal_status === "deducted"
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : statement.stock_disposal_status === "partial"
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-slate-600 dark:text-slate-300",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        statement.stock_disposal_status === "deducted"
+                          ? "bg-emerald-500"
+                          : statement.stock_disposal_status === "partial"
+                            ? "bg-amber-500"
+                            : "bg-slate-400 dark:bg-slate-500",
+                      )}
+                      aria-hidden="true"
+                    />
+                    {statement.stock_disposal_status === "deducted"
+                      ? "Stok disposal terpotong"
+                      : statement.stock_disposal_status === "partial"
+                        ? "Stok terpotong sebagian"
+                        : "Disetujui tanpa potong stok"}
+                  </span>
+                </div>
+              )}
           </div>
         </div>
 
@@ -1558,6 +1638,87 @@ function StatementDetailModal({
                     </label>
                   </div>
                 )}
+
+                <div className="rounded-xl bg-white/80 p-3 space-y-2 text-xs dark:bg-slate-900/50">
+                  <label
+                    htmlFor={`${baseId}-stock-disposal`}
+                    className="flex cursor-pointer items-start gap-2"
+                  >
+                    <input
+                      id={`${baseId}-stock-disposal`}
+                      type="checkbox"
+                      checked={stockDisposalEnabled}
+                      onChange={(e) => setStockDisposalEnabled(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded accent-emerald-600"
+                    />
+                    <span>
+                      <strong className="text-[color:var(--fg)]">
+                        Potong stok otomatis saat disetujui
+                      </strong>
+                      {disposalPreview && (
+                        <span
+                          className="block mt-0.5"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          Jenis disposal:{" "}
+                          {DISPOSAL_MOVEMENT_LABELS[disposalPreview.movementType]}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+
+                  {disposalLoading ? (
+                    <div
+                      className="flex items-center gap-1.5"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      <Loader2 size={13} className="animate-spin" />
+                      Memeriksa stok sistem outlet...
+                    </div>
+                  ) : disposalPreview?.error ? (
+                    <p className="text-red-600 dark:text-red-400">
+                      Preview stok gagal: {disposalPreview.error}
+                    </p>
+                  ) : disposalPreview && disposalPreview.items.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <ul className="space-y-1 tabular-nums">
+                        {disposalPreview.items.map((it) => (
+                          <li
+                            key={it.productId}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate font-medium">
+                              {it.sku} — {it.productName}
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 font-semibold",
+                                it.shortage > 0
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "text-emerald-700 dark:text-emerald-300",
+                              )}
+                            >
+                              {it.needed} {it.unit} (stok {it.available})
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      {disposalPreview.hasShortage && stockDisposalEnabled && (
+                        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                          Stok sistem kurang untuk sebagian item. Jika tetap
+                          dicentang, sistem hanya memotong sisa stok yang
+                          tersedia (hingga 0). Lepas centang untuk menyetujui
+                          tanpa memotong stok.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p style={{ color: "var(--muted)" }}>
+                      Tidak ada item pada surat ini yang terhubung ke SKU stok
+                      aktif.
+                    </p>
+                  )}
+                </div>
 
                 <div>
                   <label className="label" htmlFor={`${baseId}-spv-notes`}>

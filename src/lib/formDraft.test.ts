@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DRAFT_MAX_AGE_MS,
   clearDraft,
+  isInitialStockDraftMeaningful,
+  isOpnameDraftMeaningful,
   isOrderDraftMeaningful,
+  isProductionDraftMeaningful,
   isStatementDraftMeaningful,
   loadDraft,
   saveDraft,
@@ -185,6 +188,33 @@ describe("formDraft", () => {
         netIncome: "",
         companyExpense: "",
         items: [{ product_variant_id: "", qty: 3, initial_price: "" }],
+      }),
+    ).toBe(true);
+  });
+
+  it("detects meaningful inventory opname, production, and initial stock drafts", () => {
+    expect(
+      isOpnameDraftMeaningful({ headerNotes: "", physicalInputs: {}, noteInputs: {} }),
+    ).toBe(false);
+    expect(
+      isOpnameDraftMeaningful({ headerNotes: "", physicalInputs: { p1: "5" } }),
+    ).toBe(true);
+
+    expect(
+      isProductionDraftMeaningful({ items: [{ productId: "", quantity: "" }] }),
+    ).toBe(false);
+    expect(
+      isProductionDraftMeaningful({ items: [{ productId: "p1", quantity: "4" }] }),
+    ).toBe(true);
+
+    expect(
+      isInitialStockDraftMeaningful({
+        rows: [{ product_id: "", quantity: "", notes: " " }],
+      }),
+    ).toBe(false);
+    expect(
+      isInitialStockDraftMeaningful({
+        rows: [{ product_id: "", quantity: "10", notes: "" }],
       }),
     ).toBe(true);
   });

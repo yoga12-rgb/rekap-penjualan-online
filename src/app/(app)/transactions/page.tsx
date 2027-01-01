@@ -11,6 +11,7 @@ import {
   EMPTY_TRANSACTION_SUMMARY,
   groupTransactionRows,
   summarizeTransactionRows,
+  type OrderSyncStatusRecord,
   type TransactionMerchant,
   type TransactionOrderPage,
   type TransactionRow,
@@ -232,6 +233,26 @@ export default async function TransactionsPage({
       "Mode fallback transaksi aktif. Jalankan migration 012 agar pagination server berjalan penuh.";
   }
 
+  const orderIds = orderPage.groups.map((g) => g.order_id).filter(Boolean);
+  const initialSyncMap: Record<string, OrderSyncStatusRecord> = {};
+  if (orderIds.length > 0) {
+    const { data: syncRows } = await supabase
+      .from("inv_order_sync_status")
+      .select("order_id,status,inv_sale_id,missing_items")
+      .in("order_id", orderIds);
+    for (const row of (syncRows ?? []) as Array<Record<string, unknown>>) {
+      const oid = String(row.order_id);
+      initialSyncMap[oid] = {
+        order_id: oid,
+        status: String(row.status) as OrderSyncStatusRecord["status"],
+        inv_sale_id: row.inv_sale_id ? String(row.inv_sale_id) : null,
+        missing_items: Array.isArray(row.missing_items)
+          ? (row.missing_items as OrderSyncStatusRecord["missing_items"])
+          : [],
+      };
+    }
+  }
+
   return (
     <TransactionsClient
       role={profile.role}
@@ -240,6 +261,7 @@ export default async function TransactionsPage({
       merchants={(merchants ?? []) as TransactionMerchant[]}
       variants={(variants ?? []) as TransactionVariant[]}
       initialGroups={orderPage.groups}
+      initialSyncMap={initialSyncMap}
       initialNextOffset={orderPage.nextOffset}
       initialHasMore={orderPage.hasMore}
       summary={summary}

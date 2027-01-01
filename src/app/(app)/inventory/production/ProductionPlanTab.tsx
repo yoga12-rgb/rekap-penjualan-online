@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  ArrowLeftRight,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -24,7 +25,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { MobileFilterToggle } from "@/components/ui/MobileFilterToggle";
 import { Modal } from "@/components/ui/Modal";
-import { formatDateKeyID } from "@/lib/date";
 import type {
   CachedInvCategoryRow,
   CachedInvProductRow,
@@ -32,7 +32,9 @@ import type {
 } from "@/lib/mastersCache";
 import { cn } from "@/lib/utils";
 import {
+  createBulkTransfersFromPlanAction,
   deleteNationalHolidayAction,
+  loadCentralKitchenStockSummaryAction,
   saveKitchenOrderConfigAction,
   saveNationalHolidayAction,
 } from "./actions";
@@ -53,7 +55,9 @@ import {
   resolveLocationCode,
   shiftIsoDate,
   type ForecastInputs,
+  type ForecastLocation,
   type ForecastProduct,
+  type ForecastProductRow,
   type ForecastSource,
   type HolidayEntry,
   type ProductionShift,
@@ -317,7 +321,7 @@ function HolidaysModalBody({
                   className="text-xs tabular-nums"
                   style={{ color: "var(--muted)" }}
                 >
-                  {formatDateKeyID(h.holiday_date)} ({h.holiday_date})
+                  {formatIsoDateLongId(h.holiday_date)}
                 </div>
               </div>
               <button
@@ -510,6 +514,8 @@ function KitchenConfigModalBody({
 }
 
 export function ProductionPlanTab({
+  isAdmin,
+  centralKitchenId,
   locations,
   categories,
   products,
@@ -525,6 +531,8 @@ export function ProductionPlanTab({
   onConfigSaved,
   onApplyToProduction,
 }: {
+  isAdmin: boolean;
+  centralKitchenId: string;
   locations: CachedLocationRow[];
   categories: CachedInvCategoryRow[];
   products: CachedInvProductRow[];
@@ -563,6 +571,9 @@ export function ProductionPlanTab({
 
   const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkLoadingStock, setBulkLoadingStock] = useState(false);
+  const [bulkProStock, setBulkProStock] = useState<Record<string, number>>({});
   const [waPreview, setWaPreview] = useState<{
     kind: "kitchen" | "outlet";
     text: string;
@@ -817,6 +828,22 @@ export function ProductionPlanTab({
     onApplyToProduction(draft);
   }
 
+  async function handleOpenBulkTransfer() {
+    if (!centralKitchenId) {
+      toast("Lokasi Central Kitchen (PRO) tidak ditemukan.", "error");
+      return;
+    }
+    setBulkLoadingStock(true);
+    const res = await loadCentralKitchenStockSummaryAction(centralKitchenId);
+    setBulkLoadingStock(false);
+    if (res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    setBulkProStock(res.stockByProduct);
+    setBulkOpen(true);
+  }
+
   const dayTypeBadge =
     basePlan.targetInfo.dayType === "holiday"
       ? {
@@ -924,22 +951,26 @@ export function ProductionPlanTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="btn-outline h-9 text-xs"
-              onClick={() => setHolidaysOpen(true)}
-            >
-              <CalendarDays size={14} aria-hidden="true" />
-              Hari Libur ({inputs.holidays.length})
-            </button>
-            <button
-              type="button"
-              className="btn-outline h-9 text-xs"
-              onClick={() => setConfigOpen(true)}
-            >
-              <Settings2 size={14} aria-hidden="true" />
-              Resep &amp; Loyang
-            </button>
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  className="btn-outline h-9 text-xs"
+                  onClick={() => setHolidaysOpen(true)}
+                >
+                  <CalendarDays size={14} aria-hidden="true" />
+                  Hari Libur ({inputs.holidays.length})
+                </button>
+                <button
+                  type="button"
+                  className="btn-outline h-9 text-xs"
+                  onClick={() => setConfigOpen(true)}
+                >
+                  <Settings2 size={14} aria-hidden="true" />
+                  Resep &amp; Loyang
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="btn-outline h-9 text-xs"
@@ -1157,7 +1188,16 @@ export function ProductionPlanTab({
           </button>
           <button
             type="button"
-            className="btn-primary h-9 text-xs sm:ml-auto"
+            className="btn-outline h-9 text-xs sm:ml-auto"
+            onClick={() => void handleOpenBulkTransfer()}
+            disabled={bulkLoadingStock || basePlan.summary.totalOutletUnits <= 0}
+          >
+            <ArrowLeftRight size={14} aria-hidden="true" />
+            {bulkLoadingStock ? "Memuat Stok..." : "Buat Transfer Massal"}
+          </button>
+          <button
+            type="button"
+            className="btn-primary h-9 text-xs"
             onClick={handleApply}
             disabled={summaryStats.totalUnits <= 0}
           >
@@ -1584,36 +1624,397 @@ export function ProductionPlanTab({
 
       <WaPreviewModal preview={waPreview} onClose={() => setWaPreview(null)} />
 
-      <Modal
-        open={holidaysOpen}
-        onClose={() => setHolidaysOpen(false)}
-        title="Kelola Hari Libur Nasional"
-        size="md"
-      >
-        {holidaysOpen && (
-          <HolidaysModalBody
-            holidays={inputs.holidays}
-            defaultDate={targetDate}
-            onChanged={onReload}
+      {isAdmin && (
+        <>
+          <Modal
+            open={holidaysOpen}
             onClose={() => setHolidaysOpen(false)}
-          />
-        )}
-      </Modal>
+            title="Kelola Hari Libur Nasional"
+            size="md"
+          >
+            {holidaysOpen && (
+              <HolidaysModalBody
+                holidays={inputs.holidays}
+                defaultDate={targetDate}
+                onChanged={onReload}
+                onClose={() => setHolidaysOpen(false)}
+              />
+            )}
+          </Modal>
+
+          <Modal
+            open={configOpen}
+            onClose={() => setConfigOpen(false)}
+            title="Pengaturan Resep & Loyang Dapur"
+            size="lg"
+          >
+            {configOpen && (
+              <KitchenConfigModalBody
+                initialConfig={kitchenConfig}
+                onSaved={onConfigSaved}
+                onClose={() => setConfigOpen(false)}
+              />
+            )}
+          </Modal>
+        </>
+      )}
 
       <Modal
-        open={configOpen}
-        onClose={() => setConfigOpen(false)}
-        title="Pengaturan Resep & Loyang Dapur"
-        size="lg"
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Preview Transfer Massal dari PRO"
+        size="xl"
       >
-        {configOpen && (
-          <KitchenConfigModalBody
-            initialConfig={kitchenConfig}
-            onSaved={onConfigSaved}
-            onClose={() => setConfigOpen(false)}
+        {bulkOpen && (
+          <BulkTransferModalBody
+            centralKitchenId={centralKitchenId}
+            targetDate={targetDate}
+            shift={shift}
+            outlets={outlets}
+            planRows={basePlan.rows}
+            proStockByProduct={bulkProStock}
+            onCreated={() => {
+              setBulkOpen(false);
+              onReload();
+            }}
+            onClose={() => setBulkOpen(false)}
           />
         )}
       </Modal>
     </div>
+  );
+}
+
+function BulkTransferModalBody({
+  centralKitchenId,
+  targetDate,
+  shift,
+  outlets,
+  planRows,
+  proStockByProduct,
+  onCreated,
+  onClose,
+}: {
+  centralKitchenId: string;
+  targetDate: string;
+  shift: ProductionShift;
+  outlets: ForecastLocation[];
+  planRows: ForecastProductRow[];
+  proStockByProduct: Record<string, number>;
+  onCreated: () => void;
+  onClose: () => void;
+}) {
+  const neededRows = useMemo(
+    () => planRows.filter((r) => r.totalOutletNeed > 0),
+    [planRows],
+  );
+
+  const [allocDraft, setAllocDraft] = useState<Record<string, number>>(() => {
+    const init: Record<string, number> = {};
+    for (const row of neededRows) {
+      for (const outlet of outlets) {
+        const qty = row.allocations[outlet.id]?.finalQty ?? 0;
+        if (qty > 0) {
+          init[`${row.product.id}:${outlet.id}`] = qty;
+        }
+      }
+    }
+    return init;
+  });
+  const [notes, setNotes] = useState(
+    `Distribusi Rencana Produksi ${targetDate} (${shift === "morning" ? "Pagi" : "Sore"})`,
+  );
+  const [submitting, setSubmitting] = useState(false);
+
+  const rowTotals = useMemo(() => {
+    const map = new Map<string, { allocated: number; avail: number; short: boolean }>();
+    for (const row of neededRows) {
+      let allocated = 0;
+      for (const outlet of outlets) {
+        allocated += allocDraft[`${row.product.id}:${outlet.id}`] ?? 0;
+      }
+      const avail = proStockByProduct[row.product.id] ?? 0;
+      map.set(row.product.id, {
+        allocated,
+        avail,
+        short: allocated > avail,
+      });
+    }
+    return map;
+  }, [neededRows, outlets, allocDraft, proStockByProduct]);
+
+  const hasShortage = useMemo(
+    () => Array.from(rowTotals.values()).some((v) => v.short),
+    [rowTotals],
+  );
+
+  const destinationSummary = useMemo(() => {
+    let outletsCount = 0;
+    let totalUnits = 0;
+    for (const outlet of outlets) {
+      let outletQty = 0;
+      for (const row of neededRows) {
+        outletQty += allocDraft[`${row.product.id}:${outlet.id}`] ?? 0;
+      }
+      if (outletQty > 0) {
+        outletsCount += 1;
+        totalUnits += outletQty;
+      }
+    }
+    return { outletsCount, totalUnits };
+  }, [outlets, neededRows, allocDraft]);
+
+  function autoClampToProStock() {
+    const next: Record<string, number> = {};
+    for (const row of neededRows) {
+      let remaining = proStockByProduct[row.product.id] ?? 0;
+      for (const outlet of outlets) {
+        const key = `${row.product.id}:${outlet.id}`;
+        const desired = allocDraft[key] ?? 0;
+        if (desired <= 0 || remaining <= 0) continue;
+        const take = Math.min(desired, remaining);
+        next[key] = take;
+        remaining -= take;
+      }
+    }
+    setAllocDraft(next);
+    toast("Alokasi disesuaikan ke stok PRO tersedia (berurutan per outlet).", "info");
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    if (hasShortage) {
+      toast(
+        "Stok PRO belum cukup untuk total alokasi yang bertanda merah. Kurangi qty atau klik 'Sesuaikan ke Stok PRO'.",
+        "error",
+      );
+      return;
+    }
+
+    const transfers = outlets
+      .map((outlet) => ({
+        to_location_id: outlet.id,
+        items: neededRows
+          .map((row) => ({
+            product_id: row.product.id,
+            quantity: allocDraft[`${row.product.id}:${outlet.id}`] ?? 0,
+          }))
+          .filter((it) => it.quantity > 0),
+      }))
+      .filter((tr) => tr.items.length > 0);
+
+    if (transfers.length === 0) {
+      toast("Minimal satu item outlet harus bernilai > 0.", "error");
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await createBulkTransfersFromPlanAction({
+      from_location_id: centralKitchenId,
+      notes: notes.trim() || null,
+      transfers,
+    });
+    setSubmitting(false);
+
+    if (res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    const createdCount = res.created?.length ?? transfers.length;
+    toast(
+      `${createdCount} surat transfer pending berhasil dibuat dari PRO.`,
+      "success",
+    );
+    onCreated();
+  }
+
+  if (neededRows.length === 0) {
+    return (
+      <div className="space-y-4">
+        <EmptyState
+          embedded
+          icon={ArrowLeftRight}
+          title="Tidak ada alokasi distribusi"
+          description="Seluruh outlet sudah tercukupi oleh stok aktif & transfer berjalan."
+        />
+        <div className="flex justify-end">
+          <button type="button" className="btn-outline" onClick={onClose}>
+            Tutup
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="rounded-xl bg-slate-50/90 p-3 text-xs space-y-1 dark:bg-slate-800/45">
+        <div className="font-semibold text-[color:var(--fg)]">
+          Transfer 2-arah berstatus <code>pending</code> (FEFO otomatis dari PRO)
+        </div>
+        <p style={{ color: "var(--muted)" }}>
+          Stok PRO langsung di-reserve per batch terawal kedaluwarsa. Anda tetap
+          bisa memeriksa atau mengedit masing-masing surat di menu Transfer Stok
+          sebelum mengklik Kirim.
+        </p>
+      </div>
+
+      {hasShortage && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+          <span>
+            Sebagian item melebihi stok PRO aktif yang tersedia saat ini.
+            Sesuaikan angka alokasi atau gunakan penyesuaian otomatis.
+          </span>
+          <button
+            type="button"
+            className="btn-outline h-8 px-2.5 text-xs bg-[var(--card)]"
+            onClick={autoClampToProStock}
+          >
+            Sesuaikan ke Stok PRO
+          </button>
+        </div>
+      )}
+
+      <div>
+        <label
+          htmlFor="bulk-transfer-notes"
+          className="mb-1 block text-xs font-semibold"
+          style={{ color: "var(--muted)" }}
+        >
+          Catatan Surat Transfer
+        </label>
+        <input
+          id="bulk-transfer-notes"
+          type="text"
+          maxLength={500}
+          className="input h-9"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </div>
+
+      <div className="max-h-[45dvh] overflow-auto rounded-xl bg-slate-50/70 p-2 dark:bg-slate-800/35">
+        <table className="table text-xs">
+          <thead>
+            <tr>
+              <th className="min-w-[160px]">Produk</th>
+              <th className="text-right whitespace-nowrap">Stok PRO</th>
+              <th className="text-right whitespace-nowrap">Total Kirim</th>
+              {outlets.map((o) => (
+                <th key={o.id} className="text-center whitespace-nowrap">
+                  {resolveLocationCode(o)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {neededRows.map((row) => {
+              const info = rowTotals.get(row.product.id) ?? {
+                allocated: 0,
+                avail: 0,
+                short: false,
+              };
+              return (
+                <tr key={row.product.id} className="tabular-nums">
+                  <td>
+                    <div className="font-semibold">{row.product.name}</div>
+                    <div style={{ color: "var(--muted)" }}>
+                      {row.product.sku} · {row.product.unit}
+                    </div>
+                  </td>
+                  <td className="text-right font-semibold">{info.avail}</td>
+                  <td
+                    className={cn(
+                      "text-right font-bold",
+                      info.short
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-emerald-700 dark:text-emerald-300",
+                    )}
+                  >
+                    {info.allocated}
+                    {info.short ? " (!)" : ""}
+                  </td>
+                  {outlets.map((outlet) => {
+                    const key = `${row.product.id}:${outlet.id}`;
+                    return (
+                      <td key={outlet.id} className="text-center">
+                        <label htmlFor={`bulk-${key}`} className="sr-only">
+                          {row.product.sku} ke {outlet.name}
+                        </label>
+                        <input
+                          id={`bulk-${key}`}
+                          type="number"
+                          min={0}
+                          step={1}
+                          inputMode="numeric"
+                          className={cn(
+                            "input mx-auto h-8 w-14 px-1 text-center text-xs tabular-nums",
+                            info.short &&
+                              (allocDraft[key] ?? 0) > 0 &&
+                              "ring-1 ring-red-400",
+                          )}
+                          value={allocDraft[key] ?? 0}
+                          onChange={(e) => {
+                            const val = Math.max(
+                              0,
+                              Math.floor(Number(e.target.value) || 0),
+                            );
+                            setAllocDraft((prev) => ({
+                              ...prev,
+                              [key]: val,
+                            }));
+                          }}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div
+        className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:items-center sm:justify-between"
+        style={{ borderColor: "var(--border)" }}
+      >
+        <div className="text-xs tabular-nums" style={{ color: "var(--muted)" }}>
+          Target:{" "}
+          <strong className="text-[color:var(--fg)]">
+            {destinationSummary.outletsCount} outlet
+          </strong>{" "}
+          · Total{" "}
+          <strong className="text-[color:var(--fg)]">
+            {destinationSummary.totalUnits.toLocaleString("id-ID")} unit
+          </strong>
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <button
+            type="button"
+            className="btn-outline"
+            disabled={submitting}
+            onClick={onClose}
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={
+              submitting ||
+              hasShortage ||
+              destinationSummary.outletsCount === 0
+            }
+          >
+            <ArrowLeftRight size={15} aria-hidden="true" />
+            {submitting
+              ? "Membuat..."
+              : `Buat ${destinationSummary.outletsCount} Transfer Pending`}
+          </button>
+        </div>
+      </div>
+    </form>
   );
 }

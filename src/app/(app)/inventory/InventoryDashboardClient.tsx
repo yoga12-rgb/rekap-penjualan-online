@@ -487,15 +487,17 @@ export function InventoryDashboardClient({
           <Table size={15} aria-hidden="true" />
           Matriks Stok
         </Link>
+        {(isAdmin || isCentralKitchen) && (
+          <Link
+            href="/inventory/production"
+            className="btn-outline h-9 text-xs sm:text-sm"
+          >
+            <Factory size={15} aria-hidden="true" />
+            Produksi &amp; Planner
+          </Link>
+        )}
         {isAdmin && (
           <>
-            <Link
-              href="/inventory/production"
-              className="btn-outline h-9 text-xs sm:text-sm"
-            >
-              <Factory size={15} aria-hidden="true" />
-              Produksi &amp; Planner
-            </Link>
             <Link
               href="/inventory/activity"
               className="btn-outline h-9 text-xs sm:text-sm"

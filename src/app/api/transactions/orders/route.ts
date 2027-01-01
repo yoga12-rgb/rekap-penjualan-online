@@ -68,5 +68,40 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.json(data ?? EMPTY_TRANSACTION_ORDER_PAGE);
+  const payload = (data ?? EMPTY_TRANSACTION_ORDER_PAGE) as {
+    groups?: Array<{ order_id?: string }>;
+    nextOffset?: number;
+    hasMore?: boolean;
+  };
+  const orderIds = Array.isArray(payload.groups)
+    ? payload.groups
+        .map((g) => (g.order_id ? String(g.order_id) : ""))
+        .filter(Boolean)
+    : [];
+  const syncMap: Record<
+    string,
+    {
+      order_id: string;
+      status: string;
+      inv_sale_id: string | null;
+      missing_items: unknown[];
+    }
+  > = {};
+  if (orderIds.length > 0) {
+    const { data: syncRows } = await supabase
+      .from("inv_order_sync_status")
+      .select("order_id,status,inv_sale_id,missing_items")
+      .in("order_id", orderIds);
+    for (const row of (syncRows ?? []) as Array<Record<string, unknown>>) {
+      const oid = String(row.order_id);
+      syncMap[oid] = {
+        order_id: oid,
+        status: String(row.status),
+        inv_sale_id: row.inv_sale_id ? String(row.inv_sale_id) : null,
+        missing_items: Array.isArray(row.missing_items) ? row.missing_items : [],
+      };
+    }
+  }
+
+  return NextResponse.json({ ...payload, syncMap });
 }

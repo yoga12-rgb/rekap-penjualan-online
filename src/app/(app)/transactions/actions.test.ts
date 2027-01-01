@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireProfileMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const fromMock = vi.fn();
+const rpcMock = vi.fn();
 const createClientMock = vi.fn(async () => ({
   from: fromMock,
+  rpc: rpcMock,
 }));
 
 vi.mock("next/cache", () => ({
@@ -29,6 +31,8 @@ describe("transactions/actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fromMock.mockReset();
+    rpcMock.mockReset();
+    rpcMock.mockResolvedValue({ data: { status: "synced", deducted_count: 1, missing_items: [] }, error: null });
   });
 
   it("splitFeeProportional distributes fee proportionally and puts rounding remainder on largest line", async () => {
@@ -118,7 +122,8 @@ describe("transactions/actions", () => {
       deduction_fee: 10000,
       items: [{ product_variant_id: VARIANT_1, qty: 2, initial_price: 25000 }],
     });
-    expect(res).toEqual({ ok: true });
+    expect(res).toMatchObject({ ok: true, stockSync: { status: "synced" } });
+    expect(rpcMock).toHaveBeenCalledWith("fn_inv_sync_online_order", expect.any(Object));
     expect(insertMock).toHaveBeenCalledTimes(1);
     const insertedRows = (insertMock.mock.calls as unknown[][])[0][0] as Array<
       Record<string, unknown>
@@ -187,5 +192,40 @@ describe("transactions/actions", () => {
       error: "ID transaksi tidak valid",
     });
     expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("deleteOrder voids linked online order stock and syncOnlineOrderStockAction triggers RPC", async () => {
+    requireProfileMock.mockResolvedValue({
+      id: "u-1",
+      role: "super_admin",
+      outlet_id: null,
+    });
+    fromMock.mockImplementation((table: string) => {
+      if (table === "transactions") {
+        return {
+          delete: () => ({
+            eq: async () => ({ error: null }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+    rpcMock.mockResolvedValueOnce({ data: null, error: null });
+
+    const { deleteOrder, syncOnlineOrderStockAction } = await import("./actions");
+    const delRes = await deleteOrder(ORDER_ID);
+    expect(delRes).toEqual({ ok: true });
+    expect(rpcMock).toHaveBeenCalledWith("fn_inv_void_online_order_stock", {
+      p_order_id: ORDER_ID,
+      p_reason: "Transaksi online dihapus",
+    });
+
+    rpcMock.mockResolvedValueOnce({
+      data: { status: "pending_stock", missing_items: [{ sku: "SO", needed: 2, available: 0 }] },
+      error: null,
+    });
+    const syncRes = await syncOnlineOrderStockAction(ORDER_ID);
+    expect(syncRes.ok).toBe(true);
+    expect(syncRes.stockSync?.status).toBe("pending_stock");
   });
 });

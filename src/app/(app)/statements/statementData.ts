@@ -75,6 +75,22 @@ export type ProductStatement = {
   google_review_url?: string | null;
   google_review_normalized_url?: string | null;
   google_review_snapshot?: GoogleReviewSnapshot | null;
+  stock_disposal_status?: "none" | "deducted" | "partial" | "skipped";
+  stock_disposal_summary?: {
+    status?: string;
+    movement_type?: string | null;
+    total_deducted?: number;
+    total_shortage?: number;
+    items?: Array<{
+      product_id?: string;
+      sku?: string;
+      name?: string;
+      needed?: number;
+      deducted?: number;
+      shortage?: number;
+    }>;
+  } | null;
+  stock_disposal_at?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -353,6 +369,29 @@ export function statementSignaturesUrl(
   const base = `/api/product-statements/${statementId}/signatures`;
   if (!version) return base;
   return `${base}?v=${encodeURIComponent(version)}`;
+}
+
+export type DisposalMovementType =
+  | "compliment_out"
+  | "expired_out"
+  | "damage_out"
+  | "adjustment_out";
+
+export const DISPOSAL_MOVEMENT_LABELS: Record<DisposalMovementType, string> = {
+  compliment_out: "Compliment / Review",
+  expired_out: "Kedaluwarsa (Expired)",
+  damage_out: "Rusak / Hama / Cacat",
+  adjustment_out: "Penyesuaian / Selisih",
+};
+
+export function mapStatementCategoryToDisposalType(
+  categoryName: string | null | undefined,
+): DisposalMovementType {
+  const lower = (categoryName ?? "").trim().toLowerCase();
+  if (/(compliment|review)/.test(lower)) return "compliment_out";
+  if (/(expired|kedaluwarsa)/.test(lower)) return "expired_out";
+  if (/(rusak|hama|cacat)/.test(lower)) return "damage_out";
+  return "adjustment_out";
 }
 
 export function formatFileSize(bytes: number): string {

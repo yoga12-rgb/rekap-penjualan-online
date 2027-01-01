@@ -61,10 +61,26 @@ export type TransactionSummary = {
   cleanProfit: number;
 };
 
+export type OrderSyncMissingItem = {
+  product_id: string;
+  sku: string;
+  name: string;
+  needed: number;
+  available: number;
+};
+
+export type OrderSyncStatusRecord = {
+  order_id: string;
+  status: "synced" | "partial" | "pending_stock" | "skipped_fake" | "unmapped";
+  inv_sale_id?: string | null;
+  missing_items: OrderSyncMissingItem[];
+};
+
 export type TransactionOrderPage = {
   groups: TransactionGroup[];
   nextOffset: number;
   hasMore: boolean;
+  syncMap?: Record<string, OrderSyncStatusRecord>;
 };
 
 export const EMPTY_TRANSACTION_SUMMARY: TransactionSummary = {

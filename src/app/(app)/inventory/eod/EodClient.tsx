@@ -1,10 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Copy, FileBarChart, RefreshCw, Share2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileBarChart,
+  RefreshCw,
+  Share2,
+} from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { toast } from "@/components/Toast";
+import { addDaysToDateKey } from "@/lib/date";
 import type { CachedLocationRow } from "@/lib/mastersCache";
 import { loadEodReportAction } from "./actions";
 import {
@@ -180,21 +188,50 @@ export function EodClient({
             </div>
           )}
 
-          <div className="w-full sm:w-44">
+          <div>
             <label htmlFor="eod-date" className="label">
               Tanggal (WIB)
             </label>
-            <input
-              id="eod-date"
-              type="date"
-              className="input mt-1 h-9"
-              value={dateKey}
-              onChange={(e) => {
-                const next = e.target.value;
-                setDateKey(next);
-                void refresh(outletId, next);
-              }}
-            />
+            <div className="mt-1 flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Hari sebelumnya"
+                className="btn-outline h-9 w-9 p-0 shrink-0"
+                disabled={loading}
+                onClick={() => {
+                  const next = addDaysToDateKey(dateKey, -1);
+                  setDateKey(next);
+                  void refresh(outletId, next);
+                }}
+              >
+                <ChevronLeft size={15} aria-hidden="true" />
+              </button>
+              <input
+                id="eod-date"
+                type="date"
+                className="input h-9 w-40 sm:w-44"
+                value={dateKey}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (!next) return;
+                  setDateKey(next);
+                  void refresh(outletId, next);
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Hari berikutnya"
+                className="btn-outline h-9 w-9 p-0 shrink-0"
+                disabled={loading}
+                onClick={() => {
+                  const next = addDaysToDateKey(dateKey, 1);
+                  setDateKey(next);
+                  void refresh(outletId, next);
+                }}
+              >
+                <ChevronRight size={15} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <button

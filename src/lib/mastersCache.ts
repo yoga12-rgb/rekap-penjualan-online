@@ -104,6 +104,8 @@ const loadCachedOutlets = unstable_cache(
     const { data, error } = await admin
       .from("outlets")
       .select("id,name,created_at")
+      .eq("location_type", "outlet")
+      .eq("is_active", true)
       .order("name");
     if (error) throw new Error(error.message);
     return (data ?? []) as CachedOutletRow[];

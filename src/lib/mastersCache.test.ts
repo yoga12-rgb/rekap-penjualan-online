@@ -36,15 +36,18 @@ vi.mock("@/lib/supabase/server", () => ({
 function buildOrderedQuery(result: { data: unknown; error: { message: string } | null }) {
   const chain: {
     select: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
     order: ReturnType<typeof vi.fn>;
     then: PromiseLike<unknown>["then"];
   } = {
     select: vi.fn(),
+    eq: vi.fn(),
     order: vi.fn(),
     then: (onFulfilled, onRejected) =>
       Promise.resolve(result).then(onFulfilled, onRejected),
   };
   chain.select.mockReturnValue(chain);
+  chain.eq.mockReturnValue(chain);
   chain.order.mockReturnValue(chain);
   return chain;
 }
@@ -218,6 +221,24 @@ describe("mastersCache", () => {
       data: [],
       error: { message: "DB error" },
     });
+  });
+
+  it("getCachedOutlets filters active retail outlets (location_type = 'outlet' and is_active = true)", async () => {
+    vi.resetModules();
+    cacheCalls.length = 0;
+
+    const query = buildOrderedQuery({
+      data: [{ id: "o1", name: "Ciputat", created_at: "2026-01-01T00:00:00Z" }],
+      error: null,
+    });
+    fromMock.mockReturnValueOnce(query);
+
+    const { getCachedOutlets } = await import("./mastersCache");
+    const result = await getCachedOutlets();
+
+    expect(result.error).toBeNull();
+    expect(query.eq).toHaveBeenCalledWith("location_type", "outlet");
+    expect(query.eq).toHaveBeenCalledWith("is_active", true);
   });
 
   it("invalidateMasterTags deduplicates tags and calls updateTag for each", async () => {

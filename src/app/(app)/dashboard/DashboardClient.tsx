@@ -21,8 +21,9 @@ import {
   todayWIBKey,
   daysAgoWIBKey,
 } from "@/lib/date";
-import { AlertCircle, ArrowRight, FileSpreadsheet, Landmark, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowRight, Boxes, FileSpreadsheet, Landmark, RefreshCw } from "lucide-react";
 import type { TransferSummaryStats } from "@/app/(app)/transfers/transferData";
+import type { DashboardInventoryAlertSummary } from "@/app/(app)/inventory/inventoryData";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import { BackToTop } from "@/components/ui/BackToTop";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -144,6 +145,7 @@ export function DashboardClient({
   dashboardData,
   previousRange,
   transferSummary,
+  inventoryAlerts,
   filter,
   loadErrors,
 }: {
@@ -154,6 +156,7 @@ export function DashboardClient({
   dashboardData: DashboardData;
   previousRange: { from: string; to: string };
   transferSummary?: TransferSummaryStats | null;
+  inventoryAlerts?: DashboardInventoryAlertSummary | null;
   filter: DashboardFilter;
   loadErrors?: string[];
 }) {
@@ -956,6 +959,100 @@ export function DashboardClient({
             </div>
           </div>
         )}
+
+        {inventoryAlerts &&
+          inventoryAlerts.expiredCount +
+            inventoryAlerts.expiringCount +
+            inventoryAlerts.lowStockCount +
+            inventoryAlerts.pendingTransfersCount >
+            0 && (
+            <div className="card p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                    <Boxes size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">
+                      Alert Stok &amp; Transfer
+                    </div>
+                    <div className="text-xs" style={{ color: "var(--muted)" }}>
+                      Ringkasan real-time kondisi stok inventori outlet.
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href="/inventory"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline dark:text-red-400"
+                >
+                  Buka Modul Stok
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs tabular-nums">
+                <Link
+                  href="/inventory/stock?alert=expiring"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2.5 transition hover:bg-[var(--hover)] dark:bg-slate-800/45"
+                >
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
+                    Exp / Segera Exp
+                  </span>
+                  <span
+                    className={
+                      inventoryAlerts.expiredCount + inventoryAlerts.expiringCount > 0
+                        ? "font-bold text-red-600 dark:text-red-400"
+                        : "font-bold text-[color:var(--fg)]"
+                    }
+                  >
+                    {(
+                      inventoryAlerts.expiredCount +
+                      inventoryAlerts.expiringCount
+                    ).toLocaleString("id-ID")}
+                  </span>
+                </Link>
+                <Link
+                  href="/inventory/stock?alert=low"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2.5 transition hover:bg-[var(--hover)] dark:bg-slate-800/45"
+                >
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                    Stok Menipis
+                  </span>
+                  <span
+                    className={
+                      inventoryAlerts.lowStockCount > 0
+                        ? "font-bold text-amber-700 dark:text-amber-300"
+                        : "font-bold text-[color:var(--fg)]"
+                    }
+                  >
+                    {inventoryAlerts.lowStockCount.toLocaleString("id-ID")}
+                  </span>
+                </Link>
+                <Link
+                  href="/inventory/transfers"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2.5 transition hover:bg-[var(--hover)] dark:bg-slate-800/45"
+                >
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" aria-hidden="true" />
+                    Transfer Aktif
+                  </span>
+                  <span className="font-bold text-[color:var(--fg)]">
+                    {inventoryAlerts.pendingTransfersCount.toLocaleString("id-ID")}
+                  </span>
+                </Link>
+              </div>
+            </div>
+          )}
 
         <div
           className="flex overflow-x-auto border-b -mb-1"

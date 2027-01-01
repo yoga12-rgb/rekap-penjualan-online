@@ -2,10 +2,17 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
 import {
+  getCachedActiveInventoryLocations,
+  getCachedInvProducts,
   getCachedMerchantOptions,
   getCachedOutletsForProfile,
   getCachedPublicProducts,
 } from "@/lib/mastersCache";
+import {
+  computeExpiringBatchAlerts,
+  computeLowStockAlerts,
+  type DashboardInventoryAlertSummary,
+} from "@/app/(app)/inventory/inventoryData";
 import { DashboardClient } from "./DashboardClient";
 import {
   summarizeTransferProofs,
@@ -277,14 +284,105 @@ export default async function DashboardPage({
     }
   }
 
-  const [outletsResult, merchantsResult, variantsResult, rpcResult, transferSummary] =
-    await Promise.all([
-      outletsQuery,
-      getCachedMerchantOptions(),
-      getCachedPublicProducts(),
-      fetchDashboardRpc(),
-      fetchTransferSummary(),
-    ]);
+  async function fetchInventoryAlertSummary(): Promise<DashboardInventoryAlertSummary | null> {
+    try {
+      const scopedOutletId =
+        profile.role === "kasir" ? profile.outlet_id : outlet || null;
+
+      let batchesQuery = supabase
+        .from("inv_stock_batches")
+        .select("id, product_id, location_id, remaining_qty, expires_at")
+        .gt("remaining_qty", 0)
+        .not("expires_at", "is", null)
+        .limit(500);
+      let stockViewQuery = supabase
+        .from("v_inv_stock_per_location")
+        .select("product_id, location_id, total_qty")
+        .gt("min_stock", 0)
+        .limit(5000);
+      let transferQuery = supabase
+        .from("inv_transfers")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["pending", "in_transit"]);
+
+      if (scopedOutletId) {
+        batchesQuery = batchesQuery.eq("location_id", scopedOutletId);
+        stockViewQuery = stockViewQuery.eq("location_id", scopedOutletId);
+        transferQuery = transferQuery.eq("to_location_id", scopedOutletId);
+      } else if (profile.role === "kasir") {
+        return null;
+      }
+
+      const [invLocationsRes, invProductsRes, batchesRes, stockViewRes, transferRes] =
+        await Promise.all([
+          getCachedActiveInventoryLocations(),
+          getCachedInvProducts(),
+          batchesQuery,
+          stockViewQuery,
+          transferQuery,
+        ]);
+
+      if (batchesRes.error || stockViewRes.error) return null;
+
+      const activeProducts = invProductsRes.data.filter((p) => p.is_active);
+      const productsById = new Map(activeProducts.map((p) => [p.id, p]));
+      const locationsById = new Map(invLocationsRes.data.map((l) => [l.id, l]));
+
+      const expiringAlerts = computeExpiringBatchAlerts(
+        ((batchesRes.data ?? []) as Array<Record<string, unknown>>).map((b) => ({
+          id: String(b.id),
+          product_id: String(b.product_id),
+          location_id: String(b.location_id),
+          remaining_qty: Number(b.remaining_qty ?? 0),
+          expires_at: b.expires_at ? String(b.expires_at) : null,
+        })),
+        productsById,
+        locationsById,
+      );
+
+      const targetLocations = scopedOutletId
+        ? invLocationsRes.data.filter((l) => l.id === scopedOutletId)
+        : invLocationsRes.data.filter((l) => l.location_type === "outlet");
+
+      const lowStockAlerts = computeLowStockAlerts(
+        ((stockViewRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+          product_id: String(r.product_id),
+          location_id: String(r.location_id),
+          total_qty: Number(r.total_qty ?? 0),
+        })),
+        activeProducts,
+        targetLocations,
+      );
+
+      const expiredCount = expiringAlerts.filter((a) => a.hoursLeft <= 0).length;
+      const expiringCount = expiringAlerts.length - expiredCount;
+
+      return {
+        expiredCount,
+        expiringCount,
+        lowStockCount: lowStockAlerts.length,
+        pendingTransfersCount: transferRes.count ?? 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const [
+    outletsResult,
+    merchantsResult,
+    variantsResult,
+    rpcResult,
+    transferSummary,
+    inventoryAlerts,
+  ] = await Promise.all([
+    outletsQuery,
+    getCachedMerchantOptions(),
+    getCachedPublicProducts(),
+    fetchDashboardRpc(),
+    fetchTransferSummary(),
+    fetchInventoryAlertSummary(),
+  ]);
 
   let dashboardData = rpcResult.data;
   let dashboardSource = "rpc";
@@ -368,6 +466,7 @@ export default async function DashboardPage({
       dashboardData={dashboardData}
       previousRange={previousRange}
       transferSummary={transferSummary}
+      inventoryAlerts={inventoryAlerts}
       filter={{
         from: fromStr,
         to: toStr,

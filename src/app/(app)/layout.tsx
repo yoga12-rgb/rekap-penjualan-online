@@ -1,5 +1,7 @@
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
 import { getCachedPendingStatementsCount } from "@/lib/mastersCache";
+import { createClient } from "@/lib/supabase/server";
+import { InventoryTransferInboxProvider } from "@/components/InventoryTransferInbox";
 import { ToastHost } from "@/components/Toast";
 import { LogoutButton } from "@/components/LogoutButton";
 import { Sidebar } from "@/components/Sidebar";
@@ -14,6 +16,28 @@ import { Suspense } from "react";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+async function getPendingTransfersCount(
+  isAdmin: boolean,
+  outletId: string | null,
+): Promise<number> {
+  if (!isAdmin && !outletId) return 0;
+  try {
+    const supabase = await createClient();
+    let query = supabase
+      .from("inv_transfers")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["pending", "in_transit"]);
+    if (!isAdmin && outletId) {
+      query = query.eq("to_location_id", outletId);
+    }
+    const { count, error } = await query;
+    if (error) return 0;
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 export default async function AppLayout({
   children,
 }: {
@@ -27,11 +51,17 @@ export default async function AppLayout({
     : isCentralKitchen
       ? "Produksi"
       : "Kasir";
-  const pendingStatementsCount = isAdmin
-    ? await getCachedPendingStatementsCount()
-    : 0;
+  const [pendingStatementsCount, pendingTransfersCount] = await Promise.all([
+    isAdmin ? getCachedPendingStatementsCount() : Promise.resolve(0),
+    getPendingTransfersCount(isAdmin, profile.outlet_id),
+  ]);
   return (
-    <div className="min-h-screen flex">
+    <InventoryTransferInboxProvider
+      initialCount={pendingTransfersCount}
+      myOutletId={profile.outlet_id}
+      isAdmin={isAdmin}
+    >
+      <div className="min-h-screen flex">
       <Suspense fallback={null}>
         <NavProgress />
         <RouteMemoryTracker />
@@ -84,6 +114,7 @@ export default async function AppLayout({
         pendingStatementsCount={pendingStatementsCount}
       />
       <ToastHost />
-    </div>
+      </div>
+    </InventoryTransferInboxProvider>
   );
 }

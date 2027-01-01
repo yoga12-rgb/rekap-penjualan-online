@@ -106,18 +106,50 @@ describe("navMenu", () => {
     );
     expect(adminInvSidebar).toEqual([
       "/inventory",
+      "/inventory/stock",
+      "/inventory/sales",
+      "/inventory/transfers",
       "/inventory/initial-stock",
       "/inventory/master/categories",
       "/inventory/master/products",
     ]);
 
+    const kasirInvSidebar = getSidebarGroups(false, "inventory", false);
+    expect(kasirInvSidebar.flatMap((g) => g.items.map((i) => i.href))).toEqual([
+      "/inventory",
+      "/inventory/stock",
+      "/inventory/sales",
+      "/inventory/transfers",
+    ]);
+    const transferNavItem = kasirInvSidebar
+      .flatMap((g) => g.items)
+      .find((i) => i.href === "/inventory/transfers");
+    expect(transferNavItem?.badgeKey).toBe("pendingTransfers");
+
     const proSidebar = getSidebarGroups(false, "ops", true).flatMap((g) =>
       g.items.map((i) => i.href),
     );
-    expect(proSidebar).toEqual(["/inventory"]);
+    expect(proSidebar).toEqual([
+      "/inventory",
+      "/inventory/stock",
+      "/inventory/transfers",
+    ]);
 
     const proMobile = getMobileNavConfig(false, "ops", true);
-    expect(proMobile.leftTabs.map((t) => t.href)).toEqual(["/inventory"]);
-    expect(proMobile.rightTabs).toEqual([]);
+    expect(proMobile.leftTabs.map((t) => t.href)).toEqual([
+      "/inventory",
+      "/inventory/stock",
+    ]);
+    expect(proMobile.rightTabs.map((t) => t.href)).toEqual([
+      "/inventory/transfers",
+    ]);
+
+    const adminInvMobile = getMobileNavConfig(true, "inventory", false);
+    const adminInvLabels = [
+      ...adminInvMobile.leftTabs.map((t) => t.label),
+      ...adminInvMobile.rightTabs.map((t) => t.label),
+      ...adminInvMobile.popupSections.flatMap((s) => s.items.map((i) => i.label)),
+    ];
+    expect(new Set(adminInvLabels).size).toBe(adminInvLabels.length);
   });
 });

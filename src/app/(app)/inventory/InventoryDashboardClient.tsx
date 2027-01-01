@@ -2,7 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Boxes, Package, PackagePlus, Search, Tags, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  ArrowRight,
+  Boxes,
+  Package,
+  PackageMinus,
+  PackagePlus,
+  Search,
+  ShoppingBag,
+  Tags,
+  X,
+} from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { RefreshButton } from "@/components/ui/RefreshButton";
@@ -14,8 +26,11 @@ import type {
 } from "@/lib/mastersCache";
 import { cn } from "@/lib/utils";
 import {
+  formatHoursLeftLabel,
   getBatchExpiryStatus,
   isLowStock,
+  type InvExpiringBatchAlert,
+  type InvLowStockAlert,
   type InvStockSummaryRow,
 } from "./inventoryData";
 
@@ -24,14 +39,16 @@ function StockKpiCard({
   value,
   subtext,
   valueClassName,
+  href,
 }: {
   label: string;
   value: string;
   subtext: string;
   valueClassName?: string;
+  href?: string;
 }) {
-  return (
-    <div className="card min-w-0 p-3 sm:p-4">
+  const inner = (
+    <>
       <div
         className="text-xs font-semibold uppercase tracking-wide"
         style={{ color: "var(--muted)" }}
@@ -52,8 +69,21 @@ function StockKpiCard({
       >
         {subtext}
       </div>
-    </div>
+    </>
   );
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className="card min-w-0 p-3 sm:p-4 transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+      >
+        {inner}
+      </Link>
+    );
+  }
+
+  return <div className="card min-w-0 p-3 sm:p-4">{inner}</div>;
 }
 
 function StockHealthIndicator({
@@ -97,19 +127,27 @@ function StockHealthIndicator({
 
 export function InventoryDashboardClient({
   isAdmin,
+  isCentralKitchen,
   myOutletId,
   locations,
   categories,
   activeProductsCount,
   stockRows,
+  expiringAlerts,
+  lowStockAlerts,
+  pendingTransfersCount,
   loadError,
 }: {
   isAdmin: boolean;
+  isCentralKitchen: boolean;
   myOutletId: string | null;
   locations: CachedLocationRow[];
   categories: CachedInvCategoryRow[];
   activeProductsCount: number;
   stockRows: InvStockSummaryRow[];
+  expiringAlerts: InvExpiringBatchAlert[];
+  lowStockAlerts: InvLowStockAlert[];
+  pendingTransfersCount: number;
   loadError: string | null;
 }) {
   const [locationFilter, setLocationFilter] = useState(
@@ -135,22 +173,17 @@ export function InventoryDashboardClient({
   const stats = useMemo(() => {
     let totalUnits = 0;
     let totalBatches = 0;
-    let alertCount = 0;
     for (const row of filtered) {
       totalUnits += row.total_qty;
       totalBatches += row.active_batches;
-      const exp = getBatchExpiryStatus(
-        row.nearest_expiry,
-        row.expiry_warning_hours,
-      );
-      if (exp === "expired" || exp === "warning" || isLowStock(row.total_qty, row.min_stock)) {
-        alertCount += 1;
-      }
     }
-    return { totalUnits, totalBatches, alertCount };
+    return { totalUnits, totalBatches };
   }, [filtered]);
 
-  const hasFilters = Boolean((isAdmin && locationFilter) || categoryFilter || query);
+  const hasFilters = Boolean(
+    (isAdmin && locationFilter) || categoryFilter || query,
+  );
+  const expiredCount = expiringAlerts.filter((a) => a.hoursLeft <= 0).length;
 
   return (
     <div className="space-y-4">
@@ -163,15 +196,25 @@ export function InventoryDashboardClient({
             className="mt-0.5 text-xs sm:text-sm"
             style={{ color: "var(--muted)" }}
           >
-            Ringkasan stok aktif per batch, masa simpan, dan fondasi master
-            inventori outlet.
+            Pantau stok aktif, peringatan kedaluwarsa, penjualan FEFO, dan
+            transfer antar lokasi.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RefreshButton />
+          {!isCentralKitchen && (
+            <Link href="/inventory/sales" className="btn-outline h-9 text-xs sm:text-sm">
+              <ShoppingBag size={15} aria-hidden="true" />
+              Jual Stok
+            </Link>
+          )}
+          <Link href="/inventory/transfers/new" className="btn-outline h-9 text-xs sm:text-sm">
+            <ArrowLeftRight size={15} aria-hidden="true" />
+            Transfer
+          </Link>
           {isAdmin && (
-            <Link href="/inventory/initial-stock" className="btn-primary">
-              <PackagePlus size={16} aria-hidden="true" />
+            <Link href="/inventory/initial-stock" className="btn-primary h-9 text-xs sm:text-sm">
+              <PackagePlus size={15} aria-hidden="true" />
               Stok Awal
             </Link>
           )}
@@ -182,40 +225,259 @@ export function InventoryDashboardClient({
         <StockKpiCard
           label="Total Stok Aktif"
           value={stats.totalUnits.toLocaleString("id-ID")}
-          subtext="unit tersisa di batch aktif"
+          subtext={`${activeProductsCount} SKU · ${locations.length} lokasi`}
+          href="/inventory/stock"
         />
         <StockKpiCard
           label="Batch Aktif"
           value={stats.totalBatches.toLocaleString("id-ID")}
           subtext={`${filtered.length.toLocaleString("id-ID")} baris produk/lokasi`}
+          href="/inventory/stock"
         />
         <StockKpiCard
-          label="Perlu Perhatian"
-          value={stats.alertCount.toLocaleString("id-ID")}
-          subtext="expired, mendekati exp, atau menipis"
-          valueClassName={
-            stats.alertCount > 0 ? "text-red-600 dark:text-red-400" : undefined
+          label="Segera / Sudah Exp"
+          value={expiringAlerts.length.toLocaleString("id-ID")}
+          subtext={
+            expiredCount > 0
+              ? `${expiredCount} batch sudah expired`
+              : "dalam batas peringatan"
           }
+          valueClassName={
+            expiringAlerts.length > 0
+              ? "text-red-600 dark:text-red-400"
+              : undefined
+          }
+          href="/inventory/stock?alert=expiring"
         />
         <StockKpiCard
-          label="Master Aktif"
-          value={activeProductsCount.toLocaleString("id-ID")}
-          subtext={`produk · ${locations.length.toLocaleString("id-ID")} lokasi`}
+          label="Stok Menipis"
+          value={lowStockAlerts.length.toLocaleString("id-ID")}
+          subtext="di bawah atau sama min. stok"
+          valueClassName={
+            lowStockAlerts.length > 0
+              ? "text-amber-700 dark:text-amber-300"
+              : undefined
+          }
+          href="/inventory/stock?alert=low"
         />
       </div>
 
-      {isAdmin && (
-        <div className="flex flex-wrap gap-2">
-          <Link href="/inventory/master/categories" className="btn-outline h-9 text-xs sm:text-sm">
-            <Tags size={15} aria-hidden="true" />
-            Kategori Stok ({categories.length})
-          </Link>
-          <Link href="/inventory/master/products" className="btn-outline h-9 text-xs sm:text-sm">
-            <Package size={15} aria-hidden="true" />
-            Produk Stok ({activeProductsCount})
-          </Link>
+      {pendingTransfersCount > 0 && (
+        <Link
+          href={
+            isAdmin
+              ? "/inventory/transfers?box=all"
+              : "/inventory/transfers?box=incoming"
+          }
+          className="card flex items-center justify-between gap-3 p-3.5 sm:p-4 transition hover:bg-[var(--hover)]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+              <ArrowLeftRight size={18} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">
+                {pendingTransfersCount.toLocaleString("id-ID")} transfer
+                menunggu proses
+              </div>
+              <div className="text-xs" style={{ color: "var(--muted)" }}>
+                Buka daftar transfer untuk mengirim atau mengonfirmasi
+                penerimaan.
+              </div>
+            </div>
+          </div>
+          <ArrowRight
+            size={16}
+            className="shrink-0 text-slate-500 dark:text-slate-400"
+            aria-hidden="true"
+          />
+        </Link>
+      )}
+
+      {(expiringAlerts.length > 0 || lowStockAlerts.length > 0) && (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {expiringAlerts.length > 0 && (
+            <section className="card space-y-3 p-3.5 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+                    <AlertTriangle size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold">
+                      Batch Hampir / Sudah Expired ({expiringAlerts.length})
+                    </h2>
+                    <p className="text-xs" style={{ color: "var(--muted)" }}>
+                      Prioritaskan penjualan FEFO atau catat disposal.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/inventory/stock?alert=expiring"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline dark:text-red-400"
+                >
+                  Lihat semua
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </div>
+              <ul className="space-y-2">
+                {expiringAlerts.slice(0, 6).map((item) => {
+                  const expired = item.hoursLeft <= 0;
+                  return (
+                    <li
+                      key={item.batchId}
+                      className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/90 px-3 py-2 dark:bg-slate-800/45"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">
+                          {item.productName}
+                        </div>
+                        <div
+                          className="truncate text-xs tabular-nums"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          {item.locationLabel} ·{" "}
+                          {item.remainingQty.toLocaleString("id-ID")}{" "}
+                          {item.unit}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+                        <span
+                          className={cn(
+                            "text-xs font-semibold whitespace-nowrap",
+                            expired
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-amber-700 dark:text-amber-300",
+                          )}
+                        >
+                          {formatHoursLeftLabel(item.hoursLeft)}
+                        </span>
+                        {!expired && item.discountPercent > 0 && (
+                          <span
+                            className="text-[11px]"
+                            style={{ color: "var(--muted)" }}
+                          >
+                            Saran diskon {Math.round(item.discountPercent)}%
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {lowStockAlerts.length > 0 && (
+            <section className="card space-y-3 p-3.5 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                    <PackageMinus size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold">
+                      Stok Di Bawah Minimum ({lowStockAlerts.length})
+                    </h2>
+                    <p className="text-xs" style={{ color: "var(--muted)" }}>
+                      Termasuk lokasi dengan stok 0 unit.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/inventory/stock?alert=low"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline dark:text-red-400"
+                >
+                  Lihat semua
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </div>
+              <ul className="space-y-2">
+                {lowStockAlerts.slice(0, 6).map((item) => (
+                  <li
+                    key={item.key}
+                    className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/90 px-3 py-2 dark:bg-slate-800/45"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        {item.productName}
+                      </div>
+                      <div
+                        className="truncate text-xs"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        {item.locationLabel}
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold tabular-nums whitespace-nowrap",
+                        item.qty === 0
+                          ? "text-red-600 dark:text-red-400"
+                          : "text-amber-700 dark:text-amber-300",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          item.qty === 0 ? "bg-red-500" : "bg-amber-500",
+                        )}
+                        aria-hidden="true"
+                      />
+                      {item.qty.toLocaleString("id-ID")} / min{" "}
+                      {item.minStock.toLocaleString("id-ID")} {item.unit}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       )}
+
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/inventory/stock"
+          className="btn-outline h-9 text-xs sm:text-sm"
+        >
+          <Package size={15} aria-hidden="true" />
+          Daftar Stok &amp; Batch
+        </Link>
+        {!isCentralKitchen && (
+          <Link
+            href="/inventory/sales"
+            className="btn-outline h-9 text-xs sm:text-sm"
+          >
+            <ShoppingBag size={15} aria-hidden="true" />
+            Penjualan Stok
+          </Link>
+        )}
+        <Link
+          href="/inventory/transfers"
+          className="btn-outline h-9 text-xs sm:text-sm"
+        >
+          <ArrowLeftRight size={15} aria-hidden="true" />
+          Transfer Stok
+        </Link>
+        {isAdmin && (
+          <>
+            <Link
+              href="/inventory/master/categories"
+              className="btn-outline h-9 text-xs sm:text-sm"
+            >
+              <Tags size={15} aria-hidden="true" />
+              Kategori ({categories.length})
+            </Link>
+            <Link
+              href="/inventory/master/products"
+              className="btn-outline h-9 text-xs sm:text-sm"
+            >
+              <Boxes size={15} aria-hidden="true" />
+              Produk ({activeProductsCount})
+            </Link>
+          </>
+        )}
+      </div>
 
       {loadError ? (
         <ErrorState title="Gagal memuat stok aktif" message={loadError} />

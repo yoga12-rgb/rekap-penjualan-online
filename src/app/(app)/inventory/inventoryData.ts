@@ -173,6 +173,171 @@ export function validateInitialStockRows(
   });
 }
 
+export type InvActiveBatchRow = {
+  id: string;
+  product_id: string;
+  location_id: string;
+  produced_at: string;
+  expires_at: string | null;
+  initial_qty: number;
+  remaining_qty: number;
+  notes: string | null;
+};
+
+export type InvExpiringBatchAlert = {
+  batchId: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unit: string;
+  locationId: string;
+  locationLabel: string;
+  remainingQty: number;
+  expiresAt: string;
+  hoursLeft: number;
+  discountPercent: number;
+};
+
+export type InvLowStockAlert = {
+  key: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unit: string;
+  locationId: string;
+  locationLabel: string;
+  qty: number;
+  minStock: number;
+};
+
+export type DashboardInventoryAlertSummary = {
+  expiredCount: number;
+  expiringCount: number;
+  lowStockCount: number;
+  pendingTransfersCount: number;
+};
+
+export function hoursUntilIso(
+  targetIso: string,
+  nowMs: number = Date.now(),
+): number {
+  const targetMs = Date.parse(targetIso);
+  if (!Number.isFinite(targetMs)) return Number.POSITIVE_INFINITY;
+  return (targetMs - nowMs) / (60 * 60 * 1000);
+}
+
+export function formatHoursLeftLabel(hoursLeft: number): string {
+  if (!Number.isFinite(hoursLeft)) return "-";
+  if (hoursLeft <= 0) return "Sudah expired";
+  if (hoursLeft < 1) return "< 1 jam lagi";
+  if (hoursLeft >= 48) {
+    return `Sisa ${Math.floor(hoursLeft / 24)} hari`;
+  }
+  return `Sisa ${Math.ceil(hoursLeft)} jam`;
+}
+
+export function computeExpiringBatchAlerts(
+  batches: Array<Pick<InvActiveBatchRow, "id" | "product_id" | "location_id" | "remaining_qty" | "expires_at">>,
+  productsById: Map<
+    string,
+    Pick<
+      InvProduct,
+      | "id"
+      | "sku"
+      | "name"
+      | "unit"
+      | "is_perishable"
+      | "is_active"
+      | "expiry_warning_hours"
+      | "expiry_discount_percent"
+    >
+  >,
+  locationsById: Map<
+    string,
+    { id: string; code: string | null; name: string; is_active: boolean }
+  >,
+  nowMs: number = Date.now(),
+): InvExpiringBatchAlert[] {
+  const alerts: InvExpiringBatchAlert[] = [];
+  for (const batch of batches) {
+    if (batch.remaining_qty <= 0 || !batch.expires_at) continue;
+    const product = productsById.get(batch.product_id);
+    if (!product || !product.is_active || !product.is_perishable) continue;
+    const location = locationsById.get(batch.location_id);
+    if (!location || !location.is_active) continue;
+
+    const hoursLeft = hoursUntilIso(batch.expires_at, nowMs);
+    if (hoursLeft <= Number(product.expiry_warning_hours ?? 24)) {
+      alerts.push({
+        batchId: batch.id,
+        productId: product.id,
+        sku: product.sku,
+        productName: product.name,
+        unit: product.unit,
+        locationId: location.id,
+        locationLabel: location.code
+          ? `${location.code} · ${location.name}`
+          : location.name,
+        remainingQty: batch.remaining_qty,
+        expiresAt: batch.expires_at,
+        hoursLeft,
+        discountPercent: Number(product.expiry_discount_percent ?? 0),
+      });
+    }
+  }
+  alerts.sort((a, b) => a.hoursLeft - b.hoursLeft);
+  return alerts;
+}
+
+export function computeLowStockAlerts(
+  stockRows: Array<
+    Pick<InvStockSummaryRow, "product_id" | "location_id" | "total_qty">
+  >,
+  activeProducts: Array<
+    Pick<InvProduct, "id" | "sku" | "name" | "unit" | "min_stock" | "is_active">
+  >,
+  targetLocations: Array<{ id: string; code: string | null; name: string }>,
+): InvLowStockAlert[] {
+  const minProducts = activeProducts.filter(
+    (p) => p.is_active && Number(p.min_stock ?? 0) > 0,
+  );
+  if (minProducts.length === 0 || targetLocations.length === 0) return [];
+
+  const qtyByCell = new Map<string, number>();
+  for (const row of stockRows) {
+    qtyByCell.set(`${row.product_id}:${row.location_id}`, row.total_qty);
+  }
+
+  const alerts: InvLowStockAlert[] = [];
+  for (const product of minProducts) {
+    const minStock = Number(product.min_stock);
+    for (const loc of targetLocations) {
+      const qty = qtyByCell.get(`${product.id}:${loc.id}`) ?? 0;
+      if (qty <= minStock) {
+        alerts.push({
+          key: `${product.id}:${loc.id}`,
+          productId: product.id,
+          sku: product.sku,
+          productName: product.name,
+          unit: product.unit,
+          locationId: loc.id,
+          locationLabel: loc.code ? `${loc.code} · ${loc.name}` : loc.name,
+          qty,
+          minStock,
+        });
+      }
+    }
+  }
+
+  alerts.sort((a, b) => {
+    const ratioA = a.qty / Math.max(a.minStock, 1);
+    const ratioB = b.qty / Math.max(b.minStock, 1);
+    if (ratioA !== ratioB) return ratioA - ratioB;
+    return a.productName.localeCompare(b.productName, "id");
+  });
+  return alerts;
+}
+
 export function formatShelfLifeLabel(hours: number | null): string {
   if (!hours || hours <= 0) return "-";
   if (hours >= 720 && hours % 720 === 0) {

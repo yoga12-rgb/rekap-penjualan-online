@@ -26,13 +26,14 @@ export type NavIconKey =
   | "history"
   | "shoppingBag";
 
-export type NavBadgeKey = "pendingStatements";
+export type NavBadgeKey = "pendingStatements" | "pendingTransfers";
 
 export type NavItemDef = {
   href: string;
   label: string;
   icon: NavIconKey;
   adminOnly?: boolean;
+  retailOnly?: boolean;
   badgeKey?: NavBadgeKey;
 };
 
@@ -104,6 +105,19 @@ const INVENTORY_SIDEBAR_GROUPS: NavGroupDef[] = [
     label: "Operasional Stok",
     items: [
       { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
+      { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
+      {
+        href: "/inventory/sales",
+        label: "Penjualan Stok",
+        icon: "shoppingBag",
+        retailOnly: true,
+      },
+      {
+        href: "/inventory/transfers",
+        label: "Transfer Stok",
+        icon: "arrowLeftRight",
+        badgeKey: "pendingTransfers",
+      },
       {
         href: "/inventory/initial-stock",
         label: "Stok Awal",
@@ -166,7 +180,11 @@ export function getSidebarGroups(
     .filter((group) => !group.adminOnly || isAdmin)
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.adminOnly || isAdmin),
+      items: group.items.filter(
+        (item) =>
+          (!item.adminOnly || isAdmin) &&
+          (!item.retailOnly || !isCentralKitchen),
+      ),
     }))
     .filter((group) => group.items.length > 0);
 }
@@ -185,35 +203,46 @@ export function getMobileNavConfig(
       return {
         leftTabs: [
           { href: "/inventory", label: "Stok", icon: "boxes" },
-          {
-            href: "/inventory/initial-stock",
-            label: "Stok Awal",
-            icon: "packagePlus",
-          },
+          { href: "/inventory/stock", label: "Batch", icon: "package" },
         ],
         rightTabs: [
+          { href: "/inventory/sales", label: "Jual", icon: "shoppingBag" },
           {
-            href: "/inventory/master/categories",
-            label: "Kategori",
-            icon: "tags",
-          },
-          {
-            href: "/inventory/master/products",
-            label: "Produk",
-            icon: "package",
+            href: "/inventory/transfers",
+            label: "Transfer",
+            icon: "arrowLeftRight",
+            badgeKey: "pendingTransfers",
           },
         ],
         popupSections: [
           {
             id: "inventory-quick",
-            label: "Stok & Produksi",
+            label: "Operasional Stok",
             items: [
               { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
+              { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
+              {
+                href: "/inventory/sales",
+                label: "Penjualan Stok",
+                icon: "shoppingBag",
+              },
+              {
+                href: "/inventory/transfers",
+                label: "Transfer Stok",
+                icon: "arrowLeftRight",
+                badgeKey: "pendingTransfers",
+              },
               {
                 href: "/inventory/initial-stock",
                 label: "Stok Awal",
                 icon: "packagePlus",
               },
+            ],
+          },
+          {
+            id: "inventory-masters",
+            label: "Master Stok",
+            items: [
               {
                 href: "/inventory/master/categories",
                 label: "Kategori Stok",
@@ -230,14 +259,72 @@ export function getMobileNavConfig(
       };
     }
 
+    if (isCentralKitchen) {
+      return {
+        leftTabs: [
+          { href: "/inventory", label: "Stok", icon: "boxes" },
+          { href: "/inventory/stock", label: "Batch", icon: "package" },
+        ],
+        rightTabs: [
+          {
+            href: "/inventory/transfers",
+            label: "Transfer",
+            icon: "arrowLeftRight",
+            badgeKey: "pendingTransfers",
+          },
+        ],
+        popupSections: [
+          {
+            id: "inventory-quick",
+            label: "Operasional Produksi",
+            items: [
+              { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
+              { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
+              {
+                href: "/inventory/transfers",
+                label: "Transfer Stok",
+                icon: "arrowLeftRight",
+                badgeKey: "pendingTransfers",
+              },
+            ],
+          },
+        ],
+      };
+    }
+
     return {
-      leftTabs: [{ href: "/inventory", label: "Stok", icon: "boxes" }],
-      rightTabs: [],
+      leftTabs: [
+        { href: "/inventory", label: "Stok", icon: "boxes" },
+        { href: "/inventory/stock", label: "Batch", icon: "package" },
+      ],
+      rightTabs: [
+        { href: "/inventory/sales", label: "Jual", icon: "shoppingBag" },
+        {
+          href: "/inventory/transfers",
+          label: "Transfer",
+          icon: "arrowLeftRight",
+          badgeKey: "pendingTransfers",
+        },
+      ],
       popupSections: [
         {
           id: "inventory-quick",
-          label: "Stok & Produksi",
-          items: [{ href: "/inventory", label: "Dashboard Stok", icon: "boxes" }],
+          label: "Operasional Stok",
+          items: [
+            { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
+            { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
+            {
+              href: "/inventory/sales",
+              label: "Penjualan Stok",
+              icon: "shoppingBag",
+            },
+            {
+              href: "/inventory/transfers",
+              label: "Transfer Stok",
+              icon: "arrowLeftRight",
+              badgeKey: "pendingTransfers",
+            },
+          ],
         },
       ],
     };

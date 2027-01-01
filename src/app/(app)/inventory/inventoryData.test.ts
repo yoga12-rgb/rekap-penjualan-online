@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeExpiringBatchAlerts,
+  computeLowStockAlerts,
   computeExpiryWibLocal,
+  formatHoursLeftLabel,
   formatShelfLifeLabel,
   getBatchExpiryStatus,
+  hoursUntilIso,
   isLowStock,
   normalizeSkuOrCode,
   parseWibDateTimeToIso,
@@ -101,5 +105,85 @@ describe("inventoryData", () => {
     expect(formatShelfLifeLabel(12)).toBe("12 jam");
     expect(formatShelfLifeLabel(72)).toBe("3 hari");
     expect(formatShelfLifeLabel(8640)).toBe("12 bln");
+  });
+
+  it("computes hours left and formats urgency labels", () => {
+    const now = Date.parse("2027-01-01T00:00:00.000Z");
+    expect(hoursUntilIso("2026-12-31T23:00:00.000Z", now)).toBe(-1);
+    expect(formatHoursLeftLabel(-1)).toBe("Sudah expired");
+    expect(formatHoursLeftLabel(0.5)).toBe("< 1 jam lagi");
+    expect(formatHoursLeftLabel(12)).toBe("Sisa 12 jam");
+    expect(formatHoursLeftLabel(72)).toBe("Sisa 3 hari");
+  });
+
+  it("computes expiring batch alerts sorted by urgency and excludes inactive/non-perishable", () => {
+    const now = Date.parse("2027-01-01T00:00:00.000Z");
+    const products = new Map([
+      [
+        "p-per",
+        {
+          id: "p-per",
+          sku: "SO-1",
+          name: "Soes Mini",
+          unit: "box",
+          is_perishable: true,
+          is_active: true,
+          expiry_warning_hours: 24,
+          expiry_discount_percent: 20,
+        },
+      ],
+      [
+        "p-non",
+        {
+          id: "p-non",
+          sku: "NP-1",
+          name: "Goodie Bag",
+          unit: "pcs",
+          is_perishable: false,
+          is_active: true,
+          expiry_warning_hours: 24,
+          expiry_discount_percent: 0,
+        },
+      ],
+    ]);
+    const locations = new Map([
+      ["l-1", { id: "l-1", code: "SWG", name: "Sawangan", is_active: true }],
+      ["l-off", { id: "l-off", code: "OFF", name: "Tutup", is_active: false }],
+    ]);
+
+    const alerts = computeExpiringBatchAlerts(
+      [
+        { id: "b-warn", product_id: "p-per", location_id: "l-1", remaining_qty: 4, expires_at: "2027-01-01T10:00:00.000Z" },
+        { id: "b-exp", product_id: "p-per", location_id: "l-1", remaining_qty: 2, expires_at: "2026-12-31T22:00:00.000Z" },
+        { id: "b-ok", product_id: "p-per", location_id: "l-1", remaining_qty: 8, expires_at: "2027-01-05T00:00:00.000Z" },
+        { id: "b-non", product_id: "p-non", location_id: "l-1", remaining_qty: 8, expires_at: "2026-12-31T22:00:00.000Z" },
+        { id: "b-off", product_id: "p-per", location_id: "l-off", remaining_qty: 3, expires_at: "2026-12-31T22:00:00.000Z" },
+      ],
+      products,
+      locations,
+      now,
+    );
+
+    expect(alerts.map((a) => a.batchId)).toEqual(["b-exp", "b-warn"]);
+    expect(alerts[0].locationLabel).toBe("SWG · Sawangan");
+    expect(alerts[1].discountPercent).toBe(20);
+  });
+
+  it("includes zero-stock locations when computing low stock alerts", () => {
+    const alerts = computeLowStockAlerts(
+      [{ product_id: "p-1", location_id: "l-1", total_qty: 3 }],
+      [
+        { id: "p-1", sku: "SKU1", name: "Produk A", unit: "box", min_stock: 5, is_active: true },
+        { id: "p-2", sku: "SKU2", name: "Produk Tanpa Min", unit: "box", min_stock: 0, is_active: true },
+      ],
+      [
+        { id: "l-1", code: "SWG", name: "Sawangan" },
+        { id: "l-2", code: "CPT", name: "Ciputat" },
+      ],
+    );
+
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toMatchObject({ locationId: "l-2", qty: 0, minStock: 5 });
+    expect(alerts[1]).toMatchObject({ locationId: "l-1", qty: 3, minStock: 5 });
   });
 });

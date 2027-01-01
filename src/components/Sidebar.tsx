@@ -48,6 +48,7 @@ import {
 } from "@/lib/urlParams";
 import { getRememberedHref, subscribeRouteMemory } from "@/lib/routeMemory";
 import { triggerPointerPrefetch } from "@/lib/navProgress";
+import { useInventoryTransferInboxCount } from "@/components/InventoryTransferInbox";
 
 const SIDEBAR_STORAGE_KEY = "rajaklana_sidebar";
 
@@ -150,13 +151,15 @@ export function Sidebar({
     });
   }
 
+  const pendingTransfersCount = useInventoryTransferInboxCount();
   const activeModule: AppModule = isCentralKitchen
     ? "inventory"
     : getActiveModule(pathname);
   const groups = getSidebarGroups(isAdmin, activeModule, isCentralKitchen);
-  const pendingBadge = isAdmin
+  const pendingStatementsBadge = isAdmin
     ? formatBadgeCount(pendingStatementsCount)
     : null;
+  const pendingTransfersBadge = formatBadgeCount(pendingTransfersCount);
 
   return (
     <aside
@@ -286,9 +289,17 @@ export function Sidebar({
                   mounted={mounted}
                   memoryTick={memoryTick}
                   badge={
-                    item.badgeKey === "pendingStatements" ? pendingBadge : null
+                    item.badgeKey === "pendingStatements"
+                      ? pendingStatementsBadge
+                      : item.badgeKey === "pendingTransfers"
+                        ? pendingTransfersBadge
+                        : null
                   }
-                  pendingCount={pendingStatementsCount}
+                  pendingCount={
+                    item.badgeKey === "pendingTransfers"
+                      ? pendingTransfersCount
+                      : pendingStatementsCount
+                  }
                 />
               ))}
             </div>
@@ -431,7 +442,7 @@ function SidebarNavLinkContent({
       <span className="app-sidebar-label flex-1 truncate">{label}</span>
       {badge && (
         <span
-          aria-label={`${pendingCount} menunggu persetujuan`}
+          aria-label={`${pendingCount} menunggu tindakan`}
           className="app-sidebar-badge-pill ml-auto inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white"
         >
           {badge}

@@ -51,6 +51,7 @@ import {
   shouldStartNavProgress,
   triggerPointerPrefetch,
 } from "@/lib/navProgress";
+import { useInventoryTransferInboxCount } from "@/components/InventoryTransferInbox";
 
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   layoutDashboard: LayoutDashboard,
@@ -204,6 +205,7 @@ export function MobileNavbar({
   }, [isOpen]);
 
   const admin = Boolean(isAdmin);
+  const pendingTransfersCount = useInventoryTransferInboxCount();
   const activeModule: AppModule = isCentralKitchen
     ? "inventory"
     : getActiveModule(pathname);
@@ -241,15 +243,24 @@ export function MobileNavbar({
     activeModule,
     isCentralKitchen,
   );
-  const pendingBadge =
+  const pendingStatementsBadge =
     admin && activeModule === "ops"
       ? formatBadgeCount(pendingStatementsCount)
       : null;
+  const pendingTransfersBadge = formatBadgeCount(pendingTransfersCount);
+  const pendingBadge = pendingStatementsBadge;
+  const activePendingCount = pendingStatementsCount;
 
   function renderTab(tab: NavItemDef) {
     void memoryTick;
     const Icon = ICON_MAP[tab.icon];
     const isActive = isRouteActive(pathname, tab.href);
+    const badge =
+      tab.badgeKey === "pendingTransfers"
+        ? pendingTransfersBadge
+        : tab.badgeKey === "pendingStatements"
+          ? pendingStatementsBadge
+          : null;
     const baseHref = hrefWithCurrentOrPersistentParams(
       tab.href,
       pathname,
@@ -276,6 +287,7 @@ export function MobileNavbar({
           Icon={Icon}
           label={tab.label}
           isActive={isActive}
+          badge={badge}
         />
       </Link>
     );
@@ -405,8 +417,10 @@ export function MobileNavbar({
                         const isActive = isRouteActive(pathname, item.href);
                         const badge =
                           item.badgeKey === "pendingStatements"
-                            ? pendingBadge
-                            : null;
+                            ? pendingStatementsBadge
+                            : item.badgeKey === "pendingTransfers"
+                              ? pendingTransfersBadge
+                              : null;
 
                         const baseHref = hrefWithCurrentOrPersistentParams(
                           item.href,
@@ -459,7 +473,11 @@ export function MobileNavbar({
                               label={item.label}
                               isActive={isActive}
                               badge={badge}
-                              pendingStatementsCount={pendingStatementsCount}
+                              pendingCount={
+                                item.badgeKey === "pendingTransfers"
+                                  ? pendingTransfersCount
+                                  : pendingStatementsCount
+                              }
                             />
                           </Link>
                         );
@@ -543,7 +561,7 @@ export function MobileNavbar({
               </span>
               {pendingBadge && !isOpen && (
                 <span
-                  aria-label={`${pendingStatementsCount} Berita Acara menunggu persetujuan`}
+                  aria-label={`${activePendingCount} menunggu tindakan`}
                   className="absolute -right-1 -top-1 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
                 >
                   {pendingBadge}
@@ -566,10 +584,12 @@ function MobileBottomTabContent({
   Icon,
   label,
   isActive,
+  badge,
 }: {
   Icon: LucideIcon;
   label: string;
   isActive: boolean;
+  badge?: string | null;
 }) {
   const { pending } = useLinkStatus();
   const showPending = pending && !isActive;
@@ -585,23 +605,33 @@ function MobileBottomTabContent({
           : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200",
       )}
     >
-      {showPending ? (
-        <Loader2
-          size={22}
-          className="motion-safe:animate-spin"
-          strokeWidth={2.2}
-          aria-hidden="true"
-        />
-      ) : (
-        <Icon
-          size={22}
-          className={cn(
-            "transition-transform duration-200",
-            isActive && "scale-110",
-          )}
-          strokeWidth={isActive ? 2.5 : 1.85}
-        />
-      )}
+      <span className="relative inline-flex">
+        {showPending ? (
+          <Loader2
+            size={22}
+            className="motion-safe:animate-spin"
+            strokeWidth={2.2}
+            aria-hidden="true"
+          />
+        ) : (
+          <Icon
+            size={22}
+            className={cn(
+              "transition-transform duration-200",
+              isActive && "scale-110",
+            )}
+            strokeWidth={isActive ? 2.5 : 1.85}
+          />
+        )}
+        {badge && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-2.5 -top-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
+          >
+            {badge}
+          </span>
+        )}
+      </span>
       <span className="text-[11px] font-medium leading-none truncate max-w-full">
         {label}
       </span>
@@ -622,13 +652,13 @@ function MobilePopupItemContent({
   label,
   isActive,
   badge,
-  pendingStatementsCount,
+  pendingCount,
 }: {
   Icon: LucideIcon;
   label: string;
   isActive: boolean;
   badge: string | null;
-  pendingStatementsCount: number;
+  pendingCount: number;
 }) {
   const { pending } = useLinkStatus();
   const showPending = pending && !isActive;
@@ -664,7 +694,7 @@ function MobilePopupItemContent({
         )}
         {badge && (
           <span
-            aria-label={`${pendingStatementsCount} menunggu persetujuan`}
+            aria-label={`${pendingCount} menunggu tindakan`}
             className="absolute -right-1.5 -top-1.5 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--card)]"
           >
             {badge}

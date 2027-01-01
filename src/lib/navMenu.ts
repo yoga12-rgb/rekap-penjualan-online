@@ -107,6 +107,12 @@ const INVENTORY_SIDEBAR_GROUPS: NavGroupDef[] = [
       { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
       { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
       {
+        href: "/inventory/production",
+        label: "Produksi",
+        icon: "factory",
+        adminOnly: true,
+      },
+      {
         href: "/inventory/sales",
         label: "Penjualan Stok",
         icon: "shoppingBag",
@@ -119,9 +125,37 @@ const INVENTORY_SIDEBAR_GROUPS: NavGroupDef[] = [
         badgeKey: "pendingTransfers",
       },
       {
+        href: "/inventory/opname",
+        label: "Stock Opname",
+        icon: "clipboardCheck",
+      },
+      {
         href: "/inventory/initial-stock",
         label: "Stok Awal",
         icon: "packagePlus",
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    id: "inventory-reports",
+    label: "Laporan Stok",
+    items: [
+      {
+        href: "/inventory/eod",
+        label: "Laporan EOD / WA",
+        icon: "fileBarChart",
+        retailOnly: true,
+      },
+      {
+        href: "/inventory/matrix",
+        label: "Matriks Stok",
+        icon: "table",
+      },
+      {
+        href: "/inventory/activity",
+        label: "Log Aktivitas",
+        icon: "history",
         adminOnly: true,
       },
     ],
@@ -222,6 +256,11 @@ export function getMobileNavConfig(
               { href: "/inventory", label: "Dashboard Stok", icon: "boxes" },
               { href: "/inventory/stock", label: "Daftar Stok", icon: "package" },
               {
+                href: "/inventory/production",
+                label: "Produksi",
+                icon: "factory",
+              },
+              {
                 href: "/inventory/sales",
                 label: "Penjualan Stok",
                 icon: "shoppingBag",
@@ -233,9 +272,35 @@ export function getMobileNavConfig(
                 badgeKey: "pendingTransfers",
               },
               {
+                href: "/inventory/opname",
+                label: "Stock Opname",
+                icon: "clipboardCheck",
+              },
+              {
                 href: "/inventory/initial-stock",
                 label: "Stok Awal",
                 icon: "packagePlus",
+              },
+            ],
+          },
+          {
+            id: "inventory-reports",
+            label: "Laporan Stok",
+            items: [
+              {
+                href: "/inventory/eod",
+                label: "Laporan EOD / WA",
+                icon: "fileBarChart",
+              },
+              {
+                href: "/inventory/matrix",
+                label: "Matriks Stok",
+                icon: "table",
+              },
+              {
+                href: "/inventory/activity",
+                label: "Log Aktivitas",
+                icon: "history",
               },
             ],
           },
@@ -272,6 +337,11 @@ export function getMobileNavConfig(
             icon: "arrowLeftRight",
             badgeKey: "pendingTransfers",
           },
+          {
+            href: "/inventory/opname",
+            label: "Opname",
+            icon: "clipboardCheck",
+          },
         ],
         popupSections: [
           {
@@ -285,6 +355,16 @@ export function getMobileNavConfig(
                 label: "Transfer Stok",
                 icon: "arrowLeftRight",
                 badgeKey: "pendingTransfers",
+              },
+              {
+                href: "/inventory/opname",
+                label: "Stock Opname",
+                icon: "clipboardCheck",
+              },
+              {
+                href: "/inventory/matrix",
+                label: "Matriks Stok",
+                icon: "table",
               },
             ],
           },
@@ -323,6 +403,27 @@ export function getMobileNavConfig(
               label: "Transfer Stok",
               icon: "arrowLeftRight",
               badgeKey: "pendingTransfers",
+            },
+            {
+              href: "/inventory/opname",
+              label: "Stock Opname",
+              icon: "clipboardCheck",
+            },
+          ],
+        },
+        {
+          id: "inventory-reports",
+          label: "Laporan Stok",
+          items: [
+            {
+              href: "/inventory/eod",
+              label: "Laporan EOD / WA",
+              icon: "fileBarChart",
+            },
+            {
+              href: "/inventory/matrix",
+              label: "Matriks Stok",
+              icon: "table",
             },
           ],
         },

@@ -107,9 +107,14 @@ describe("navMenu", () => {
     expect(adminInvSidebar).toEqual([
       "/inventory",
       "/inventory/stock",
+      "/inventory/production",
       "/inventory/sales",
       "/inventory/transfers",
+      "/inventory/opname",
       "/inventory/initial-stock",
+      "/inventory/eod",
+      "/inventory/matrix",
+      "/inventory/activity",
       "/inventory/master/categories",
       "/inventory/master/products",
     ]);
@@ -120,6 +125,9 @@ describe("navMenu", () => {
       "/inventory/stock",
       "/inventory/sales",
       "/inventory/transfers",
+      "/inventory/opname",
+      "/inventory/eod",
+      "/inventory/matrix",
     ]);
     const transferNavItem = kasirInvSidebar
       .flatMap((g) => g.items)
@@ -133,6 +141,8 @@ describe("navMenu", () => {
       "/inventory",
       "/inventory/stock",
       "/inventory/transfers",
+      "/inventory/opname",
+      "/inventory/matrix",
     ]);
 
     const proMobile = getMobileNavConfig(false, "ops", true);
@@ -142,14 +152,21 @@ describe("navMenu", () => {
     ]);
     expect(proMobile.rightTabs.map((t) => t.href)).toEqual([
       "/inventory/transfers",
+      "/inventory/opname",
     ]);
 
-    const adminInvMobile = getMobileNavConfig(true, "inventory", false);
-    const adminInvLabels = [
-      ...adminInvMobile.leftTabs.map((t) => t.label),
-      ...adminInvMobile.rightTabs.map((t) => t.label),
-      ...adminInvMobile.popupSections.flatMap((s) => s.items.map((i) => i.label)),
-    ];
-    expect(new Set(adminInvLabels).size).toBe(adminInvLabels.length);
+    for (const [isAdm, isPro] of [
+      [true, false],
+      [false, false],
+      [false, true],
+    ] as const) {
+      const invMobile = getMobileNavConfig(isAdm, "inventory", isPro);
+      const invLabels = [
+        ...invMobile.leftTabs.map((t) => t.label),
+        ...invMobile.rightTabs.map((t) => t.label),
+        ...invMobile.popupSections.flatMap((s) => s.items.map((i) => i.label)),
+      ];
+      expect(new Set(invLabels).size).toBe(invLabels.length);
+    }
   });
 });

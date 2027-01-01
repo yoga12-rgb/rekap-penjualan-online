@@ -1,0 +1,616 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth";
+import { isValidDateKey, wibEndOfDay, wibStartOfDay } from "@/lib/date";
+import {
+  getCachedAllLocations,
+  getCachedInvProducts,
+} from "@/lib/mastersCache";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { parseWibDateTimeToIso } from "../inventoryData";
+import {
+  DEFAULT_KITCHEN_ORDER_CONFIG,
+  mergeKitchenOrderConfig,
+  type KitchenOrderConfig,
+} from "./kitchenOrder";
+import type { ForecastInputs, ProductionShift } from "./productionForecast";
+
+const EMPTY_FORECAST_INPUTS: ForecastInputs = {
+  sales_by_day: [],
+  active_sale_dates: [],
+  outlet_stock: [],
+  in_transit: [],
+  holidays: [],
+  baselines: [],
+};
+
+export type ProductionHistoryRow = {
+  id: string;
+  batchId: string;
+  movementType: "production_in" | "entry_in";
+  occurredAt: string;
+  quantity: number;
+  initialQty: number;
+  remainingQty: number;
+  producedAt: string;
+  expiresAt: string | null;
+  notes: string | null;
+  voided: boolean;
+  locationId: string;
+  locationCode: string | null;
+  locationName: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unit: string;
+  isPerishable: boolean;
+  createdByName: string | null;
+};
+
+function revalidateAllProductionPaths() {
+  revalidatePath("/inventory");
+  revalidatePath("/inventory/stock");
+  revalidatePath("/inventory/production");
+  revalidatePath("/inventory/matrix");
+  revalidatePath("/inventory/activity");
+  revalidatePath("/inventory/opname");
+  revalidatePath("/dashboard");
+}
+
+const ProductionItemSchema = z.object({
+  product_id: z.string().uuid("Produk tidak valid"),
+  quantity: z.coerce
+    .number()
+    .int("Kuantitas harus bilangan bulat")
+    .min(1, "Kuantitas minimal 1")
+    .max(999_999, "Kuantitas terlalu besar"),
+  expires_at: z.string().trim().nullable().optional(),
+});
+
+const RecordProductionBatchSchema = z
+  .object({
+    location_id: z.string().uuid("Pilih lokasi Central Kitchen"),
+    produced_at: z.string().trim().min(1, "Waktu produksi wajib diisi"),
+    items: z
+      .array(ProductionItemSchema)
+      .min(1, "Minimal satu item produksi wajib diisi")
+      .max(100, "Maksimal 100 baris per simpan"),
+  })
+  .superRefine((val, ctx) => {
+    const seen = new Set<string>();
+    val.items.forEach((it, idx) => {
+      if (seen.has(it.product_id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["items", idx, "product_id"],
+          message: "Terdapat produk duplikat dalam satu batch produksi",
+        });
+      }
+      seen.add(it.product_id);
+    });
+  });
+
+export async function recordProductionBatchAction(
+  input: z.input<typeof RecordProductionBatchSchema>,
+): Promise<{ ok?: true; count?: number; error?: string }> {
+  await requireAdmin();
+  const parsed = RecordProductionBatchSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Data produksi tidak valid.",
+    };
+  }
+
+  const producedIso = parseWibDateTimeToIso(parsed.data.produced_at);
+  if (!producedIso) {
+    return { error: "Format waktu produksi tidak valid." };
+  }
+  const producedMs = Date.parse(producedIso);
+
+  const rpcItems: Array<{
+    product_id: string;
+    quantity: number;
+    expires_at: string | null;
+  }> = [];
+
+  for (let i = 0; i < parsed.data.items.length; i += 1) {
+    const item = parsed.data.items[i];
+    const rawExp = item.expires_at?.trim() ?? "";
+    let expIso: string | null = null;
+    if (rawExp) {
+      expIso = parseWibDateTimeToIso(rawExp);
+      if (!expIso) {
+        return { error: `Baris #${i + 1}: format kedaluwarsa tidak valid.` };
+      }
+      if (Date.parse(expIso) <= producedMs) {
+        return {
+          error: `Baris #${i + 1}: waktu kedaluwarsa harus setelah waktu produksi.`,
+        };
+      }
+    }
+    rpcItems.push({
+      product_id: item.product_id,
+      quantity: item.quantity,
+      expires_at: expIso,
+    });
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fn_inv_record_production_batch", {
+    p_location_id: parsed.data.location_id,
+    p_produced_at: producedIso,
+    p_items: rpcItems,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidateAllProductionPaths();
+  const count = Array.isArray(data) ? data.length : rpcItems.length;
+  return { ok: true, count };
+}
+
+const RecordStockEntrySchema = z.object({
+  product_id: z.string().uuid("Pilih produk non-perishable"),
+  location_id: z.string().uuid("Pilih lokasi tujuan"),
+  quantity: z.coerce
+    .number()
+    .int("Kuantitas harus bilangan bulat")
+    .min(1, "Kuantitas minimal 1")
+    .max(999_999, "Kuantitas terlalu besar"),
+  entered_at: z.string().trim().min(1, "Waktu masuk wajib diisi"),
+  notes: z.string().trim().max(500).nullable().optional(),
+});
+
+export async function recordStockEntryAction(
+  input: z.input<typeof RecordStockEntrySchema>,
+): Promise<{ ok?: true; batchId?: string; error?: string }> {
+  await requireAdmin();
+  const parsed = RecordStockEntrySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Data stok masuk tidak valid.",
+    };
+  }
+
+  const enteredIso = parseWibDateTimeToIso(parsed.data.entered_at);
+  if (!enteredIso) {
+    return { error: "Format waktu masuk tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fn_inv_record_stock_entry", {
+    p_product_id: parsed.data.product_id,
+    p_location_id: parsed.data.location_id,
+    p_quantity: parsed.data.quantity,
+    p_entered_at: enteredIso,
+    p_notes: parsed.data.notes?.trim() || null,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidateAllProductionPaths();
+  return { ok: true, batchId: String(data ?? "") };
+}
+
+const EditProductionQtySchema = z.object({
+  batch_id: z.string().uuid("Batch tidak valid"),
+  new_qty: z.coerce
+    .number()
+    .int("Kuantitas baru harus bilangan bulat")
+    .min(1, "Kuantitas baru minimal 1")
+    .max(999_999, "Kuantitas terlalu besar"),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export async function editProductionQtyAction(
+  input: z.input<typeof EditProductionQtySchema>,
+): Promise<{ ok?: true; error?: string }> {
+  await requireAdmin();
+  const parsed = EditProductionQtySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Input perubahan qty tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("fn_inv_update_production_qty", {
+    p_batch_id: parsed.data.batch_id,
+    p_new_qty: parsed.data.new_qty,
+    p_reason: parsed.data.reason?.trim() || null,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidateAllProductionPaths();
+  return { ok: true };
+}
+
+const VoidProductionSchema = z.object({
+  batch_id: z.string().uuid("Batch tidak valid"),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export async function voidProductionAction(
+  input: z.input<typeof VoidProductionSchema>,
+): Promise<{ ok?: true; error?: string }> {
+  await requireAdmin();
+  const parsed = VoidProductionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Batch pembatalan tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("fn_inv_void_production", {
+    p_batch_id: parsed.data.batch_id,
+    p_reason: parsed.data.reason?.trim() || null,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidateAllProductionPaths();
+  return { ok: true };
+}
+
+const LoadForecastSchema = z.object({
+  targetDate: z
+    .string()
+    .trim()
+    .refine((v) => isValidDateKey(v), "Tanggal target tidak valid"),
+  shift: z.enum(["morning", "afternoon"]),
+  lookbackDays: z.coerce
+    .number()
+    .int("Lookback harus bilangan bulat")
+    .min(7, "Lookback minimal 7 hari")
+    .max(180, "Lookback maksimal 180 hari")
+    .default(56),
+});
+
+export async function loadProductionForecastAction(input: {
+  targetDate: string;
+  shift: ProductionShift;
+  lookbackDays?: number;
+}): Promise<{
+  inputs: ForecastInputs;
+  kitchenConfig: KitchenOrderConfig;
+  error?: string;
+}> {
+  await requireAdmin();
+  const parsed = LoadForecastSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      inputs: EMPTY_FORECAST_INPUTS,
+      kitchenConfig: { ...DEFAULT_KITCHEN_ORDER_CONFIG },
+      error: parsed.error.issues[0]?.message ?? "Parameter rencana tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const [rpcRes, cfgRes] = await Promise.all([
+    supabase.rpc("fn_inv_production_forecast_inputs", {
+      p_target_date: parsed.data.targetDate,
+      p_shift: parsed.data.shift,
+      p_lookback_days: parsed.data.lookbackDays,
+    }),
+    supabase
+      .from("inv_settings")
+      .select("value")
+      .eq("key", "production_kitchen_order")
+      .maybeSingle(),
+  ]);
+
+  const kitchenConfig = cfgRes.data
+    ? mergeKitchenOrderConfig(cfgRes.data.value)
+    : { ...DEFAULT_KITCHEN_ORDER_CONFIG };
+
+  if (rpcRes.error) {
+    return {
+      inputs: EMPTY_FORECAST_INPUTS,
+      kitchenConfig,
+      error: rpcRes.error.message,
+    };
+  }
+
+  const raw = (rpcRes.data ?? {}) as Partial<ForecastInputs>;
+  const inputs: ForecastInputs = {
+    sales_by_day: Array.isArray(raw.sales_by_day) ? raw.sales_by_day : [],
+    active_sale_dates: Array.isArray(raw.active_sale_dates)
+      ? raw.active_sale_dates
+      : [],
+    outlet_stock: Array.isArray(raw.outlet_stock) ? raw.outlet_stock : [],
+    in_transit: Array.isArray(raw.in_transit) ? raw.in_transit : [],
+    holidays: Array.isArray(raw.holidays) ? raw.holidays : [],
+    baselines: Array.isArray(raw.baselines) ? raw.baselines : [],
+  };
+
+  if (cfgRes.error) {
+    return {
+      inputs,
+      kitchenConfig,
+      error: `Gagal memuat pengaturan resep & loyang: ${cfgRes.error.message}`,
+    };
+  }
+
+  return { inputs, kitchenConfig };
+}
+
+const LoadHistorySchema = z.object({
+  date: z
+    .string()
+    .trim()
+    .refine((v) => isValidDateKey(v), "Tanggal riwayat tidak valid"),
+  locationId: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "all" || z.string().uuid().safeParse(v).success,
+      "Filter lokasi tidak valid",
+    )
+    .default("all"),
+});
+
+export async function loadProductionHistoryAction(input: {
+  date: string;
+  locationId?: string;
+}): Promise<{
+  rows: ProductionHistoryRow[];
+  error?: string;
+}> {
+  await requireAdmin();
+  const parsed = LoadHistorySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      rows: [],
+      error: parsed.error.issues[0]?.message ?? "Filter riwayat tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  let movQuery = supabase
+    .from("inv_stock_movements")
+    .select(
+      "id, batch_id, product_id, location_id, movement_type, quantity, occurred_at, notes, created_by",
+    )
+    .in("movement_type", ["production_in", "entry_in"])
+    .gte("occurred_at", wibStartOfDay(parsed.data.date))
+    .lte("occurred_at", wibEndOfDay(parsed.data.date))
+    .order("occurred_at", { ascending: false })
+    .limit(200);
+
+  if (parsed.data.locationId !== "all") {
+    movQuery = movQuery.eq("location_id", parsed.data.locationId);
+  }
+
+  const [movRes, locRes, prodRes] = await Promise.all([
+    movQuery,
+    getCachedAllLocations(),
+    getCachedInvProducts(),
+  ]);
+
+  if (movRes.error) {
+    return { rows: [], error: movRes.error.message };
+  }
+
+  const movements = (movRes.data ?? []) as Array<Record<string, unknown>>;
+  if (movements.length === 0) {
+    return { rows: [] };
+  }
+
+  const batchIds = Array.from(
+    new Set(movements.map((m) => String(m.batch_id))),
+  );
+  const actorIds = Array.from(
+    new Set(
+      movements
+        .map((m) => (m.created_by ? String(m.created_by) : null))
+        .filter((v): v is string => Boolean(v)),
+    ),
+  );
+
+  const [batchesRes, voidsRes, profilesRes] = await Promise.all([
+    supabase
+      .from("inv_stock_batches")
+      .select("id, initial_qty, remaining_qty, produced_at, expires_at, notes")
+      .in("id", batchIds),
+    supabase
+      .from("inv_stock_movements")
+      .select("batch_id")
+      .eq("reference_type", "production_void")
+      .in("batch_id", batchIds),
+    actorIds.length > 0
+      ? createAdminClient()
+          .from("profiles")
+          .select("id, full_name")
+          .in("id", actorIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  const batchMap = new Map<string, Record<string, unknown>>();
+  for (const b of (batchesRes.data ?? []) as Array<Record<string, unknown>>) {
+    batchMap.set(String(b.id), b);
+  }
+  const voidedBatchIds = new Set<string>(
+    ((voidsRes.data ?? []) as Array<Record<string, unknown>>).map((v) =>
+      String(v.batch_id),
+    ),
+  );
+  const actorNameMap = new Map<string, string>();
+  for (const p of (profilesRes.data ?? []) as Array<Record<string, unknown>>) {
+    actorNameMap.set(
+      String(p.id),
+      p.full_name ? String(p.full_name) : "User",
+    );
+  }
+
+  const locationMap = new Map(locRes.data.map((l) => [l.id, l]));
+  const productMap = new Map(prodRes.data.map((p) => [p.id, p]));
+
+  const rows: ProductionHistoryRow[] = movements.map((m) => {
+    const batchId = String(m.batch_id);
+    const batch = batchMap.get(batchId);
+    const loc = locationMap.get(String(m.location_id));
+    const prod = productMap.get(String(m.product_id));
+    const movementType =
+      m.movement_type === "entry_in" ? "entry_in" : "production_in";
+
+    return {
+      id: String(m.id),
+      batchId,
+      movementType,
+      occurredAt: String(m.occurred_at),
+      quantity: Number(m.quantity ?? 0),
+      initialQty: batch
+        ? Number(batch.initial_qty ?? m.quantity ?? 0)
+        : Number(m.quantity ?? 0),
+      remainingQty: batch ? Number(batch.remaining_qty ?? 0) : 0,
+      producedAt: batch?.produced_at
+        ? String(batch.produced_at)
+        : String(m.occurred_at),
+      expiresAt: batch?.expires_at ? String(batch.expires_at) : null,
+      notes: batch?.notes
+        ? String(batch.notes)
+        : m.notes
+          ? String(m.notes)
+          : null,
+      voided: voidedBatchIds.has(batchId),
+      locationId: String(m.location_id),
+      locationCode: loc?.code ?? null,
+      locationName: loc?.name ?? "Lokasi",
+      productId: String(m.product_id),
+      sku: prod?.sku ?? "-",
+      productName: prod?.name ?? "Produk",
+      unit: prod?.unit ?? "pcs",
+      isPerishable: Boolean(prod?.is_perishable),
+      createdByName: m.created_by
+        ? (actorNameMap.get(String(m.created_by)) ?? null)
+        : null,
+    };
+  });
+
+  return { rows };
+}
+
+const SaveHolidaySchema = z.object({
+  holiday_date: z
+    .string()
+    .trim()
+    .refine((v) => isValidDateKey(v), "Tanggal hari libur tidak valid"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama hari libur minimal 2 karakter")
+    .max(120, "Nama hari libur maksimal 120 karakter"),
+});
+
+export async function saveNationalHolidayAction(
+  input: z.input<typeof SaveHolidaySchema>,
+): Promise<{ ok?: true; error?: string }> {
+  const profile = await requireAdmin();
+  const parsed = SaveHolidaySchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Data hari libur tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("inv_national_holidays").upsert(
+    {
+      holiday_date: parsed.data.holiday_date,
+      name: parsed.data.name,
+      created_by: profile.id,
+    },
+    { onConflict: "holiday_date" },
+  );
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/inventory/production");
+  return { ok: true };
+}
+
+export async function deleteNationalHolidayAction(
+  holidayDate: string,
+): Promise<{ ok?: true; error?: string }> {
+  await requireAdmin();
+  if (!isValidDateKey(holidayDate)) {
+    return { error: "Tanggal hari libur tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("inv_national_holidays")
+    .delete()
+    .eq("holiday_date", holidayDate);
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/inventory/production");
+  return { ok: true };
+}
+
+const KitchenOrderConfigSchema = z.object({
+  soBottomGrams: z.coerce.number().min(0, "Minimal 0").max(5000, "Maksimal 5000"),
+  soTopGrams: z.coerce.number().min(0, "Minimal 0").max(5000, "Maksimal 5000"),
+  spBottomGrams: z.coerce.number().min(0, "Minimal 0").max(5000, "Maksimal 5000"),
+  spTopGrams: z.coerce.number().min(0, "Minimal 0").max(5000, "Maksimal 5000"),
+  aoGrams: z.coerce.number().min(0, "Minimal 0").max(5000, "Maksimal 5000"),
+  apGrams: z.coerce.number().min(0, "Minimal 0").max(5000, "Maksimal 5000"),
+  boxesPerLoyang: z.coerce
+    .number()
+    .int("Harus bilangan bulat")
+    .min(1, "Minimal 1 box")
+    .max(100, "Maksimal 100 box"),
+  boluBoxesPerLoyang: z.coerce
+    .number()
+    .int("Harus bilangan bulat")
+    .min(1, "Minimal 1 box")
+    .max(100, "Maksimal 100 box"),
+  boluLoyangPerRecipe: z.coerce
+    .number()
+    .int("Harus bilangan bulat")
+    .min(1, "Minimal 1 loyang")
+    .max(20, "Maksimal 20 loyang"),
+  durianBoxesPerRecipe: z.coerce
+    .number()
+    .int("Harus bilangan bulat")
+    .min(1, "Minimal 1 box")
+    .max(50, "Maksimal 50 box"),
+  morningSharePct: z.coerce
+    .number()
+    .int("Harus bilangan bulat")
+    .min(10, "Minimal 10%")
+    .max(90, "Maksimal 90%"),
+  noteText: z.string().trim().max(500, "Catatan maksimal 500 karakter"),
+});
+
+export async function saveKitchenOrderConfigAction(
+  input: z.input<typeof KitchenOrderConfigSchema>,
+): Promise<{ ok?: true; config?: KitchenOrderConfig; error?: string }> {
+  const profile = await requireAdmin();
+  const parsed = KitchenOrderConfigSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Pengaturan dapur tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("inv_settings").upsert(
+    {
+      key: "production_kitchen_order",
+      value: parsed.data,
+      updated_by: profile.id,
+    },
+    { onConflict: "key" },
+  );
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/inventory/production");
+  return { ok: true, config: parsed.data };
+}

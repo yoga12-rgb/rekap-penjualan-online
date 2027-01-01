@@ -7,11 +7,16 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Boxes,
+  ClipboardCheck,
+  Factory,
+  FileBarChart,
+  History,
   Package,
   PackageMinus,
   PackagePlus,
   Search,
   ShoppingBag,
+  Table,
   Tags,
   X,
 } from "lucide-react";
@@ -459,8 +464,45 @@ export function InventoryDashboardClient({
           <ArrowLeftRight size={15} aria-hidden="true" />
           Transfer Stok
         </Link>
+        <Link
+          href="/inventory/opname"
+          className="btn-outline h-9 text-xs sm:text-sm"
+        >
+          <ClipboardCheck size={15} aria-hidden="true" />
+          Stock Opname
+        </Link>
+        {!isCentralKitchen && (
+          <Link
+            href="/inventory/eod"
+            className="btn-outline h-9 text-xs sm:text-sm"
+          >
+            <FileBarChart size={15} aria-hidden="true" />
+            Laporan EOD / WA
+          </Link>
+        )}
+        <Link
+          href="/inventory/matrix"
+          className="btn-outline h-9 text-xs sm:text-sm"
+        >
+          <Table size={15} aria-hidden="true" />
+          Matriks Stok
+        </Link>
         {isAdmin && (
           <>
+            <Link
+              href="/inventory/production"
+              className="btn-outline h-9 text-xs sm:text-sm"
+            >
+              <Factory size={15} aria-hidden="true" />
+              Produksi &amp; Planner
+            </Link>
+            <Link
+              href="/inventory/activity"
+              className="btn-outline h-9 text-xs sm:text-sm"
+            >
+              <History size={15} aria-hidden="true" />
+              Log Aktivitas
+            </Link>
             <Link
               href="/inventory/master/categories"
               className="btn-outline h-9 text-xs sm:text-sm"

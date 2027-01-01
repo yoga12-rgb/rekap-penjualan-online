@@ -2,10 +2,24 @@
 
 import { z } from "zod";
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
-import { isValidDateKey, wibEndOfDay, wibStartOfDay } from "@/lib/date";
+import {
+  isoToWIBDateKey,
+  isValidDateKey,
+  wibEndOfDay,
+  wibStartOfDay,
+} from "@/lib/date";
 import { getCachedAllLocations, getCachedInvProducts } from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import type { EodReportData, EodTransferLine } from "./eodUtils";
+
+function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
 
 export async function loadEodReportAction(
   locationId: string,
@@ -38,6 +52,7 @@ export async function loadEodReportAction(
     };
   }
 
+  const lookbackDate = shiftDateKey(dateKey, -7);
   const supabase = await createClient();
   const [rpcRes, transfersRes, locationsRes, productsRes] = await Promise.all([
     supabase.rpc("fn_inv_eod_report", {
@@ -47,14 +62,14 @@ export async function loadEodReportAction(
     supabase
       .from("inv_transfers")
       .select(
-        "code, from_location_id, to_location_id, status, inv_transfer_items(product_id, quantity, received_qty)",
+        "code, from_location_id, to_location_id, status, created_at, shipped_at, received_at, inv_transfer_items(product_id, quantity, received_qty)",
       )
       .in("status", ["in_transit", "received"])
       .or(`from_location_id.eq.${locationId},to_location_id.eq.${locationId}`)
-      .gte("created_at", wibStartOfDay(dateKey))
+      .gte("created_at", wibStartOfDay(lookbackDate))
       .lte("created_at", wibEndOfDay(dateKey))
       .order("created_at", { ascending: true })
-      .limit(100),
+      .limit(200),
     getCachedAllLocations(),
     getCachedInvProducts(),
   ]);
@@ -78,6 +93,8 @@ export async function loadEodReportAction(
 
   const transfers: EodTransferLine[] = [];
   for (const t of (transfersRes.data ?? []) as Array<Record<string, unknown>>) {
+    const effectiveTs = String(t.received_at ?? t.shipped_at ?? t.created_at ?? "");
+    if (!effectiveTs || isoToWIBDateKey(effectiveTs) !== dateKey) continue;
     const fromLoc = locMap.get(String(t.from_location_id));
     const toLoc = locMap.get(String(t.to_location_id));
     const items = Array.isArray(t.inv_transfer_items)

@@ -11,6 +11,10 @@ import { NewTransferClient } from "./NewTransferClient";
 
 export const dynamic = "force-dynamic";
 
+function getRequestNowMs(): number {
+  return Date.now();
+}
+
 export default async function NewTransferPage({
   searchParams,
 }: {
@@ -19,6 +23,11 @@ export default async function NewTransferPage({
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
   const initialFromId = uuidParam(firstParam(sp.from));
   const initialToId = uuidParam(firstParam(sp.to));
+  const initialProductId = uuidParam(firstParam(sp.product));
+  const rawQty = Number(firstParam(sp.qty));
+  const initialQty =
+    Number.isFinite(rawQty) && rawQty >= 1 ? Math.floor(rawQty) : 0;
+  const initialNowMs = getRequestNowMs();
   const isAdmin = profile.role === "super_admin";
   const myOutletId = profile.outlet_id;
   const supabase = await createClient();
@@ -73,6 +82,9 @@ export default async function NewTransferPage({
       myOutletId={myOutletId}
       initialFromId={initialFromId}
       initialToId={initialToId}
+      initialProductId={initialProductId}
+      initialQty={initialQty}
+      initialNowMs={initialNowMs}
       locations={locationsRes.data}
       allowedFromLocations={allowedFromLocations}
       products={productsRes.data.filter((p) => p.is_active)}

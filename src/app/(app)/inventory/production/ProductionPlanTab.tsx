@@ -30,7 +30,6 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDateKeyID } from "@/lib/date";
 import type {
   CachedInvCategoryRow,
-  CachedInvProductRow,
   CachedLocationRow,
 } from "@/lib/mastersCache";
 import { cn } from "@/lib/utils";
@@ -48,14 +47,10 @@ import {
   computeKitchenOrderSummary,
   formatKitchenOrderWhatsApp,
   formatLoyangCount,
-  roundPlanQuantitiesForKitchen,
   type KitchenOrderConfig,
 } from "./kitchenOrder";
 import {
   buildProductionPlanCsv,
-  computeProductionPlan,
-  filterProductionPlanCategories,
-  filterProductionPlanProducts,
   formatIsoDateLongId,
   formatProductionWhatsApp,
   resolveLocationCode,
@@ -66,8 +61,15 @@ import {
   type ForecastProductRow,
   type ForecastSource,
   type HolidayEntry,
+  type ProductionPlan,
   type ProductionShift,
 } from "./productionForecast";
+
+export type PlanRowWithFinal = ForecastProductRow & {
+  autoQty: number;
+  finalProductionQty: number;
+  hasOverride: boolean;
+};
 
 function defaultOrderTitleForShift(shift: ProductionShift): string {
   return shift === "morning" ? "Orderan ke-1" : "Orderan ke-2";
@@ -523,8 +525,11 @@ export function ProductionPlanTab({
   isAdmin,
   centralKitchenId,
   locations,
-  categories,
-  products,
+  planCategories,
+  planProducts,
+  basePlan,
+  rowsWithFinal,
+  finalQtyByProductId,
   targetDate,
   shift,
   lookbackDays,
@@ -556,8 +561,11 @@ export function ProductionPlanTab({
   isAdmin: boolean;
   centralKitchenId: string;
   locations: CachedLocationRow[];
-  categories: CachedInvCategoryRow[];
-  products: CachedInvProductRow[];
+  planCategories: CachedInvCategoryRow[];
+  planProducts: ForecastProduct[];
+  basePlan: ProductionPlan;
+  rowsWithFinal: PlanRowWithFinal[];
+  finalQtyByProductId: Record<string, number>;
   targetDate: string;
   shift: ProductionShift;
   lookbackDays: number;
@@ -626,123 +634,6 @@ export function ProductionPlanTab({
     () => locations.filter((l) => l.location_type === "outlet"),
     [locations],
   );
-  const centralKitchenIds = useMemo(
-    () =>
-      locations
-        .filter((l) => l.location_type === "central_kitchen")
-        .map((l) => l.id),
-    [locations],
-  );
-
-  const categoryById = useMemo(
-    () => new Map(categories.map((c) => [c.id, c])),
-    [categories],
-  );
-
-  const normalizedProducts = useMemo<ForecastProduct[]>(
-    () =>
-      products.map((p) => {
-        const cat = p.category_id ? categoryById.get(p.category_id) : undefined;
-        return {
-          id: p.id,
-          sku: p.sku,
-          name: p.name,
-          unit: p.unit,
-          category_id: p.category_id,
-          is_perishable: p.is_perishable,
-          category: cat
-            ? {
-                id: cat.id,
-                code: cat.code,
-                name: cat.name,
-                icon: cat.icon,
-                color: cat.color,
-              }
-            : null,
-        };
-      }),
-    [products, categoryById],
-  );
-
-  const planCategories = useMemo(
-    () => filterProductionPlanCategories(categories),
-    [categories],
-  );
-  const planProducts = useMemo(
-    () => filterProductionPlanProducts(normalizedProducts, categories),
-    [normalizedProducts, categories],
-  );
-
-  const basePlan = useMemo(
-    () =>
-      computeProductionPlan({
-        targetDate,
-        shift,
-        outlets,
-        centralKitchenIds,
-        products: planProducts,
-        inputs,
-        bufferPct,
-        holidayBoosterPct,
-        morningSharePct: kitchenConfig.morningSharePct,
-        subtractCpStock,
-        adjustForStockouts,
-        manualOverrides,
-      }),
-    [
-      targetDate,
-      shift,
-      outlets,
-      centralKitchenIds,
-      planProducts,
-      inputs,
-      bufferPct,
-      holidayBoosterPct,
-      kitchenConfig.morningSharePct,
-      subtractCpStock,
-      adjustForStockouts,
-      manualOverrides,
-    ],
-  );
-
-  const rowsWithFinal = useMemo(() => {
-    const roundedMap = roundToLoyang
-      ? roundPlanQuantitiesForKitchen(
-          basePlan.rows.map((r) => ({
-            id: r.product.id,
-            sku: r.product.sku,
-            rawQty: r.recommendedProductionQty,
-          })),
-          kitchenConfig,
-        )
-      : null;
-
-    return basePlan.rows.map((row) => {
-      const autoQty = roundedMap
-        ? (roundedMap.get(row.product.id) ?? 0)
-        : row.recommendedProductionQty;
-      const overrideVal = productionOverrides[row.product.id];
-      const hasOverride =
-        typeof overrideVal === "number" &&
-        Number.isFinite(overrideVal) &&
-        overrideVal >= 0;
-      const finalProductionQty = hasOverride ? Math.floor(overrideVal) : autoQty;
-      return {
-        ...row,
-        autoQty,
-        finalProductionQty,
-        hasOverride,
-      };
-    });
-  }, [basePlan.rows, roundToLoyang, kitchenConfig, productionOverrides]);
-
-  const finalQtyByProductId = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const r of rowsWithFinal) {
-      map[r.product.id] = r.finalProductionQty;
-    }
-    return map;
-  }, [rowsWithFinal]);
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();

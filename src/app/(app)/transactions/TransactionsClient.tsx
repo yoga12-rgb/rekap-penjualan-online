@@ -1385,11 +1385,12 @@ function CreateOrderForm({
           merchantId,
           netIncome,
           companyExpense,
+          isPreorder,
           items,
         },
         retainedMerchantId,
       ),
-    [orderNumber, merchantId, netIncome, companyExpense, items, retainedMerchantId],
+    [orderNumber, merchantId, netIncome, companyExpense, isPreorder, items, retainedMerchantId],
   );
 
   useEffect(() => {

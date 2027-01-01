@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCourierPackingListText,
+  buildFefoTransferDraftForProduct,
   formatTransitDurationHours,
   getTransferStatusClass,
+  isBatchExpired,
   isDelayedInTransit,
   parseTransferBox,
   splitShippingCostEqually,
@@ -108,5 +110,50 @@ describe("inventory/transfers/transferUtils", () => {
     expect(splitShippingCostEqually(100000, 3)).toEqual([33334, 33333, 33333]);
     expect(splitShippingCostEqually(0, 3)).toEqual([0, 0, 0]);
     expect(splitShippingCostEqually(50000, 0)).toEqual([]);
+  });
+
+  it("detects expired batches and builds FEFO transfer drafts skipping expired stock", () => {
+    const nowMs = Date.parse("2027-01-01T10:00:00Z");
+    expect(isBatchExpired("2027-01-01T09:59:59Z", nowMs)).toBe(true);
+    expect(isBatchExpired("2027-01-01T10:00:00Z", nowMs)).toBe(true);
+    expect(isBatchExpired("2027-01-01T12:00:00Z", nowMs)).toBe(false);
+    expect(isBatchExpired(null, nowMs)).toBe(false);
+
+    const draft = buildFefoTransferDraftForProduct(
+      [
+        {
+          id: "b-exp",
+          location_id: "loc-1",
+          product_id: "p-1",
+          remaining_qty: 10,
+          produced_at: "2026-12-30T00:00:00Z",
+          expires_at: "2027-01-01T08:00:00Z",
+        },
+        {
+          id: "b-late",
+          location_id: "loc-1",
+          product_id: "p-1",
+          remaining_qty: 5,
+          produced_at: "2027-01-01T01:00:00Z",
+          expires_at: "2027-01-03T00:00:00Z",
+        },
+        {
+          id: "b-soon",
+          location_id: "loc-1",
+          product_id: "p-1",
+          remaining_qty: 2,
+          produced_at: "2026-12-31T01:00:00Z",
+          expires_at: "2027-01-02T00:00:00Z",
+        },
+      ],
+      "loc-1",
+      "p-1",
+      4,
+      nowMs,
+    );
+    expect(draft).toEqual([
+      { source_batch_id: "b-soon", quantity: 2 },
+      { source_batch_id: "b-late", quantity: 2 },
+    ]);
   });
 });

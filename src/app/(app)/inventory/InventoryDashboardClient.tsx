@@ -68,13 +68,15 @@ export type OpenStockoutCardItem = {
   sku: string;
   productName: string;
   stockedOutAt: string;
-  source: "auto_sale" | "auto_online" | "manual";
+  source: "auto_sale" | "auto_online" | "auto_disposal" | "auto_opname" | "manual";
   notes: string | null;
 };
 
 const STOCKOUT_SOURCE_LABEL: Record<OpenStockoutCardItem["source"], string> = {
   auto_sale: "Otomatis Penjualan",
   auto_online: "Otomatis Online",
+  auto_disposal: "Otomatis Disposal",
+  auto_opname: "Otomatis Opname",
   manual: "Manual",
 };
 
@@ -981,7 +983,7 @@ export function InventoryDashboardClient({
                           )}
                       </div>
                       <Link
-                        href={`/inventory/transfers/new?from=${s.fromLocationId}&to=${s.toLocationId}`}
+                        href={`/inventory/transfers/new?from=${s.fromLocationId}&to=${s.toLocationId}&product=${s.productId}&qty=${s.suggestedQty}`}
                         className="btn-outline h-8 px-2.5 text-xs shrink-0"
                       >
                         Transfer
@@ -1207,6 +1209,7 @@ export function InventoryDashboardClient({
                   const expStatus = getBatchExpiryStatus(
                     row.nearest_expiry,
                     row.expiry_warning_hours,
+                    initialNowMs,
                   );
                   const low = isLowStock(row.total_qty, row.min_stock);
                   return (
@@ -1268,6 +1271,7 @@ export function InventoryDashboardClient({
                       const expStatus = getBatchExpiryStatus(
                         row.nearest_expiry,
                         row.expiry_warning_hours,
+                        initialNowMs,
                       );
                       const low = isLowStock(row.total_qty, row.min_stock);
                       return (

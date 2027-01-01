@@ -74,3 +74,51 @@ export async function GET(
     },
   });
 }
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ photoId: string }> },
+) {
+  const profile = await getProfile();
+  if (!profile) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { photoId } = await context.params;
+  if (!UuidSchema.safeParse(photoId).success) {
+    return NextResponse.json({ error: "ID foto tidak valid" }, { status: 400 });
+  }
+
+  const supabase = await createClient();
+  const { data: photo, error: photoErr } = await supabase
+    .from("inv_transfer_loss_photos")
+    .select("id, storage_path, uploaded_by")
+    .eq("id", photoId)
+    .maybeSingle();
+
+  if (photoErr || !photo) {
+    return NextResponse.json({ error: "Foto tidak ditemukan" }, { status: 404 });
+  }
+
+  const meta = photo as {
+    id: string;
+    storage_path: string;
+    uploaded_by: string | null;
+  };
+  if (profile.role !== "super_admin" && meta.uploaded_by !== profile.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const { error: delErr } = await supabase
+    .from("inv_transfer_loss_photos")
+    .delete()
+    .eq("id", photoId);
+  if (delErr) {
+    return NextResponse.json({ error: delErr.message }, { status: 500 });
+  }
+
+  const admin = createAdminClient();
+  await admin.storage.from(BUCKET_NAME).remove([meta.storage_path]);
+
+  return NextResponse.json({ ok: true });
+}

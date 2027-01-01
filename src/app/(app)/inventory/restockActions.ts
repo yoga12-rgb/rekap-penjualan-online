@@ -26,6 +26,11 @@ export async function createRestockRequestAction(
   input: z.input<typeof CreateRestockSchema>,
 ): Promise<{ ok?: true; id?: string; error?: string }> {
   const profile = await requireProfile();
+  if (isCentralKitchenProfile(profile)) {
+    return {
+      error: "Akun Produksi tidak dapat membuat permintaan restock.",
+    };
+  }
   const parsed = CreateRestockSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -43,6 +48,22 @@ export async function createRestockRequestAction(
   }
 
   const supabase = await createClient();
+  const { data: outletRow, error: outletErr } = await supabase
+    .from("outlets")
+    .select("id, location_type, is_active")
+    .eq("id", effectiveOutletId)
+    .maybeSingle();
+  if (outletErr) return { error: outletErr.message };
+  const outlet = outletRow as {
+    location_type?: string | null;
+    is_active?: boolean | null;
+  } | null;
+  if (!outlet || !outlet.is_active || outlet.location_type !== "outlet") {
+    return {
+      error: "Permintaan restock hanya berlaku untuk outlet retail aktif.",
+    };
+  }
+
   const { data, error } = await supabase
     .from("inv_restock_requests")
     .insert({
@@ -94,13 +115,17 @@ export async function updateRestockRequestStatusAction(
   let query = supabase
     .from("inv_restock_requests")
     .update(payload)
-    .eq("id", requestId);
+    .eq("id", requestId)
+    .eq("status", "open");
   if (!isAdmin && !isPro && profile.outlet_id) {
     query = query.eq("outlet_id", profile.outlet_id);
   }
 
-  const { error } = await query;
+  const { data: updatedRows, error } = await query.select("id");
   if (error) return { error: error.message };
+  if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+    return { error: "Permintaan sudah diproses atau tidak dapat diubah." };
+  }
 
   revalidatePath("/inventory");
   revalidatePath("/inventory/production");

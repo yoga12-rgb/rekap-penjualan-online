@@ -10,6 +10,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 const BUCKET_NAME = "inv-transfer-loss-evidence";
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTOS_PER_TRANSFER = 5;
 const ALLOWED_MIME_EXT: Record<DetectedImageMime, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -110,6 +111,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  const { count: existingCount, error: countErr } = await supabase
+    .from("inv_transfer_loss_photos")
+    .select("id", { count: "exact", head: true })
+    .eq("transfer_id", transferId);
+  if (countErr) {
+    return NextResponse.json({ error: countErr.message }, { status: 500 });
+  }
+  if ((existingCount ?? 0) >= MAX_PHOTOS_PER_TRANSFER) {
+    return NextResponse.json(
+      { error: `Maksimal ${MAX_PHOTOS_PER_TRANSFER} foto bukti per surat transfer` },
+      { status: 400 },
+    );
+  }
+
   const admin = createAdminClient();
   const bucketErr = await ensureBucket(admin);
   if (bucketErr) {
@@ -137,7 +152,7 @@ export async function POST(req: Request) {
       caption,
       uploaded_by: profile.id,
     })
-    .select("id, file_name, mime_type, file_size, caption, created_at")
+    .select("id, file_name, mime_type, file_size, caption, uploaded_by, created_at")
     .single();
 
   if (insErr) {

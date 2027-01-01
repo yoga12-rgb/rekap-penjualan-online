@@ -5,6 +5,9 @@ const rpcMock = vi.fn(async () => ({
   data: { sold: [], disposal: {}, stock_now: [] },
   error: null,
 }));
+const transfersRowsMock = vi.fn<
+  () => Promise<{ data: Array<Record<string, unknown>>; error: null }>
+>(async () => ({ data: [], error: null }));
 
 vi.mock("@/lib/auth", () => ({
   requireProfile: requireProfileMock,
@@ -27,7 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
             gte: () => ({
               lte: () => ({
                 order: () => ({
-                  limit: async () => ({ data: [], error: null }),
+                  limit: transfersRowsMock,
                 }),
               }),
             }),
@@ -44,6 +47,7 @@ const OTHER_LOC_ID = "99999999-9999-4999-8999-999999999999";
 describe("inventory/eod/actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    transfersRowsMock.mockResolvedValue({ data: [], error: null });
     requireProfileMock.mockResolvedValue({
       id: "u-kasir",
       role: "kasir",
@@ -68,14 +72,41 @@ describe("inventory/eod/actions", () => {
     expect(rpcMock).not.toHaveBeenCalled();
   });
 
-  it("loads EOD report via fn_inv_eod_report", async () => {
+  it("loads EOD report via fn_inv_eod_report and filters transfers by effective received/shipped WIB date", async () => {
     const { loadEodReportAction } = await import("./actions");
 
-    const res = await loadEodReportAction(LOC_ID, "2027-01-01");
+    transfersRowsMock.mockResolvedValueOnce({
+      data: [
+        {
+          code: "TR-OVERNIGHT",
+          from_location_id: OTHER_LOC_ID,
+          to_location_id: LOC_ID,
+          status: "received",
+          created_at: "2027-01-01T16:00:00.000Z", // 23:00 WIB 1 Jan
+          shipped_at: "2027-01-01T16:30:00.000Z",
+          received_at: "2027-01-02T00:30:00.000Z", // 07:30 WIB 2 Jan
+          inv_transfer_items: [{ product_id: "p-1", quantity: 5, received_qty: 5 }],
+        },
+        {
+          code: "TR-YESTERDAY",
+          from_location_id: OTHER_LOC_ID,
+          to_location_id: LOC_ID,
+          status: "received",
+          created_at: "2027-01-01T02:00:00.000Z",
+          shipped_at: "2027-01-01T02:30:00.000Z",
+          received_at: "2027-01-01T03:00:00.000Z", // 10:00 WIB 1 Jan
+          inv_transfer_items: [{ product_id: "p-1", quantity: 3, received_qty: 3 }],
+        },
+      ],
+      error: null,
+    });
+
+    const res = await loadEodReportAction(LOC_ID, "2027-01-02");
     expect(res.error).toBeUndefined();
+    expect(res.transfers.map((t) => t.code)).toEqual(["TR-OVERNIGHT"]);
     expect(rpcMock).toHaveBeenCalledWith("fn_inv_eod_report", {
       p_location_id: LOC_ID,
-      p_date: "2027-01-01",
+      p_date: "2027-01-02",
     });
   });
 });

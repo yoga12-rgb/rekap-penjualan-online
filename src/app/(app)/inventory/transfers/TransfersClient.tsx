@@ -233,10 +233,7 @@ export function TransfersClient({
       courier_name: courierName.trim() || null,
       delivery_session: deliverySession,
       delivery_method: deliveryMethod,
-      shipping_cost:
-        deliveryMethod === "third_party"
-          ? Math.max(0, Math.round(Number(shippingCost) || 0))
-          : 0,
+      shipping_cost: Math.max(0, Math.round(Number(shippingCost) || 0)),
     });
     setBulkBusy(false);
     if (res.error) {
@@ -701,10 +698,7 @@ export function TransfersClient({
                   type="button"
                   role="tab"
                   aria-selected={deliveryMethod === m}
-                  onClick={() => {
-                    setDeliveryMethod(m);
-                    if (m === "internal_ops") setShippingCost("");
-                  }}
+                  onClick={() => setDeliveryMethod(m)}
                   className={cn(
                     "rounded-lg py-1.5 text-xs font-semibold transition",
                     deliveryMethod === m
@@ -743,31 +737,31 @@ export function TransfersClient({
             />
           </div>
 
-          {deliveryMethod === "third_party" && (
-            <div>
-              <label
-                htmlFor="bulk-ship-cost"
-                className="mb-1 block text-xs font-semibold"
-                style={{ color: "var(--muted)" }}
-              >
-                Total Ongkir Rombongan (Rp)
-              </label>
-              <input
-                id="bulk-ship-cost"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className="input h-10 tabular-nums"
-                placeholder="Mis. 75000"
-                value={shippingCost}
-                onChange={(e) => setShippingCost(e.target.value)}
-              />
-              <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
-                Total ongkir dibagi rata ke {selectedPendingIds.length} surat
-                agar biaya tidak terhitung ganda.
-              </p>
-            </div>
-          )}
+          <div>
+            <label
+              htmlFor="bulk-ship-cost"
+              className="mb-1 block text-xs font-semibold"
+              style={{ color: "var(--muted)" }}
+            >
+              {deliveryMethod === "third_party"
+                ? "Total Ongkir Jasa Kirim (Rp)"
+                : "Biaya Operasional / Tol / Parkir (Rp, opsional)"}
+            </label>
+            <input
+              id="bulk-ship-cost"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              className="input h-10 tabular-nums"
+              placeholder={deliveryMethod === "third_party" ? "Mis. 75000" : "0"}
+              value={shippingCost}
+              onChange={(e) => setShippingCost(e.target.value)}
+            />
+            <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
+              Total biaya dibagi rata ke {selectedPendingIds.length} surat agar
+              tidak terhitung ganda.
+            </p>
+          </div>
 
           <div>
             <label
@@ -820,6 +814,51 @@ export function TransfersClient({
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="pack-method"
+                className="mb-1 block text-xs font-semibold"
+                style={{ color: "var(--muted)" }}
+              >
+                Metode Kirim
+              </label>
+              <select
+                id="pack-method"
+                className="input h-9"
+                value={deliveryMethod}
+                onChange={(e) =>
+                  setDeliveryMethod(
+                    e.target.value === "third_party"
+                      ? "third_party"
+                      : "internal_ops",
+                  )
+                }
+              >
+                <option value="internal_ops">Tim Operasional</option>
+                <option value="third_party">Jasa Kirim</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="pack-cost"
+                className="mb-1 block text-xs font-semibold"
+                style={{ color: "var(--muted)" }}
+              >
+                {deliveryMethod === "third_party"
+                  ? "Ongkir Jasa Kirim (Rp)"
+                  : "Biaya Ops / Tol (Rp, opsional)"}
+              </label>
+              <input
+                id="pack-cost"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                className="input h-9 tabular-nums"
+                placeholder="0"
+                value={shippingCost}
+                onChange={(e) => setShippingCost(e.target.value)}
+              />
+            </div>
             <div>
               <label
                 htmlFor="pack-courier"

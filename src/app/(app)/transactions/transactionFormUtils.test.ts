@@ -154,6 +154,20 @@ describe("transactionFormUtils", () => {
             merchantId: "m-go",
             netIncome: "",
             companyExpense: "",
+            isPreorder: true,
+            items: emptyItems,
+          },
+          "m-go",
+        ),
+      ).toBe(true);
+
+      expect(
+        isCreateOrderDirty(
+          {
+            orderNumber: "",
+            merchantId: "m-go",
+            netIncome: "",
+            companyExpense: "",
             items: [{ product_variant_id: "", qty: 2, initial_price: "" }],
           },
           "m-go",

@@ -299,7 +299,12 @@ export default async function InventoryDashboardPage() {
       productName: prod?.name ?? "Produk",
       stockedOutAt: String(e.stocked_out_at),
       source:
-        src === "auto_online" || src === "manual" ? src : "auto_sale",
+        src === "auto_online" ||
+        src === "auto_disposal" ||
+        src === "auto_opname" ||
+        src === "manual"
+          ? src
+          : "auto_sale",
       notes: e.notes ? String(e.notes) : null,
     };
   });

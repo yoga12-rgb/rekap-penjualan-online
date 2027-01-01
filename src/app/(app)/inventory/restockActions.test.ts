@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireProfileMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const insertMock = vi.fn();
-const updateEqMock = vi.fn();
+const outletRowMock = vi.fn();
+const updateResultMock = vi.fn();
 
 vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
@@ -17,26 +18,34 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
-    from: () => ({
-      insert: (payload: unknown) => {
-        insertMock(payload);
+    from: (table: string) => {
+      if (table === "outlets") {
         return {
           select: () => ({
-            single: async () => ({ data: { id: "req-1" }, error: null }),
+            eq: () => ({
+              maybeSingle: async () => outletRowMock(),
+            }),
           }),
         };
-      },
-      update: () => ({
-        eq: (col: string, val: string) => {
-          updateEqMock(col, val);
+      }
+      return {
+        insert: (payload: unknown) => {
+          insertMock(payload);
           return {
-            eq: async () => ({ error: null }),
-            then: (onFulfilled?: (v: unknown) => unknown) =>
-              Promise.resolve({ error: null }).then(onFulfilled),
+            select: () => ({
+              single: async () => ({ data: { id: "req-1" }, error: null }),
+            }),
           };
         },
-      }),
-    }),
+        update: () => {
+          const chain = {
+            eq: () => chain,
+            select: async () => updateResultMock(),
+          };
+          return chain;
+        },
+      };
+    },
   })),
 }));
 
@@ -48,9 +57,32 @@ const REQ_1 = "44444444-4444-4444-8444-444444444444";
 describe("restockActions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    outletRowMock.mockResolvedValue({
+      data: { id: OUTLET_KASIR, location_type: "outlet", is_active: true },
+      error: null,
+    });
+    updateResultMock.mockResolvedValue({ data: [{ id: REQ_1 }], error: null });
   });
 
-  it("forces kasir outlet_id when creating restock request and blocks kasir fulfilling", async () => {
+  it("blocks PRO account, non-retail target, forces kasir outlet_id, and guards non-open updates", async () => {
+    const { createRestockRequestAction, updateRestockRequestStatusAction } =
+      await import("./restockActions");
+
+    requireProfileMock.mockResolvedValueOnce({
+      id: "pro-1",
+      role: "kasir",
+      outlet_id: OUTLET_KASIR,
+      location_type: "central_kitchen",
+    });
+    const proDenied = await createRestockRequestAction({
+      outlet_id: OUTLET_KASIR,
+      product_id: PROD_1,
+      requested_qty: 4,
+      needed_date: "2027-01-02",
+      needed_session: "morning",
+    });
+    expect(proDenied.error).toContain("Produksi");
+
     requireProfileMock.mockResolvedValue({
       id: "kasir-1",
       role: "kasir",
@@ -58,8 +90,18 @@ describe("restockActions", () => {
       location_type: "outlet",
     });
 
-    const { createRestockRequestAction, updateRestockRequestStatusAction } =
-      await import("./restockActions");
+    outletRowMock.mockResolvedValueOnce({
+      data: { id: OUTLET_KASIR, location_type: "central_kitchen", is_active: true },
+      error: null,
+    });
+    const nonOutletDenied = await createRestockRequestAction({
+      outlet_id: OUTLET_KASIR,
+      product_id: PROD_1,
+      requested_qty: 4,
+      needed_date: "2027-01-02",
+      needed_session: "morning",
+    });
+    expect(nonOutletDenied.error).toContain("outlet retail");
 
     const createRes = await createRestockRequestAction({
       outlet_id: OUTLET_OTHER,
@@ -86,5 +128,9 @@ describe("restockActions", () => {
 
     const cancelOk = await updateRestockRequestStatusAction(REQ_1, "cancelled");
     expect(cancelOk).toEqual({ ok: true });
+
+    updateResultMock.mockResolvedValueOnce({ data: [], error: null });
+    const alreadyDone = await updateRestockRequestStatusAction(REQ_1, "cancelled");
+    expect(alreadyDone.error).toContain("sudah diproses");
   });
 });

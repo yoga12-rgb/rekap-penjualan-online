@@ -49,9 +49,11 @@ type StockRowWithMeta = InvStockSummaryRow;
 function RowStatusIndicator({
   row,
   hasZeroStock,
+  nowMs,
 }: {
   row: StockRowWithMeta;
   hasZeroStock: boolean;
+  nowMs: number;
 }) {
   if (hasZeroStock) {
     return (
@@ -61,7 +63,11 @@ function RowStatusIndicator({
       </span>
     );
   }
-  const exp = getBatchExpiryStatus(row.nearest_expiry, row.expiry_warning_hours);
+  const exp = getBatchExpiryStatus(
+    row.nearest_expiry,
+    row.expiry_warning_hours,
+    nowMs,
+  );
   if (exp === "expired") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-red-700 dark:bg-red-950/50 dark:text-red-300">
@@ -97,6 +103,7 @@ function RowStatusIndicator({
 export function StockClient({
   isAdmin,
   myOutletId,
+  initialNowMs,
   initialAlert,
   initialLocation,
   locations,
@@ -108,6 +115,7 @@ export function StockClient({
 }: {
   isAdmin: boolean;
   myOutletId: string | null;
+  initialNowMs: number;
   initialAlert: AlertTab;
   initialLocation: string;
   locations: CachedLocationRow[];
@@ -196,6 +204,7 @@ export function StockClient({
         const exp = getBatchExpiryStatus(
           row.nearest_expiry,
           row.expiry_warning_hours,
+          initialNowMs,
         );
         if (exp !== "expired" && exp !== "warning") return false;
       } else if (alertTab === "low") {
@@ -218,6 +227,7 @@ export function StockClient({
     products,
     isAdmin,
     myOutletId,
+    initialNowMs,
   ]);
 
   const detailBatches = useMemo(() => {
@@ -249,7 +259,11 @@ export function StockClient({
   }, [disposalTarget, disposalBatchId, disposalBatches]);
 
   function openDisposalModal(row: StockRowWithMeta, batchId: string | null) {
-    const exp = getBatchExpiryStatus(row.nearest_expiry, row.expiry_warning_hours);
+    const exp = getBatchExpiryStatus(
+      row.nearest_expiry,
+      row.expiry_warning_hours,
+      initialNowMs,
+    );
     setDisposalTarget({ row, presetBatchId: batchId });
     setDisposalType(exp === "expired" ? "expired_out" : "damage_out");
     setDisposalBatchId(batchId ?? "");
@@ -494,7 +508,11 @@ export function StockClient({
                             {row.sku} · {row.location_name}
                           </div>
                         </div>
-                        <RowStatusIndicator row={row} hasZeroStock={hasZero} />
+                        <RowStatusIndicator
+                          row={row}
+                          hasZeroStock={hasZero}
+                          nowMs={initialNowMs}
+                        />
                       </div>
                       <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs tabular-nums dark:bg-slate-800/45">
                         <span>
@@ -553,7 +571,7 @@ export function StockClient({
                     {combinedRows.map((row) => {
                       const hasZero = row.total_qty === 0;
                       const hoursLeft = row.nearest_expiry
-                        ? hoursUntilIso(row.nearest_expiry)
+                        ? hoursUntilIso(row.nearest_expiry, initialNowMs)
                         : null;
                       return (
                         <tr
@@ -606,7 +624,11 @@ export function StockClient({
                             )}
                           </td>
                           <td>
-                            <RowStatusIndicator row={row} hasZeroStock={hasZero} />
+                            <RowStatusIndicator
+                              row={row}
+                              hasZeroStock={hasZero}
+                              nowMs={initialNowMs}
+                            />
                           </td>
                           <td className="text-right">
                             {hasZero ? (
@@ -677,9 +699,10 @@ export function StockClient({
                 const status = getBatchExpiryStatus(
                   batch.expires_at,
                   detailTarget.expiry_warning_hours,
+                  initialNowMs,
                 );
                 const hoursLeft = batch.expires_at
-                  ? hoursUntilIso(batch.expires_at)
+                  ? hoursUntilIso(batch.expires_at, initialNowMs)
                   : null;
                 return (
                   <div

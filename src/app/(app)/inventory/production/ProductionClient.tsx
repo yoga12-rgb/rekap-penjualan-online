@@ -40,6 +40,7 @@ import {
 import { ProductionAnalyticsTab } from "./ProductionAnalyticsTab";
 import {
   computeProductionPlan,
+  filterProductionPlanCategories,
   filterProductionPlanProducts,
   type ForecastInputs,
   type ForecastProduct,
@@ -47,7 +48,7 @@ import {
 } from "./productionForecast";
 import { ProductionFormTab } from "./ProductionFormTab";
 import { ProductionHistoryTab } from "./ProductionHistoryTab";
-import { ProductionPlanTab } from "./ProductionPlanTab";
+import { ProductionPlanTab, type PlanRowWithFinal } from "./ProductionPlanTab";
 import { StockEntryFormTab } from "./StockEntryFormTab";
 
 export type ProductionTabKey =
@@ -202,7 +203,7 @@ export function ProductionClient({
     [products],
   );
 
-  const analyticsSnapshot = useMemo(() => {
+  const planState = useMemo(() => {
     const categoryById = new Map(categories.map((c) => [c.id, c]));
     const normalizedProducts: ForecastProduct[] = products.map((p) => {
       const cat = p.category_id ? categoryById.get(p.category_id) : undefined;
@@ -224,6 +225,7 @@ export function ProductionClient({
           : null,
       };
     });
+    const planCategories = filterProductionPlanCategories(categories);
     const planProducts = filterProductionPlanProducts(
       normalizedProducts,
       categories,
@@ -252,18 +254,36 @@ export function ProductionClient({
           kitchenConfig,
         )
       : null;
-    const finalQtyByProductId: Record<string, number> = {};
-    for (const row of basePlan.rows) {
+    const rowsWithFinal: PlanRowWithFinal[] = basePlan.rows.map((row) => {
       const autoQty = roundedMap
         ? (roundedMap.get(row.product.id) ?? 0)
         : row.recommendedProductionQty;
-      const ov = productionOverrides[row.product.id];
-      finalQtyByProductId[row.product.id] =
-        typeof ov === "number" && Number.isFinite(ov) && ov >= 0
-          ? Math.floor(ov)
-          : autoQty;
+      const overrideVal = productionOverrides[row.product.id];
+      const hasOverride =
+        typeof overrideVal === "number" &&
+        Number.isFinite(overrideVal) &&
+        overrideVal >= 0;
+      const finalProductionQty = hasOverride
+        ? Math.floor(overrideVal)
+        : autoQty;
+      return {
+        ...row,
+        autoQty,
+        finalProductionQty,
+        hasOverride,
+      };
+    });
+    const finalQtyByProductId: Record<string, number> = {};
+    for (const row of rowsWithFinal) {
+      finalQtyByProductId[row.product.id] = row.finalProductionQty;
     }
-    return { planRows: basePlan.rows, finalQtyByProductId };
+    return {
+      planCategories,
+      planProducts,
+      basePlan,
+      rowsWithFinal,
+      finalQtyByProductId,
+    };
   }, [
     categories,
     products,
@@ -463,8 +483,11 @@ export function ProductionClient({
           isAdmin={isAdmin}
           centralKitchenId={centralKitchens[0]?.id ?? ""}
           locations={locations}
-          categories={categories}
-          products={products}
+          planCategories={planState.planCategories}
+          planProducts={planState.planProducts}
+          basePlan={planState.basePlan}
+          rowsWithFinal={planState.rowsWithFinal}
+          finalQtyByProductId={planState.finalQtyByProductId}
           targetDate={targetDate}
           shift={shift}
           lookbackDays={lookbackDays}
@@ -559,8 +582,8 @@ export function ProductionClient({
         <ProductionAnalyticsTab
           isAdmin={isAdmin}
           locations={locations}
-          planRows={analyticsSnapshot.planRows}
-          finalQtyByProductId={analyticsSnapshot.finalQtyByProductId}
+          planRows={planState.basePlan.rows}
+          finalQtyByProductId={planState.finalQtyByProductId}
           actuals={actuals}
           actualsLoading={actualsLoading}
           onReloadActuals={() => void fetchActuals(targetDate)}

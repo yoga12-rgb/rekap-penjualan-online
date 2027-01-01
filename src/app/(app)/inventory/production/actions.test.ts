@@ -44,8 +44,11 @@ import {
   createBulkTransfersFromPlanAction,
   deleteNationalHolidayAction,
   editProductionQtyAction,
+  loadOpenRestockRequestsAction,
   loadProductionForecastAction,
+  loadProductionPlanVsActualAction,
   loadQuickWinsAnalyticsAction,
+  loadWasteValuationAction,
   recordProductionBatchAction,
   recordStockEntryAction,
   saveKitchenOrderConfigAction,
@@ -372,5 +375,112 @@ describe("production actions", () => {
       p_to: "2027-01-07",
       p_location_id: null,
     });
+  });
+
+  it("loads plan vs actual, waste valuation, and open restock requests", async () => {
+    const cacheMod = await import("@/lib/mastersCache");
+    vi.mocked(cacheMod.getCachedAllLocations).mockResolvedValueOnce({
+      data: [
+        {
+          id: LOC_ID,
+          code: "PRO",
+          name: "Produksi",
+          location_type: "central_kitchen",
+          is_active: true,
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+      error: null,
+    });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "inv_stock_movements") {
+        return {
+          select: () => ({
+            in: () => ({
+              in: () => ({
+                gte: () => ({
+                  lte: () => ({
+                    limit: async () => ({
+                      data: [
+                        { product_id: PROD_1, movement_type: "production_in", quantity: 10, reference_type: "production" },
+                        { product_id: PROD_1, movement_type: "transfer_out", quantity: 6, reference_type: "transfer" },
+                        { product_id: PROD_1, movement_type: "production_in", quantity: 2, reference_type: "production_void" },
+                      ],
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "inv_stock_batches") {
+        return {
+          select: () => ({
+            in: () => ({
+              gt: async () => ({
+                data: [
+                  { product_id: PROD_1, remaining_qty: 4, expires_at: null },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            order: () => ({
+              order: () => ({
+                limit: async () => ({
+                  data: [
+                    {
+                      id: BATCH_1,
+                      outlet_id: LOC_ID,
+                      product_id: PROD_1,
+                      requested_qty: 5,
+                      needed_date: "2027-01-02",
+                      needed_session: "morning",
+                      notes: "Urgent",
+                      created_at: "2027-01-01T00:00:00Z",
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      };
+    });
+
+    const pva = await loadProductionPlanVsActualAction("2027-01-01");
+    expect(pva.error).toBeUndefined();
+    expect(pva.actuals.producedByProduct[PROD_1]).toBe(10);
+    expect(pva.actuals.shippedOutByProduct[PROD_1]).toBe(6);
+    expect(pva.actuals.proStockByProduct[PROD_1]).toBe(4);
+
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        total_qty: 3,
+        total_value: 54000,
+        revenue_total: 1000000,
+        waste_pct_of_revenue: 5.4,
+        by_category: [],
+        by_outlet: [],
+        top_products: [],
+      },
+      error: null,
+    });
+    const waste = await loadWasteValuationAction("2027-01-01", "2027-01-07", "");
+    expect(waste.error).toBeUndefined();
+    expect(waste.report?.total_value).toBe(54000);
+
+    const reqs = await loadOpenRestockRequestsAction();
+    expect(reqs.error).toBeUndefined();
+    expect(reqs.requests).toHaveLength(1);
+    expect(reqs.requests[0].requested_qty).toBe(5);
   });
 });

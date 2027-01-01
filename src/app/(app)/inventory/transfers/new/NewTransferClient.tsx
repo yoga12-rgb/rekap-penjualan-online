@@ -12,7 +12,11 @@ import type { CachedInvProductRow, CachedLocationRow } from "@/lib/mastersCache"
 import { cn } from "@/lib/utils";
 import type { InvActiveBatchRow } from "../../inventoryData";
 import { createTransferAction } from "../actions";
-import type { InvTransferMode } from "../transferUtils";
+import {
+  buildFefoTransferDraftForProduct,
+  isBatchExpired,
+  type InvTransferMode,
+} from "../transferUtils";
 
 type DraftItem = {
   source_batch_id: string;
@@ -24,6 +28,9 @@ export function NewTransferClient({
   myOutletId,
   initialFromId = "",
   initialToId = "",
+  initialProductId = "",
+  initialQty = 0,
+  initialNowMs,
   locations,
   allowedFromLocations,
   products,
@@ -34,6 +41,9 @@ export function NewTransferClient({
   myOutletId: string | null;
   initialFromId?: string;
   initialToId?: string;
+  initialProductId?: string;
+  initialQty?: number;
+  initialNowMs: number;
   locations: CachedLocationRow[];
   allowedFromLocations: CachedLocationRow[];
   products: CachedInvProductRow[];
@@ -59,7 +69,17 @@ export function NewTransferClient({
   const [mode, setMode] = useState<InvTransferMode>("two_way");
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
-  const [draftItems, setDraftItems] = useState<DraftItem[]>([]);
+  const [draftItems, setDraftItems] = useState<DraftItem[]>(() =>
+    initialProductId && initialQty > 0
+      ? buildFefoTransferDraftForProduct(
+          batches,
+          defaultFrom,
+          initialProductId,
+          initialQty,
+          initialNowMs,
+        )
+      : [],
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const productMap = useMemo(
@@ -106,6 +126,10 @@ export function NewTransferClient({
   function setBatchQty(batchId: string, nextQty: number) {
     const batch = batchMap.get(batchId);
     if (!batch) return;
+    if (nextQty > 0 && isBatchExpired(batch.expires_at, initialNowMs)) {
+      toast("Batch sudah kedaluwarsa dan tidak dapat ditransfer.", "error");
+      return;
+    }
     const clamped = Math.max(0, Math.min(batch.remaining_qty, Math.trunc(nextQty)));
     setDraftItems((prev) => {
       if (clamped === 0) return prev.filter((it) => it.source_batch_id !== batchId);
@@ -330,12 +354,14 @@ export function NewTransferClient({
               {availableBatches.map((batch) => {
                 const product = productMap.get(batch.product_id);
                 const selectedQty = draftQtyByBatch.get(batch.id) ?? 0;
+                const expired = isBatchExpired(batch.expires_at, initialNowMs);
                 return (
                   <div
                     key={batch.id}
                     className={cn(
                       "flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50/90 p-3 text-xs dark:bg-slate-800/45",
                       selectedQty > 0 && "ring-2 ring-brand/40",
+                      expired && "opacity-70",
                     )}
                   >
                     <div className="min-w-0">
@@ -355,6 +381,11 @@ export function NewTransferClient({
                           ? ` · Exp ${isoToWIBDisplay(batch.expires_at)}`
                           : ""}
                       </div>
+                      {expired && (
+                        <div className="mt-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
+                          Expired — tidak dapat ditransfer
+                        </div>
+                      )}
                     </div>
                     <div className="inline-flex items-center gap-1 shrink-0">
                       <button
@@ -372,6 +403,7 @@ export function NewTransferClient({
                         aria-label={`Jumlah transfer ${product?.name ?? "batch"}`}
                         min={0}
                         max={batch.remaining_qty}
+                        disabled={expired && selectedQty === 0}
                         className="input h-9 w-16 px-2 text-center tabular-nums"
                         value={selectedQty === 0 ? "" : selectedQty}
                         placeholder="0"
@@ -384,7 +416,7 @@ export function NewTransferClient({
                         type="button"
                         aria-label={`Tambah ${product?.name ?? "batch"}`}
                         className="btn-primary h-9 w-9 p-0"
-                        disabled={selectedQty >= batch.remaining_qty}
+                        disabled={expired || selectedQty >= batch.remaining_qty}
                         onClick={() => setBatchQty(batch.id, selectedQty + 1)}
                       >
                         <Plus size={13} aria-hidden="true" />

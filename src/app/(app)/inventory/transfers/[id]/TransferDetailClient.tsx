@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Send,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -34,6 +35,7 @@ import {
   DELIVERY_METHOD_LABELS,
   DELIVERY_SESSION_LABELS,
   getTransferStatusClass,
+  isBatchExpired,
   TRANSFER_MODE_LABEL,
   TRANSFER_STATUS_LABEL,
   validatePartialReceiveItems,
@@ -65,6 +67,7 @@ export type TransferLossPhotoItem = {
   mimeType: string;
   fileSize: number;
   caption: string | null;
+  uploadedBy: string | null;
   createdAt: string;
 };
 
@@ -107,6 +110,8 @@ function MetaBlock({ label, value }: { label: string; value: string }) {
 
 export function TransferDetailClient({
   detail,
+  currentUserId,
+  initialNowMs,
   isAdmin,
   canSend,
   canReceive,
@@ -114,6 +119,8 @@ export function TransferDetailClient({
   products,
 }: {
   detail: TransferDetailData;
+  currentUserId: string;
+  initialNowMs: number;
   isAdmin: boolean;
   canSend: boolean;
   canReceive: boolean;
@@ -147,6 +154,9 @@ export function TransferDetailClient({
   const [lossPhotoCaption, setLossPhotoCaption] = useState("");
   const [previewPhoto, setPreviewPhoto] =
     useState<TransferLossPhotoItem | null>(null);
+  const [deletePhotoTarget, setDeletePhotoTarget] =
+    useState<TransferLossPhotoItem | null>(null);
+  const [deletePhotoBusy, setDeletePhotoBusy] = useState(false);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editDrafts, setEditDrafts] = useState<Record<string, string>>({});
@@ -166,9 +176,12 @@ export function TransferDetailClient({
       .map((b) => ({
         ...b,
         maxEditableQty: b.remaining_qty + (heldByBatch.get(b.id) ?? 0),
+        expired: isBatchExpired(b.expires_at, initialNowMs),
       }))
-      .filter((b) => b.maxEditableQty > 0);
-  }, [editableBatches, detail.items]);
+      .filter(
+        (b) => b.maxEditableQty > 0 && (!b.expired || heldByBatch.has(b.id)),
+      );
+  }, [editableBatches, detail.items, initialNowMs]);
 
   const showEdit = detail.status === "pending" && (canSend || isAdmin);
   const showShip =
@@ -176,8 +189,11 @@ export function TransferDetailClient({
     detail.status === "pending" &&
     (canSend || isAdmin);
   const showEditShipping =
-    (detail.status === "in_transit" || detail.status === "received") &&
-    (isAdmin || canSend || canReceive);
+    detail.status === "in_transit"
+      ? isAdmin || canSend || canReceive
+      : detail.status === "received"
+        ? isAdmin || canSend
+        : false;
   const showCancel =
     (detail.status === "pending" || detail.status === "in_transit") &&
     (canSend || isAdmin);
@@ -269,9 +285,7 @@ export function TransferDetailClient({
       courierName.trim() || null,
       deliverySession || null,
       deliveryMethod,
-      deliveryMethod === "third_party"
-        ? Math.max(0, Math.round(Number(shippingCost) || 0))
-        : 0,
+      Math.max(0, Math.round(Number(shippingCost) || 0)),
     );
     setBusy(false);
     if ("error" in res && res.error) {
@@ -291,10 +305,7 @@ export function TransferDetailClient({
       delivery_method: deliveryMethod,
       courier_name: courierName.trim() || null,
       delivery_session: deliverySession || null,
-      shipping_cost:
-        deliveryMethod === "third_party"
-          ? Math.max(0, Math.round(Number(shippingCost) || 0))
-          : 0,
+      shipping_cost: Math.max(0, Math.round(Number(shippingCost) || 0)),
     });
     setBusy(false);
     if ("error" in res && res.error) {
@@ -409,12 +420,48 @@ export function TransferDetailClient({
     router.refresh();
   }
 
+  async function handleDeleteLossPhoto() {
+    if (!deletePhotoTarget || deletePhotoBusy) return;
+    setDeletePhotoBusy(true);
+    try {
+      const res = await fetch(
+        `/api/inventory/transfer-loss-photos/${deletePhotoTarget.id}`,
+        { method: "DELETE" },
+      );
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!res.ok) {
+        toast(payload.error ?? "Gagal menghapus foto bukti susut.", "error");
+        return;
+      }
+      toast("Foto bukti susut berhasil dihapus.", "success");
+      if (previewPhoto?.id === deletePhotoTarget.id) {
+        setPreviewPhoto(null);
+      }
+      setDeletePhotoTarget(null);
+      router.refresh();
+    } catch {
+      toast("Gagal terhubung ke server saat menghapus foto.", "error");
+    } finally {
+      setDeletePhotoBusy(false);
+    }
+  }
+
   async function handleSaveEdit() {
     if (busy) return;
     const itemsPayload: Array<{ source_batch_id: string; quantity: number }> = [];
     for (const batch of editCandidates) {
       const raw = (editDrafts[batch.id] ?? "").trim();
       if (!raw || raw === "0") continue;
+      if (batch.expired) {
+        const sku = productMap.get(batch.product_id)?.sku ?? "Batch";
+        toast(
+          `${sku} sudah kedaluwarsa — kosongkan qty menjadi 0 sebelum menyimpan.`,
+          "error",
+        );
+        return;
+      }
       const num = Number(raw);
       if (!Number.isInteger(num) || num < 1 || num > batch.maxEditableQty) {
         toast(`Qty batch tidak valid (maks ${batch.maxEditableQty}).`, "error");
@@ -741,34 +788,56 @@ export function TransferDetailClient({
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {detail.lossPhotos.map((photo) => (
-              <button
-                key={photo.id}
-                type="button"
-                className="group overflow-hidden rounded-xl bg-slate-50/90 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 dark:bg-slate-800/45"
-                onClick={() => setPreviewPhoto(photo)}
-              >
-                <div className="aspect-video w-full overflow-hidden bg-slate-200/70 dark:bg-slate-900">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/inventory/transfer-loss-photos/${photo.id}`}
-                    alt={photo.caption ?? photo.fileName}
-                    className="h-full w-full object-cover transition group-hover:scale-105"
-                  />
-                </div>
-                <div className="p-2 text-xs">
-                  <div className="truncate font-medium">
-                    {photo.caption || photo.fileName}
-                  </div>
-                  <div
-                    className="text-[11px] tabular-nums"
-                    style={{ color: "var(--muted)" }}
+            {detail.lossPhotos.map((photo) => {
+              const canDelete = isAdmin || photo.uploadedBy === currentUserId;
+              return (
+                <div
+                  key={photo.id}
+                  className="group flex flex-col overflow-hidden rounded-xl bg-slate-50/90 dark:bg-slate-800/45"
+                >
+                  <button
+                    type="button"
+                    className="w-full text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                    onClick={() => setPreviewPhoto(photo)}
                   >
-                    {isoToWIBDisplay(photo.createdAt)}
-                  </div>
+                    <div className="aspect-video w-full overflow-hidden bg-slate-200/70 dark:bg-slate-900">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/inventory/transfer-loss-photos/${photo.id}`}
+                        alt={photo.caption ?? photo.fileName}
+                        className="h-full w-full object-cover transition group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="p-2 text-xs">
+                      <div className="truncate font-medium">
+                        {photo.caption || photo.fileName}
+                      </div>
+                      <div
+                        className="text-[11px] tabular-nums"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        {isoToWIBDisplay(photo.createdAt)}
+                      </div>
+                    </div>
+                  </button>
+                  {canDelete && (
+                    <div
+                      className="mt-auto border-t px-2 py-1.5"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <button
+                        type="button"
+                        className="inline-flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-red-600 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 dark:text-red-400 dark:hover:bg-red-950/40"
+                        onClick={() => setDeletePhotoTarget(photo)}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        Hapus
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -801,7 +870,6 @@ export function TransferDetailClient({
                   aria-selected={deliveryMethod === m}
                   onClick={() => {
                     setDeliveryMethod(m);
-                    if (m === "internal_ops") setShippingCost("");
                   }}
                   className={cn(
                     "rounded-lg py-1.5 text-xs font-semibold transition",
@@ -835,23 +903,25 @@ export function TransferDetailClient({
               onChange={(e) => setCourierName(e.target.value)}
             />
           </div>
-          {deliveryMethod === "third_party" && (
-            <div>
-              <label htmlFor="ship-cost" className="label">
-                Biaya Ongkir (Rp)
-              </label>
-              <input
-                id="ship-cost"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className="input mt-1 h-9 tabular-nums"
-                placeholder="Mis. 35000"
-                value={shippingCost}
-                onChange={(e) => setShippingCost(e.target.value)}
-              />
-            </div>
-          )}
+          <div>
+            <label htmlFor="ship-cost" className="label">
+              {deliveryMethod === "third_party"
+                ? "Biaya Ongkir Jasa Kirim (Rp)"
+                : "Biaya Operasional / Tol / Parkir (Rp, opsional)"}
+            </label>
+            <input
+              id="ship-cost"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              className="input mt-1 h-9 tabular-nums"
+              placeholder={
+                deliveryMethod === "third_party" ? "Mis. 35000" : "Mis. 15000"
+              }
+              value={shippingCost}
+              onChange={(e) => setShippingCost(e.target.value)}
+            />
+          </div>
           <div>
             <label htmlFor="ship-session" className="label">
               Sesi Pengiriman (opsional)
@@ -1168,7 +1238,6 @@ export function TransferDetailClient({
                   aria-selected={deliveryMethod === m}
                   onClick={() => {
                     setDeliveryMethod(m);
-                    if (m === "internal_ops") setShippingCost("");
                   }}
                   className={cn(
                     "rounded-lg py-1.5 text-xs font-semibold transition",
@@ -1223,23 +1292,25 @@ export function TransferDetailClient({
               <option value="afternoon">Sesi Sore</option>
             </select>
           </div>
-          {deliveryMethod === "third_party" && (
-            <div>
-              <label htmlFor="edit-ship-cost" className="label">
-                Biaya Ongkir Aktual (Rp)
-              </label>
-              <input
-                id="edit-ship-cost"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className="input mt-1 h-9 tabular-nums"
-                placeholder="Mis. 42000"
-                value={shippingCost}
-                onChange={(e) => setShippingCost(e.target.value)}
-              />
-            </div>
-          )}
+          <div>
+            <label htmlFor="edit-ship-cost" className="label">
+              {deliveryMethod === "third_party"
+                ? "Biaya Ongkir Jasa Kirim (Rp)"
+                : "Biaya Operasional / Tol / Parkir (Rp, opsional)"}
+            </label>
+            <input
+              id="edit-ship-cost"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              className="input mt-1 h-9 tabular-nums"
+              placeholder={
+                deliveryMethod === "third_party" ? "Mis. 42000" : "Mis. 15000"
+              }
+              value={shippingCost}
+              onChange={(e) => setShippingCost(e.target.value)}
+            />
+          </div>
           <div
             className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
             style={{ borderColor: "var(--border)" }}
@@ -1274,6 +1345,7 @@ export function TransferDetailClient({
           <div className="space-y-2 max-h-[52dvh] overflow-y-auto pr-0.5">
             {editCandidates.map((batch) => {
               const p = productMap.get(batch.product_id);
+              const currentQty = Number((editDrafts[batch.id] ?? "").trim()) || 0;
               return (
                 <div
                   key={batch.id}
@@ -1284,30 +1356,52 @@ export function TransferDetailClient({
                       {p?.name ?? "Produk"}
                     </div>
                     <div style={{ color: "var(--muted)" }}>
-                      {p?.sku} · Maks {batch.maxEditableQty} {p?.unit} · Prod{" "}
-                      {isoToWIBDisplay(batch.produced_at)}
+                      {p?.sku} · Maks {batch.expired ? 0 : batch.maxEditableQty}{" "}
+                      {p?.unit} · Prod {isoToWIBDisplay(batch.produced_at)}
                     </div>
+                    {batch.expired && (
+                      <div className="mt-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
+                        Expired — tidak dapat ditambah
+                      </div>
+                    )}
                   </div>
-                  <div className="w-24 shrink-0">
-                    <label htmlFor={`edit-batch-${batch.id}`} className="sr-only">
-                      Qty transfer
-                    </label>
-                    <input
-                      id={`edit-batch-${batch.id}`}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={batch.maxEditableQty}
-                      className="input h-9 text-right tabular-nums"
-                      placeholder="0"
-                      value={editDrafts[batch.id] ?? ""}
-                      onChange={(e) =>
-                        setEditDrafts((prev) => ({
-                          ...prev,
-                          [batch.id]: e.target.value,
-                        }))
-                      }
-                    />
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {batch.expired && currentQty > 0 && (
+                      <button
+                        type="button"
+                        className="btn-outline h-9 px-2 text-[11px] text-red-600 dark:text-red-400"
+                        onClick={() =>
+                          setEditDrafts((prev) => ({
+                            ...prev,
+                            [batch.id]: "0",
+                          }))
+                        }
+                      >
+                        Kosongkan
+                      </button>
+                    )}
+                    <div className="w-24">
+                      <label htmlFor={`edit-batch-${batch.id}`} className="sr-only">
+                        Qty transfer
+                      </label>
+                      <input
+                        id={`edit-batch-${batch.id}`}
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={batch.expired ? 0 : batch.maxEditableQty}
+                        disabled={batch.expired && currentQty === 0}
+                        className="input h-9 text-right tabular-nums"
+                        placeholder="0"
+                        value={editDrafts[batch.id] ?? ""}
+                        onChange={(e) =>
+                          setEditDrafts((prev) => ({
+                            ...prev,
+                            [batch.id]: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
                   </div>
                 </div>
               );
@@ -1362,6 +1456,27 @@ export function TransferDetailClient({
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deletePhotoTarget)}
+        onClose={() => !deletePhotoBusy && setDeletePhotoTarget(null)}
+        onConfirm={() => void handleDeleteLossPhoto()}
+        title="Hapus Foto Bukti Susut"
+        message={
+          deletePhotoTarget ? (
+            <span>
+              Hapus foto{" "}
+              <strong>
+                {deletePhotoTarget.caption || deletePhotoTarget.fileName}
+              </strong>
+              ? Tindakan ini akan menghapus file bukti secara permanen.
+            </span>
+          ) : null
+        }
+        confirmText="Hapus Foto"
+        busy={deletePhotoBusy}
+        danger
+      />
     </div>
   );
 }

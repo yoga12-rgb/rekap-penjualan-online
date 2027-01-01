@@ -295,3 +295,62 @@ export function buildCourierPackingListText(params: {
 
   return lines.join("\n");
 }
+
+export function isBatchExpired(
+  expiresAt: string | null | undefined,
+  nowMs: number,
+): boolean {
+  if (!expiresAt) return false;
+  const expMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expMs)) return false;
+  return expMs <= nowMs;
+}
+
+export function buildFefoTransferDraftForProduct(
+  batches: ReadonlyArray<{
+    id: string;
+    location_id: string;
+    product_id: string;
+    remaining_qty: number;
+    produced_at: string;
+    expires_at: string | null;
+  }>,
+  locationId: string,
+  productId: string,
+  desiredQty: number,
+  nowMs: number,
+): Array<{ source_batch_id: string; quantity: number }> {
+  if (!locationId || !productId || !Number.isFinite(desiredQty) || desiredQty < 1) {
+    return [];
+  }
+
+  const eligible = batches
+    .filter(
+      (b) =>
+        b.location_id === locationId &&
+        b.product_id === productId &&
+        b.remaining_qty > 0 &&
+        !isBatchExpired(b.expires_at, nowMs),
+    )
+    .sort((a, b) => {
+      const aExp = a.expires_at ? Date.parse(a.expires_at) : Number.POSITIVE_INFINITY;
+      const bExp = b.expires_at ? Date.parse(b.expires_at) : Number.POSITIVE_INFINITY;
+      if (aExp !== bExp) return aExp - bExp;
+      const aProd = Date.parse(a.produced_at);
+      const bProd = Date.parse(b.produced_at);
+      if (aProd !== bProd) return aProd - bProd;
+      return a.id.localeCompare(b.id);
+    });
+
+  let left = Math.floor(desiredQty);
+  const draft: Array<{ source_batch_id: string; quantity: number }> = [];
+  for (const b of eligible) {
+    if (left <= 0) break;
+    const take = Math.min(left, b.remaining_qty);
+    if (take > 0) {
+      draft.push({ source_batch_id: b.id, quantity: take });
+      left -= take;
+    }
+  }
+  return draft;
+}

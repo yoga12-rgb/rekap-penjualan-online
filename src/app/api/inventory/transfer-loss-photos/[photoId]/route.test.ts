@@ -1,28 +1,94 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getProfileMock = vi.fn();
+const createClientMock = vi.fn();
+const removeMock = vi.fn(async () => ({ error: null }));
 
 vi.mock("@/lib/auth", () => ({
   getProfile: getProfileMock,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(),
-  createAdminClient: vi.fn(),
+  createClient: createClientMock,
+  createAdminClient: () => ({
+    storage: { from: () => ({ remove: removeMock }) },
+  }),
 }));
 
-describe("GET /api/inventory/transfer-loss-photos/[photoId]", () => {
+const PHOTO_ID = "11111111-1111-4111-8111-111111111111";
+
+describe("/api/inventory/transfer-loss-photos/[photoId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("returns 401 when unauthenticated", async () => {
+  it("returns 401 when unauthenticated for GET and DELETE", async () => {
     getProfileMock.mockResolvedValueOnce(null);
-    const { GET } = await import("./route");
-    const res = await GET(
-      new Request("http://localhost/api/inventory/transfer-loss-photos/123"),
-      { params: Promise.resolve({ photoId: "123" }) },
+    const { GET, DELETE } = await import("./route");
+    const getRes = await GET(
+      new Request(`http://localhost/api/inventory/transfer-loss-photos/${PHOTO_ID}`),
+      { params: Promise.resolve({ photoId: PHOTO_ID }) },
     );
-    expect(res.status).toBe(401);
+    expect(getRes.status).toBe(401);
+
+    getProfileMock.mockResolvedValueOnce(null);
+    const delRes = await DELETE(
+      new Request(`http://localhost/api/inventory/transfer-loss-photos/${PHOTO_ID}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ photoId: PHOTO_ID }) },
+    );
+    expect(delRes.status).toBe(401);
+  });
+
+  it("blocks non-owner delete with 403 and lets owner delete cleanly", async () => {
+    const deleteEqMock = vi.fn(async () => ({ error: null }));
+    createClientMock.mockResolvedValue({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: {
+                id: PHOTO_ID,
+                storage_path: "tr/proof.webp",
+                uploaded_by: "u-owner",
+              },
+              error: null,
+            }),
+          }),
+        }),
+        delete: () => ({ eq: deleteEqMock }),
+      }),
+    });
+
+    const { DELETE } = await import("./route");
+
+    getProfileMock.mockResolvedValueOnce({
+      id: "u-other",
+      role: "kasir",
+      outlet_id: "loc-1",
+    });
+    const forbiddenRes = await DELETE(
+      new Request(`http://localhost/api/inventory/transfer-loss-photos/${PHOTO_ID}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ photoId: PHOTO_ID }) },
+    );
+    expect(forbiddenRes.status).toBe(403);
+    expect(removeMock).not.toHaveBeenCalled();
+
+    getProfileMock.mockResolvedValueOnce({
+      id: "u-owner",
+      role: "kasir",
+      outlet_id: "loc-1",
+    });
+    const okRes = await DELETE(
+      new Request(`http://localhost/api/inventory/transfer-loss-photos/${PHOTO_ID}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ photoId: PHOTO_ID }) },
+    );
+    expect(okRes.status).toBe(200);
+    expect(removeMock).toHaveBeenCalledWith(["tr/proof.webp"]);
   });
 });

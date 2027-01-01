@@ -86,6 +86,7 @@ export function isCreateOrderDirty(
     merchantId: string;
     netIncome: string;
     companyExpense: string;
+    isPreorder?: boolean;
     items: Array<{
       product_variant_id: string;
       qty: number;
@@ -97,6 +98,7 @@ export function isCreateOrderDirty(
   if (draft.orderNumber.trim()) return true;
   if (draft.netIncome.trim()) return true;
   if (draft.companyExpense.trim()) return true;
+  if (draft.isPreorder) return true;
   if (draft.merchantId && draft.merchantId !== (retainedMerchantId ?? "")) {
     return true;
   }

@@ -12,6 +12,10 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function getRequestNowMs(): number {
+  return Date.now();
+}
+
 export default async function TransferDetailPage({
   params,
 }: {
@@ -90,7 +94,7 @@ export default async function TransferDetailPage({
         : Promise.resolve({ data: [] }),
       supabase
         .from("inv_transfer_loss_photos")
-        .select("id, file_name, mime_type, file_size, caption, created_at")
+        .select("id, file_name, mime_type, file_size, caption, uploaded_by, created_at")
         .eq("transfer_id", id)
         .order("created_at", { ascending: true }),
     ]);
@@ -152,6 +156,7 @@ export default async function TransferDetailPage({
         mimeType: String(p.mime_type),
         fileSize: Number(p.file_size ?? 0),
         caption: p.caption ? String(p.caption) : null,
+        uploadedBy: p.uploaded_by ? String(p.uploaded_by) : null,
         createdAt: String(p.created_at),
       }),
     ),
@@ -206,6 +211,8 @@ export default async function TransferDetailPage({
   return (
     <TransferDetailClient
       detail={detail}
+      currentUserId={profile.id}
+      initialNowMs={getRequestNowMs()}
       isAdmin={isAdmin}
       canSend={canSend}
       canReceive={canReceive}

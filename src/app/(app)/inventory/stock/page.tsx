@@ -12,6 +12,10 @@ import { StockClient } from "./StockClient";
 
 export const dynamic = "force-dynamic";
 
+function getRequestNowMs(): number {
+  return Date.now();
+}
+
 type SP = {
   alert?: string | string[];
   location?: string | string[];
@@ -103,6 +107,7 @@ export default async function InventoryStockPage({
     <StockClient
       isAdmin={isAdmin}
       myOutletId={myOutletId}
+      initialNowMs={getRequestNowMs()}
       initialAlert={initialAlert}
       initialLocation={initialLocation}
       locations={locationsRes.data}

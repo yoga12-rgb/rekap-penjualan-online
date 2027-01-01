@@ -27,7 +27,7 @@ export default async function TransferDetailPage({
     supabase
       .from("inv_transfers")
       .select(
-        "id, code, from_location_id, to_location_id, mode, status, notes, created_by, confirmed_by, created_at, shipped_at, received_at, inv_transfer_items(id, source_batch_id, product_id, quantity, received_qty, loss_reason, destination_batch_id)",
+        "id, code, from_location_id, to_location_id, mode, status, notes, courier_name, delivery_session, created_by, confirmed_by, created_at, shipped_at, received_at, inv_transfer_items(id, source_batch_id, product_id, quantity, received_qty, loss_reason, destination_batch_id)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -64,7 +64,7 @@ export default async function TransferDetailPage({
     new Set(rawItems.map((it) => String(it.source_batch_id))),
   );
 
-  const [actorProfilesRes, sourceBatchesRes, editableBatchesRes] =
+  const [actorProfilesRes, sourceBatchesRes, editableBatchesRes, lossPhotosRes] =
     await Promise.all([
       actorIds.length > 0
         ? createAdminClient()
@@ -88,6 +88,11 @@ export default async function TransferDetailPage({
             .order("expires_at", { ascending: true, nullsFirst: false })
             .limit(1000)
         : Promise.resolve({ data: [] }),
+      supabase
+        .from("inv_transfer_loss_photos")
+        .select("id, file_name, mime_type, file_size, caption, created_at")
+        .eq("transfer_id", id)
+        .order("created_at", { ascending: true }),
     ]);
 
   const actorNameMap = new Map<string, string>();
@@ -129,6 +134,21 @@ export default async function TransferDetailPage({
     mode: raw.mode === "one_way" ? "one_way" : ("two_way" as InvTransferMode),
     status,
     notes: raw.notes ? String(raw.notes) : null,
+    courierName: raw.courier_name ? String(raw.courier_name) : null,
+    deliverySession:
+      raw.delivery_session === "morning" || raw.delivery_session === "afternoon"
+        ? raw.delivery_session
+        : null,
+    lossPhotos: ((lossPhotosRes.data ?? []) as Array<Record<string, unknown>>).map(
+      (p) => ({
+        id: String(p.id),
+        fileName: String(p.file_name),
+        mimeType: String(p.mime_type),
+        fileSize: Number(p.file_size ?? 0),
+        caption: p.caption ? String(p.caption) : null,
+        createdAt: String(p.created_at),
+      }),
+    ),
     createdByName: raw.created_by
       ? (actorNameMap.get(String(raw.created_by)) ?? null)
       : null,

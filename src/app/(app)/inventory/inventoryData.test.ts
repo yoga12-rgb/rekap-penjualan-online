@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeExpiringBatchAlerts,
   computeLowStockAlerts,
+  computeRebalancingSuggestions,
   computeExpiryWibLocal,
   formatHoursLeftLabel,
   formatShelfLifeLabel,
@@ -185,5 +186,91 @@ describe("inventoryData", () => {
     expect(alerts).toHaveLength(2);
     expect(alerts[0]).toMatchObject({ locationId: "l-2", qty: 0, minStock: 5 });
     expect(alerts[1]).toMatchObject({ locationId: "l-1", qty: 3, minStock: 5 });
+  });
+
+  it("computes rebalancing suggestions prioritizing expiring donors and zero-stock deficits while excluding central kitchen", () => {
+    const now = Date.parse("2027-01-01T00:00:00.000Z");
+    const productsById = new Map([
+      [
+        "p-1",
+        {
+          id: "p-1",
+          sku: "SO",
+          name: "Soes Original",
+          unit: "box",
+          min_stock: 2,
+          is_active: true,
+          is_perishable: true,
+        },
+      ],
+      [
+        "p-off",
+        {
+          id: "p-off",
+          sku: "OFF",
+          name: "Nonaktif",
+          unit: "box",
+          min_stock: 2,
+          is_active: false,
+          is_perishable: true,
+        },
+      ],
+    ]);
+    const outlets = [
+      { id: "pro", code: "PRO", name: "Produksi", location_type: "central_kitchen" as const, is_active: true },
+      { id: "l-exp", code: "SWG", name: "Sawangan", location_type: "outlet" as const, is_active: true },
+      { id: "l-big", code: "DGO", name: "Dago", location_type: "outlet" as const, is_active: true },
+      { id: "l-zero", code: "CPT", name: "Ciputat", location_type: "outlet" as const, is_active: true },
+      { id: "l-low", code: "CLD", name: "Ciledug", location_type: "outlet" as const, is_active: true },
+      { id: "l-off", code: "OFF", name: "Tutup", location_type: "outlet" as const, is_active: false },
+    ];
+
+    const suggestions = computeRebalancingSuggestions(
+      [
+        { product_id: "p-1", location_id: "pro", total_qty: 100 },
+        { product_id: "p-1", location_id: "l-exp", total_qty: 4 },
+        { product_id: "p-1", location_id: "l-big", total_qty: 12 },
+        { product_id: "p-1", location_id: "l-zero", total_qty: 0 },
+        { product_id: "p-1", location_id: "l-low", total_qty: 2 },
+        { product_id: "p-off", location_id: "l-big", total_qty: 20 },
+      ],
+      [
+        {
+          product_id: "p-1",
+          location_id: "l-exp",
+          remaining_qty: 3,
+          expires_at: "2027-01-01T18:00:00.000Z",
+        },
+        {
+          product_id: "p-1",
+          location_id: "pro",
+          remaining_qty: 50,
+          expires_at: "2027-01-01T12:00:00.000Z",
+        },
+      ],
+      productsById,
+      outlets,
+      now,
+      36,
+    );
+
+    expect(suggestions.length).toBeGreaterThanOrEqual(2);
+    // Donor dengan batch hampir expired (SWG) diprioritaskan di atas DGO walau stok lebih kecil
+    expect(suggestions[0]).toMatchObject({
+      productId: "p-1",
+      fromLocationId: "l-exp",
+      fromExpiringSoon: true,
+      toLocationId: "l-zero",
+      toQty: 0,
+      suggestedQty: 2,
+    });
+    expect(suggestions[1]).toMatchObject({
+      productId: "p-1",
+      fromLocationId: "l-exp",
+      toLocationId: "l-low",
+      toQty: 2,
+    });
+    expect(suggestions.every((s) => s.fromLocationId !== "pro" && s.toLocationId !== "pro")).toBe(true);
+    expect(suggestions.every((s) => s.fromLocationId !== "l-off" && s.toLocationId !== "l-off")).toBe(true);
   });
 });

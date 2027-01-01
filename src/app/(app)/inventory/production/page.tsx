@@ -1,5 +1,6 @@
 import { requireProductionAccess } from "@/lib/auth";
 import {
+  daysAgoWIBKey,
   firstParam,
   isoToWIBLocalInput,
   todayWIBKey,
@@ -10,8 +11,11 @@ import {
   getCachedInvProducts,
 } from "@/lib/mastersCache";
 import {
+  loadOpenRestockRequestsAction,
   loadProductionForecastAction,
   loadProductionHistoryAction,
+  loadProductionPlanVsActualAction,
+  loadWasteValuationAction,
 } from "./actions";
 import { getDefaultProductionSession } from "./productionForecast";
 import { ProductionClient, type ProductionTabKey } from "./ProductionClient";
@@ -27,7 +31,8 @@ function resolveInitialTab(raw: string): ProductionTabKey {
     raw === "rencana" ||
     raw === "produksi" ||
     raw === "stok-masuk" ||
-    raw === "riwayat"
+    raw === "riwayat" ||
+    raw === "analitik"
   ) {
     return raw;
   }
@@ -56,6 +61,9 @@ export default async function InventoryProductionPage({
     productsRes,
     forecastRes,
     historyRes,
+    restockRes,
+    actualsRes,
+    wasteRes,
   ] = await Promise.all([
     getCachedActiveInventoryLocations(),
     getCachedInvCategories(),
@@ -69,6 +77,11 @@ export default async function InventoryProductionPage({
       date: initialTodayDate,
       locationId: isAdmin ? "all" : (profile.outlet_id ?? "all"),
     }),
+    loadOpenRestockRequestsAction(),
+    loadProductionPlanVsActualAction(initialSession.date),
+    isAdmin
+      ? loadWasteValuationAction(daysAgoWIBKey(6), initialTodayDate, "")
+      : Promise.resolve({ report: null, error: undefined }),
   ]);
 
   const masterError =
@@ -93,6 +106,10 @@ export default async function InventoryProductionPage({
       initialForecastError={forecastRes.error ?? null}
       initialHistoryRows={historyRes.rows}
       initialHistoryError={historyRes.error ?? null}
+      initialOpenRestockRequests={restockRes.requests}
+      initialActuals={actualsRes.actuals}
+      initialWasteReport={wasteRes.report}
+      initialWasteError={wasteRes.error ?? null}
       masterError={masterError}
     />
   );

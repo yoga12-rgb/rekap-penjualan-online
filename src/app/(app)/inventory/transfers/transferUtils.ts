@@ -161,3 +161,104 @@ export function validatePartialReceiveItems(
 
   return { error: null, totalReceived, totalLoss, payload };
 }
+
+export const DELIVERY_SESSION_LABELS: Record<"morning" | "afternoon", string> =
+  {
+    morning: "Sesi Pagi",
+    afternoon: "Sesi Sore",
+  };
+
+export function isDelayedInTransit(
+  status: InvTransferStatus,
+  shippedAt: string | null | undefined,
+  nowMs: number,
+  thresholdHours = 3,
+): boolean {
+  if (status !== "in_transit" || !shippedAt) return false;
+  const shippedMs = Date.parse(shippedAt);
+  if (!Number.isFinite(shippedMs)) return false;
+  return nowMs - shippedMs >= thresholdHours * 60 * 60 * 1000;
+}
+
+export function formatTransitDurationHours(
+  shippedAt: string | null | undefined,
+  nowMs: number,
+): string {
+  if (!shippedAt) return "-";
+  const shippedMs = Date.parse(shippedAt);
+  if (!Number.isFinite(shippedMs) || nowMs < shippedMs) return "< 1 jam";
+  const hours = (nowMs - shippedMs) / (60 * 60 * 1000);
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} mnt`;
+  if (hours >= 48) return `${Math.floor(hours / 24)} hari`;
+  return `${Math.floor(hours)} jam`;
+}
+
+export type PackingListTransferInput = {
+  code: string;
+  toLabel: string;
+  courierName?: string | null;
+  deliverySession?: "morning" | "afternoon" | null;
+  items: Array<{
+    productId: string;
+    sku: string;
+    productName: string;
+    unit: string;
+    quantity: number;
+  }>;
+};
+
+export function buildCourierPackingListText(params: {
+  courierName?: string | null;
+  deliverySession?: "morning" | "afternoon" | null;
+  transfers: ReadonlyArray<PackingListTransferInput>;
+}): string {
+  const agg = new Map<
+    string,
+    { sku: string; productName: string; unit: string; qty: number }
+  >();
+  for (const tr of params.transfers) {
+    for (const it of tr.items) {
+      const prev = agg.get(it.productId);
+      if (prev) prev.qty += it.quantity;
+      else {
+        agg.set(it.productId, {
+          sku: it.sku,
+          productName: it.productName,
+          unit: it.unit,
+          qty: it.quantity,
+        });
+      }
+    }
+  }
+
+  const lines: string[] = ["*SURAT JALAN / PACKING LIST KURIR*"];
+  if (params.courierName?.trim()) {
+    lines.push(`Kurir: *${params.courierName.trim()}*`);
+  }
+  if (params.deliverySession) {
+    lines.push(`Sesi: ${DELIVERY_SESSION_LABELS[params.deliverySession]}`);
+  }
+  lines.push(`Total Surat: ${params.transfers.length} outlet`, "");
+  lines.push("*REKAP MUATAN GABUNGAN*");
+
+  const combined = Array.from(agg.values()).sort((a, b) =>
+    a.sku.localeCompare(b.sku, "id"),
+  );
+  if (combined.length === 0) {
+    lines.push("- Belum ada item.");
+  } else {
+    for (const row of combined) {
+      lines.push(`- ${row.sku} ${row.productName}: *${row.qty} ${row.unit}*`);
+    }
+  }
+
+  lines.push("", "*RINCIAN PER OUTLET*");
+  for (const tr of params.transfers) {
+    lines.push(`*${tr.toLabel}* (${tr.code})`);
+    for (const it of tr.items) {
+      lines.push(`  - ${it.sku} ${it.productName}: ${it.quantity} ${it.unit}`);
+    }
+  }
+
+  return lines.join("\n");
+}

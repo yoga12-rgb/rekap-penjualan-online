@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Ban,
+  Camera,
   CheckCircle2,
   Minus,
   Pencil,
@@ -17,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/Toast";
 import { isoToWIBDisplay } from "@/lib/date";
+import { compressEvidenceImage } from "@/lib/imageCompress";
 import type { CachedInvProductRow } from "@/lib/mastersCache";
 import { cn } from "@/lib/utils";
 import type { InvActiveBatchRow } from "../../inventoryData";
@@ -28,6 +30,7 @@ import {
   updateTransferItemsAction,
 } from "../actions";
 import {
+  DELIVERY_SESSION_LABELS,
   getTransferStatusClass,
   TRANSFER_MODE_LABEL,
   TRANSFER_STATUS_LABEL,
@@ -53,6 +56,15 @@ export type TransferDetailItem = {
   sourceExpiresAt: string | null;
 };
 
+export type TransferLossPhotoItem = {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  caption: string | null;
+  createdAt: string;
+};
+
 export type TransferDetailData = {
   id: string;
   code: string;
@@ -63,6 +75,9 @@ export type TransferDetailData = {
   mode: InvTransferMode;
   status: InvTransferStatus;
   notes: string | null;
+  courierName: string | null;
+  deliverySession: "morning" | "afternoon" | null;
+  lossPhotos: TransferLossPhotoItem[];
   createdByName: string | null;
   confirmedByName: string | null;
   createdAt: string;
@@ -103,7 +118,11 @@ export function TransferDetailClient({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
-  const [shipConfirmOpen, setShipConfirmOpen] = useState(false);
+  const [shipModalOpen, setShipModalOpen] = useState(false);
+  const [courierName, setCourierName] = useState(detail.courierName ?? "");
+  const [deliverySession, setDeliverySession] = useState<
+    "" | "morning" | "afternoon"
+  >(detail.deliverySession ?? "");
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -112,6 +131,10 @@ export function TransferDetailClient({
   const [receiveDrafts, setReceiveDrafts] = useState<
     Record<string, PartialReceiveDraft>
   >({});
+  const [lossPhotoFile, setLossPhotoFile] = useState<File | null>(null);
+  const [lossPhotoCaption, setLossPhotoCaption] = useState("");
+  const [previewPhoto, setPreviewPhoto] =
+    useState<TransferLossPhotoItem | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editDrafts, setEditDrafts] = useState<Record<string, string>>({});
@@ -163,6 +186,23 @@ export function TransferDetailClient({
       s + (it.receivedQty !== null ? Math.max(0, it.quantity - it.receivedQty) : 0),
     0,
   );
+  const totalDraftLoss = useMemo(
+    () =>
+      detail.items.reduce((sum, it) => {
+        const draft = receiveDrafts[it.id];
+        if (!draft) return sum;
+        const parsedQty = Number(draft.receivedQty);
+        if (
+          Number.isFinite(parsedQty) &&
+          parsedQty >= 0 &&
+          parsedQty <= it.quantity
+        ) {
+          return sum + (it.quantity - parsedQty);
+        }
+        return sum;
+      }, 0),
+    [detail.items, receiveDrafts],
+  );
 
   const statusStyle = getTransferStatusClass(detail.status);
 
@@ -172,7 +212,15 @@ export function TransferDetailClient({
       init[it.id] = { receivedQty: String(it.quantity), lossReason: "" };
     }
     setReceiveDrafts(init);
+    setLossPhotoFile(null);
+    setLossPhotoCaption("");
     setConfirmOpen(true);
+  }
+
+  function openShipModal() {
+    setCourierName(detail.courierName ?? "");
+    setDeliverySession(detail.deliverySession ?? "");
+    setShipModalOpen(true);
   }
 
   function openEditModal() {
@@ -187,14 +235,18 @@ export function TransferDetailClient({
   async function handleShip() {
     if (busy) return;
     setBusy(true);
-    const res = await shipTransferAction(detail.id);
+    const res = await shipTransferAction(
+      detail.id,
+      courierName.trim() || null,
+      deliverySession || null,
+    );
     setBusy(false);
     if ("error" in res && res.error) {
       toast(res.error, "error");
       return;
     }
     toast("Transfer ditandai sedang dikirim.", "success");
-    setShipConfirmOpen(false);
+    setShipModalOpen(false);
     router.refresh();
   }
 
@@ -244,17 +296,59 @@ export function TransferDetailClient({
 
     setBusy(true);
     const res = await confirmTransferAction(detail.id, validation.payload);
-    setBusy(false);
     if ("error" in res && res.error) {
+      setBusy(false);
       toast(res.error, "error");
       return;
     }
-    toast(
+
+    let photoWarning: string | null = null;
+    if (validation.totalLoss > 0 && lossPhotoFile) {
+      try {
+        const compressed = await compressEvidenceImage(lossPhotoFile);
+        const fd = new FormData();
+        fd.append("transfer_id", detail.id);
+        if (lossPhotoCaption.trim()) {
+          fd.append("caption", lossPhotoCaption.trim());
+        }
+        fd.append("file", compressed);
+        const uploadRes = await fetch("/api/inventory/transfer-loss-photos", {
+          method: "POST",
+          body: fd,
+        });
+        if (!uploadRes.ok) {
+          const payload = (await uploadRes.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          photoWarning = payload.error ?? "Gagal mengunggah foto bukti susut.";
+        }
+      } catch (err) {
+        photoWarning =
+          err instanceof Error
+            ? err.message
+            : "Gagal memproses foto bukti susut.";
+      }
+    }
+
+    setBusy(false);
+    const syncedCount =
+      "onlineSyncSummary" in res && res.onlineSyncSummary
+        ? res.onlineSyncSummary.synced_count
+        : 0;
+    const baseMsg =
       validation.totalLoss > 0
         ? `Transfer diterima (${validation.totalReceived} unit, susut ${validation.totalLoss} unit).`
-        : "Transfer berhasil diterima utuh.",
-      "success",
-    );
+        : "Transfer berhasil diterima utuh.";
+    const fullMsg =
+      syncedCount > 0
+        ? `${baseMsg} ${syncedCount} order online tertunda otomatis disinkronkan.`
+        : baseMsg;
+    toast(fullMsg, "success");
+    if (photoWarning) {
+      toast(`Penerimaan tersimpan, namun foto gagal: ${photoWarning}`, "error");
+    }
+    setLossPhotoFile(null);
+    setLossPhotoCaption("");
     setConfirmOpen(false);
     router.refresh();
   }
@@ -346,7 +440,7 @@ export function TransferDetailClient({
               <button
                 type="button"
                 className="btn-outline h-9 text-xs"
-                onClick={() => setShipConfirmOpen(true)}
+                onClick={openShipModal}
               >
                 <Send size={14} aria-hidden="true" />
                 Tandai Dikirim
@@ -408,6 +502,15 @@ export function TransferDetailClient({
           />
           <MetaBlock label="Pembuat" value={detail.createdByName ?? "-"} />
           <MetaBlock label="Diproses Oleh" value={detail.confirmedByName ?? "-"} />
+          <MetaBlock label="Kurir" value={detail.courierName ?? "-"} />
+          <MetaBlock
+            label="Sesi Kirim"
+            value={
+              detail.deliverySession
+                ? DELIVERY_SESSION_LABELS[detail.deliverySession]
+                : "-"
+            }
+          />
         </div>
 
         {detail.notes && (
@@ -545,21 +648,122 @@ export function TransferDetailClient({
         </table>
       </div>
 
-      <ConfirmDialog
-        open={shipConfirmOpen}
-        onClose={() => setShipConfirmOpen(false)}
-        onConfirm={handleShip}
+      {detail.lossPhotos.length > 0 && (
+        <section className="card p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Camera
+              size={16}
+              className="text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+            <h2 className="text-sm font-semibold">
+              Bukti Foto Susut / Kerusakan ({detail.lossPhotos.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {detail.lossPhotos.map((photo) => (
+              <button
+                key={photo.id}
+                type="button"
+                className="group overflow-hidden rounded-xl bg-slate-50/90 text-left transition hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 dark:bg-slate-800/45"
+                onClick={() => setPreviewPhoto(photo)}
+              >
+                <div className="aspect-video w-full overflow-hidden bg-slate-200/70 dark:bg-slate-900">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/inventory/transfer-loss-photos/${photo.id}`}
+                    alt={photo.caption ?? photo.fileName}
+                    className="h-full w-full object-cover transition group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-2 text-xs">
+                  <div className="truncate font-medium">
+                    {photo.caption || photo.fileName}
+                  </div>
+                  <div
+                    className="text-[11px] tabular-nums"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    {isoToWIBDisplay(photo.createdAt)}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Modal
+        open={shipModalOpen}
+        onClose={() => !busy && setShipModalOpen(false)}
         title="Tandai Transfer Dikirim"
-        message={
-          <span>
+        size="md"
+      >
+        <div className="space-y-3.5">
+          <p className="text-xs" style={{ color: "var(--muted)" }}>
             Ubah status transfer <strong>{detail.code}</strong> menjadi{" "}
-            <strong>Dalam Perjalanan</strong>?
-          </span>
-        }
-        confirmText="Ya, Tandai Dikirim"
-        busy={busy}
-        danger={false}
-      />
+            <strong>Dalam Perjalanan</strong>. Nama kurir dan sesi kirim
+            bersifat opsional.
+          </p>
+          <div>
+            <label htmlFor="ship-courier" className="label">
+              Nama Kurir (opsional)
+            </label>
+            <input
+              id="ship-courier"
+              type="text"
+              maxLength={100}
+              className="input mt-1 h-9"
+              placeholder="Mis. Pak Budi / Lalamove"
+              value={courierName}
+              onChange={(e) => setCourierName(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="ship-session" className="label">
+              Sesi Pengiriman (opsional)
+            </label>
+            <select
+              id="ship-session"
+              className="input mt-1 h-9"
+              value={deliverySession}
+              onChange={(e) =>
+                setDeliverySession(
+                  e.target.value === "morning" || e.target.value === "afternoon"
+                    ? e.target.value
+                    : "",
+                )
+              }
+            >
+              <option value="">Belum ditentukan</option>
+              <option value="morning">Sesi Pagi</option>
+              <option value="afternoon">Sesi Sore</option>
+            </select>
+          </div>
+          <div
+            className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={busy}
+              onClick={() => setShipModalOpen(false)}
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={handleShip}
+            >
+              <Send size={14} aria-hidden="true" />
+              {busy ? "Memproses..." : "Ya, Tandai Dikirim"}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={cancelConfirmOpen}
@@ -734,6 +938,56 @@ export function TransferDetailClient({
               );
             })}
           </div>
+          {totalDraftLoss > 0 && (
+            <div className="rounded-xl bg-amber-50/80 p-3 space-y-2.5 text-xs dark:bg-amber-950/30">
+              <div className="font-semibold text-amber-800 dark:text-amber-200">
+                Bukti Foto Susut / Kerusakan (opsional, total susut{" "}
+                {totalDraftLoss} unit)
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="loss-photo-input"
+                    className="mb-1 block font-medium"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    Pilih Foto (JPG/PNG/WebP)
+                  </label>
+                  <input
+                    id="loss-photo-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="block w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-[var(--card)] file:px-2.5 file:py-1.5 file:text-xs file:font-semibold"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setLossPhotoFile(f);
+                    }}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="loss-photo-caption"
+                    className="mb-1 block font-medium"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    Keterangan Foto (opsional)
+                  </label>
+                  <input
+                    id="loss-photo-caption"
+                    type="text"
+                    maxLength={300}
+                    className="input h-9 text-xs"
+                    placeholder="Mis. box pojok penyok"
+                    value={lossPhotoCaption}
+                    onChange={(e) => setLossPhotoCaption(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div style={{ color: "var(--muted)" }}>
+                Foto akan dikompresi otomatis di perangkat sebelum diunggah.
+              </div>
+            </div>
+          )}
           <div
             className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
             style={{ borderColor: "var(--border)" }}
@@ -829,6 +1083,32 @@ export function TransferDetailClient({
             </button>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(previewPhoto)}
+        onClose={() => setPreviewPhoto(null)}
+        title={previewPhoto?.caption || previewPhoto?.fileName || "Foto Bukti Susut"}
+        size="lg"
+      >
+        {previewPhoto && (
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-900">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/inventory/transfer-loss-photos/${previewPhoto.id}`}
+                alt={previewPhoto.caption ?? previewPhoto.fileName}
+                className="max-h-[70dvh] w-full object-contain"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--muted)" }}>
+              <span>{previewPhoto.fileName}</span>
+              <span className="tabular-nums">
+                {isoToWIBDisplay(previewPhoto.createdAt)}
+              </span>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

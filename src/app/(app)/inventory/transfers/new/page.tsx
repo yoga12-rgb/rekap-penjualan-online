@@ -4,13 +4,21 @@ import {
   getCachedInvProducts,
 } from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
+import { firstParam } from "@/lib/date";
+import { uuidParam } from "@/lib/utils";
 import type { InvActiveBatchRow } from "../../inventoryData";
 import { NewTransferClient } from "./NewTransferClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewTransferPage() {
-  const profile = await requireProfile();
+export default async function NewTransferPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
+  const initialFromId = uuidParam(firstParam(sp.from));
+  const initialToId = uuidParam(firstParam(sp.to));
   const isAdmin = profile.role === "super_admin";
   const myOutletId = profile.outlet_id;
   const supabase = await createClient();
@@ -63,6 +71,8 @@ export default async function NewTransferPage() {
     <NewTransferClient
       isAdmin={isAdmin}
       myOutletId={myOutletId}
+      initialFromId={initialFromId}
+      initialToId={initialToId}
       locations={locationsRes.data}
       allowedFromLocations={allowedFromLocations}
       products={productsRes.data.filter((p) => p.is_active)}

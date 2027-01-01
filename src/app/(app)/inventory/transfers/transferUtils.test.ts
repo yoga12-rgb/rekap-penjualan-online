@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCourierPackingListText,
+  formatTransitDurationHours,
   getTransferStatusClass,
+  isDelayedInTransit,
   parseTransferBox,
   validatePartialReceiveItems,
 } from "./transferUtils";
@@ -58,5 +61,41 @@ describe("inventory/transfers/transferUtils", () => {
     expect(getTransferStatusClass("pending").dotClass).toContain("amber");
     expect(getTransferStatusClass("received").dotClass).toContain("emerald");
     expect(getTransferStatusClass("rejected").dotClass).toContain("red");
+  });
+
+  it("detects delayed in-transit transfers and formats courier packing list", () => {
+    const nowMs = Date.parse("2027-01-01T10:00:00Z");
+    const fourHoursAgo = "2027-01-01T06:00:00Z";
+    const oneHourAgo = "2027-01-01T09:00:00Z";
+
+    expect(isDelayedInTransit("in_transit", fourHoursAgo, nowMs, 3)).toBe(true);
+    expect(isDelayedInTransit("in_transit", oneHourAgo, nowMs, 3)).toBe(false);
+    expect(isDelayedInTransit("pending", fourHoursAgo, nowMs, 3)).toBe(false);
+    expect(formatTransitDurationHours(fourHoursAgo, nowMs)).toBe("4 jam");
+
+    const text = buildCourierPackingListText({
+      courierName: "Budi",
+      deliverySession: "morning",
+      transfers: [
+        {
+          code: "TR-PRO-SWG-1",
+          toLabel: "SWG · Sawangan",
+          items: [
+            { productId: "p1", sku: "SO", productName: "Sapi Ori", unit: "box", quantity: 8 },
+          ],
+        },
+        {
+          code: "TR-PRO-CPT-1",
+          toLabel: "CPT · Ciputat",
+          items: [
+            { productId: "p1", sku: "SO", productName: "Sapi Ori", unit: "box", quantity: 4 },
+          ],
+        },
+      ],
+    });
+    expect(text).toContain("Kurir: *Budi*");
+    expect(text).toContain("Sesi: Sesi Pagi");
+    expect(text).toContain("- SO Sapi Ori: *12 box*");
+    expect(text).toContain("*SWG · Sawangan* (TR-PRO-SWG-1)");
   });
 });

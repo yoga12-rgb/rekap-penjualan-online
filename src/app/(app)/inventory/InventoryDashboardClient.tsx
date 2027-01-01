@@ -2,42 +2,94 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
   Boxes,
+  CheckCircle2,
   ClipboardCheck,
+  Clock,
   Factory,
   FileBarChart,
   History,
+  MessageSquarePlus,
   Package,
   PackageMinus,
   PackagePlus,
+  Scale,
   Search,
   ShoppingBag,
   Table,
   Tags,
   X,
 } from "lucide-react";
+import { toast } from "@/components/Toast";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { Modal } from "@/components/ui/Modal";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import { BackToTop } from "@/components/ui/BackToTop";
-import { formatDateKeyID, isoToWIBDateKey } from "@/lib/date";
+import { formatDateKeyID, isoToWIBDateKey, isoToWIBDisplay } from "@/lib/date";
 import type {
   CachedInvCategoryRow,
   CachedLocationRow,
 } from "@/lib/mastersCache";
-import { cn } from "@/lib/utils";
+import { cn, formatIDR } from "@/lib/utils";
 import {
   formatHoursLeftLabel,
   getBatchExpiryStatus,
   isLowStock,
   type InvExpiringBatchAlert,
   type InvLowStockAlert,
+  type InvRebalancingSuggestion,
   type InvStockSummaryRow,
 } from "./inventoryData";
+import {
+  createRestockRequestAction,
+  updateRestockRequestStatusAction,
+} from "./restockActions";
+import {
+  DELIVERY_SESSION_LABELS,
+  formatTransitDurationHours,
+} from "./transfers/transferUtils";
+
+export type DelayedTransferAlertItem = {
+  id: string;
+  code: string;
+  fromLabel: string;
+  toLabel: string;
+  courierName: string | null;
+  deliverySession: "morning" | "afternoon" | null;
+  shippedAt: string;
+};
+
+export type TransferLossAlertItem = {
+  transferId: string;
+  code: string;
+  fromLabel: string;
+  toLabel: string;
+  receivedAt: string | null;
+  totalLossQty: number;
+  estLossValue: number;
+};
+
+export type OpenRestockRequestCardItem = {
+  id: string;
+  outletId: string;
+  outletLabel: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unit: string;
+  requestedQty: number;
+  neededDate: string;
+  neededSession: "morning" | "afternoon";
+  notes: string | null;
+  createdAt: string;
+};
 
 function StockKpiCard({
   label,
@@ -134,32 +186,124 @@ export function InventoryDashboardClient({
   isAdmin,
   isCentralKitchen,
   myOutletId,
+  todayDate,
+  initialNowMs,
   locations,
   categories,
+  activeProducts,
   activeProductsCount,
   stockRows,
   expiringAlerts,
   lowStockAlerts,
+  delayedTransfers,
+  recentLossAlerts,
+  openRestockRequests,
+  rebalancingSuggestions,
   pendingTransfersCount,
   loadError,
 }: {
   isAdmin: boolean;
   isCentralKitchen: boolean;
   myOutletId: string | null;
+  todayDate: string;
+  initialNowMs: number;
   locations: CachedLocationRow[];
   categories: CachedInvCategoryRow[];
+  activeProducts: Array<{ id: string; sku: string; name: string; unit: string }>;
   activeProductsCount: number;
   stockRows: InvStockSummaryRow[];
   expiringAlerts: InvExpiringBatchAlert[];
   lowStockAlerts: InvLowStockAlert[];
+  delayedTransfers: DelayedTransferAlertItem[];
+  recentLossAlerts: TransferLossAlertItem[];
+  openRestockRequests: OpenRestockRequestCardItem[];
+  rebalancingSuggestions: InvRebalancingSuggestion[];
   pendingTransfersCount: number;
   loadError: string | null;
 }) {
+  const router = useRouter();
   const [locationFilter, setLocationFilter] = useState(
     isAdmin ? "" : (myOutletId ?? ""),
   );
   const [categoryFilter, setCategoryFilter] = useState("");
   const [query, setQuery] = useState("");
+
+  const retailOutlets = useMemo(
+    () => locations.filter((l) => l.location_type === "outlet"),
+    [locations],
+  );
+  const [restockOpen, setRestockOpen] = useState(false);
+  const [restockOutletId, setRestockOutletId] = useState(
+    isAdmin ? (retailOutlets[0]?.id ?? "") : (myOutletId ?? ""),
+  );
+  const [restockProductId, setRestockProductId] = useState(
+    activeProducts[0]?.id ?? "",
+  );
+  const [restockQty, setRestockQty] = useState("5");
+  const [restockDate, setRestockDate] = useState(todayDate);
+  const [restockSession, setRestockSession] = useState<"morning" | "afternoon">(
+    "morning",
+  );
+  const [restockNotes, setRestockNotes] = useState("");
+  const [restockBusy, setRestockBusy] = useState(false);
+  const [reqActionBusyId, setReqActionBusyId] = useState<string | null>(null);
+  const [cancelReqTarget, setCancelReqTarget] =
+    useState<OpenRestockRequestCardItem | null>(null);
+
+  function openRestockModal() {
+    setRestockOutletId(
+      isAdmin ? (retailOutlets[0]?.id ?? "") : (myOutletId ?? ""),
+    );
+    setRestockProductId(activeProducts[0]?.id ?? "");
+    setRestockQty("5");
+    setRestockDate(todayDate);
+    setRestockSession("morning");
+    setRestockNotes("");
+    setRestockOpen(true);
+  }
+
+  async function handleSubmitRestock(e: React.FormEvent) {
+    e.preventDefault();
+    if (restockBusy) return;
+    setRestockBusy(true);
+    const res = await createRestockRequestAction({
+      outlet_id: restockOutletId,
+      product_id: restockProductId,
+      requested_qty: Number(restockQty),
+      needed_date: restockDate,
+      needed_session: restockSession,
+      notes: restockNotes.trim() || null,
+    });
+    setRestockBusy(false);
+    if ("error" in res && res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast("Permintaan tambahan stok terkirim ke PRO.", "success");
+    setRestockOpen(false);
+    router.refresh();
+  }
+
+  async function handleUpdateRestockStatus(
+    id: string,
+    status: "fulfilled" | "cancelled",
+  ) {
+    setReqActionBusyId(id);
+    const res = await updateRestockRequestStatusAction(id, status);
+    setReqActionBusyId(null);
+    if ("error" in res && res.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast(
+      status === "fulfilled"
+        ? "Permintaan ditandai selesai."
+        : "Permintaan stok dibatalkan.",
+      "success",
+    );
+    setCancelReqTarget(null);
+    router.refresh();
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -208,10 +352,20 @@ export function InventoryDashboardClient({
         <div className="flex flex-wrap items-center gap-2">
           <RefreshButton />
           {!isCentralKitchen && (
-            <Link href="/inventory/sales" className="btn-outline h-9 text-xs sm:text-sm">
-              <ShoppingBag size={15} aria-hidden="true" />
-              Jual Stok
-            </Link>
+            <>
+              <button
+                type="button"
+                className="btn-outline h-9 text-xs sm:text-sm"
+                onClick={openRestockModal}
+              >
+                <MessageSquarePlus size={15} aria-hidden="true" />
+                Minta Tambahan Stok
+              </button>
+              <Link href="/inventory/sales" className="btn-outline h-9 text-xs sm:text-sm">
+                <ShoppingBag size={15} aria-hidden="true" />
+                Jual Stok
+              </Link>
+            </>
           )}
           <Link href="/inventory/transfers/new" className="btn-outline h-9 text-xs sm:text-sm">
             <ArrowLeftRight size={15} aria-hidden="true" />
@@ -266,6 +420,135 @@ export function InventoryDashboardClient({
           href="/inventory/stock?alert=low"
         />
       </div>
+
+      {delayedTransfers.length > 0 && (
+        <section className="card space-y-2.5 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+                <Clock size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-red-600 dark:text-red-400">
+                  {delayedTransfers.length} Pengiriman Terlambat (&gt; 3 Jam)
+                </h2>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Cek kurir atau segera konfirmasi penerimaan di outlet tujuan.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/inventory/transfers"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline dark:text-red-400"
+            >
+              Buka Transfer
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          </div>
+          <ul className="space-y-1.5">
+            {delayedTransfers.slice(0, 4).map((tr) => (
+              <li key={tr.id}>
+                <Link
+                  href={`/inventory/transfers/${tr.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs transition hover:bg-[var(--hover)] dark:bg-slate-800/45"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono font-semibold">{tr.code}</span>{" "}
+                    <span style={{ color: "var(--muted)" }}>
+                      · {tr.fromLabel} → {tr.toLabel}
+                      {tr.courierName ? ` · Kurir: ${tr.courierName}` : ""}
+                      {tr.deliverySession
+                        ? ` · ${DELIVERY_SESSION_LABELS[tr.deliverySession]}`
+                        : ""}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-semibold tabular-nums text-red-600 dark:text-red-400">
+                    {formatTransitDurationHours(tr.shippedAt, initialNowMs)} di jalan
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {openRestockRequests.length > 0 && (
+        <section className="card space-y-2.5 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                <MessageSquarePlus size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">
+                  Permintaan Tambahan Stok Aktif ({openRestockRequests.length})
+                </h2>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Request mendesak dari outlet yang belum dipenuhi PRO.
+                </p>
+              </div>
+            </div>
+            {(isAdmin || isCentralKitchen) && (
+              <Link
+                href="/inventory/production"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline dark:text-red-400"
+              >
+                Proses di Planner
+                <ArrowRight size={13} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+          <ul className="space-y-2">
+            {openRestockRequests.slice(0, 6).map((req) => (
+              <li
+                key={req.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs dark:bg-slate-800/45"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm">
+                    {req.sku} — {req.productName}{" "}
+                    <span className="tabular-nums text-red-600 dark:text-red-400">
+                      +{req.requestedQty} {req.unit}
+                    </span>
+                  </div>
+                  <div style={{ color: "var(--muted)" }}>
+                    {req.outletLabel} · Butuh {formatDateKeyID(req.neededDate)} (
+                    {DELIVERY_SESSION_LABELS[req.neededSession]})
+                    {req.notes ? ` · ${req.notes}` : ""}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {(isAdmin || isCentralKitchen) && (
+                    <button
+                      type="button"
+                      className="btn-outline h-8 px-2.5 text-xs"
+                      disabled={reqActionBusyId === req.id}
+                      onClick={() =>
+                        void handleUpdateRestockStatus(req.id, "fulfilled")
+                      }
+                    >
+                      <CheckCircle2 size={13} aria-hidden="true" />
+                      Selesai
+                    </button>
+                  )}
+                  {(isAdmin ||
+                    isCentralKitchen ||
+                    req.outletId === myOutletId) && (
+                    <button
+                      type="button"
+                      className="btn-ghost h-8 px-2 text-xs text-red-600 dark:text-red-400"
+                      disabled={reqActionBusyId === req.id}
+                      onClick={() => setCancelReqTarget(req)}
+                    >
+                      Batal
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {pendingTransfersCount > 0 && (
         <Link
@@ -439,6 +722,121 @@ export function InventoryDashboardClient({
           )}
         </div>
       )}
+
+      {isAdmin &&
+        (recentLossAlerts.length > 0 || rebalancingSuggestions.length > 0) && (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {recentLossAlerts.length > 0 && (
+              <section className="card space-y-3 p-3.5 sm:p-4">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                    <AlertTriangle size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold">
+                      Alert Selisih Pengiriman (7H) · {recentLossAlerts.length}
+                    </h2>
+                    <p className="text-xs" style={{ color: "var(--muted)" }}>
+                      Surat transfer diterima dengan susut transit.
+                    </p>
+                  </div>
+                </div>
+                <ul className="space-y-2">
+                  {recentLossAlerts.slice(0, 6).map((item) => (
+                    <li key={item.transferId}>
+                      <Link
+                        href={`/inventory/transfers/${item.transferId}`}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/90 px-3 py-2 text-xs transition hover:bg-[var(--hover)] dark:bg-slate-800/45"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono font-semibold text-sm">
+                            {item.code}
+                          </div>
+                          <div
+                            className="truncate"
+                            style={{ color: "var(--muted)" }}
+                          >
+                            {item.fromLabel} → {item.toLabel}
+                            {item.receivedAt
+                              ? ` · ${isoToWIBDisplay(item.receivedAt)}`
+                              : ""}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          <div className="font-semibold text-amber-700 dark:text-amber-300">
+                            Susut {item.totalLossQty} unit
+                          </div>
+                          {item.estLossValue > 0 && (
+                            <div
+                              className="text-[11px]"
+                              style={{ color: "var(--muted)" }}
+                            >
+                              est. {formatIDR(item.estLossValue)}
+                            </div>
+                          )}
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {rebalancingSuggestions.length > 0 && (
+              <section className="card space-y-3 p-3.5 sm:p-4">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <Scale size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold">
+                      Saran Rebalancing Antar-Outlet ({rebalancingSuggestions.length})
+                    </h2>
+                    <p className="text-xs" style={{ color: "var(--muted)" }}>
+                      Geser stok surplus / hampir expired ke outlet defisit.
+                    </p>
+                  </div>
+                </div>
+                <ul className="space-y-2">
+                  {rebalancingSuggestions.slice(0, 6).map((s) => (
+                    <li
+                      key={s.key}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs dark:bg-slate-800/45"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 font-semibold text-sm">
+                          {s.fromExpiringSoon && (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                              title="Donor memiliki batch segera expired"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate">
+                            {s.sku} — {s.productName}
+                          </span>
+                        </div>
+                        <div
+                          className="truncate tabular-nums"
+                          style={{ color: "var(--muted)" }}
+                        >
+                          {s.fromLabel} ({s.fromQty}) → {s.toLabel} ({s.toQty}) ·
+                          Saran {s.suggestedQty} {s.unit}
+                        </div>
+                      </div>
+                      <Link
+                        href={`/inventory/transfers/new?from=${s.fromLocationId}&to=${s.toLocationId}`}
+                        className="btn-outline h-8 px-2.5 text-xs shrink-0"
+                      >
+                        Transfer
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
 
       <div className="flex flex-wrap gap-2">
         <Link
@@ -760,6 +1158,163 @@ export function InventoryDashboardClient({
       )}
 
       <BackToTop />
+
+      <Modal
+        open={restockOpen}
+        onClose={() => !restockBusy && setRestockOpen(false)}
+        title="Minta Tambahan Stok ke PRO"
+        size="md"
+      >
+        <form onSubmit={handleSubmitRestock} className="space-y-3.5">
+          {isAdmin && (
+            <div>
+              <label htmlFor="restock-outlet" className="label">
+                Outlet Pemohon
+              </label>
+              <select
+                id="restock-outlet"
+                className="input mt-1 h-9"
+                value={restockOutletId}
+                onChange={(e) => setRestockOutletId(e.target.value)}
+                required
+              >
+                {retailOutlets.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.code ? `${o.code} · ${o.name}` : o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label htmlFor="restock-product" className="label">
+              Produk
+            </label>
+            <select
+              id="restock-product"
+              className="input mt-1 h-9"
+              value={restockProductId}
+              onChange={(e) => setRestockProductId(e.target.value)}
+              required
+            >
+              {activeProducts.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.sku} — {p.name} ({p.unit})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div>
+              <label htmlFor="restock-qty" className="label">
+                Qty Tambahan
+              </label>
+              <input
+                id="restock-qty"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={9999}
+                className="input mt-1 h-9 tabular-nums"
+                value={restockQty}
+                onChange={(e) => setRestockQty(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="restock-date" className="label">
+                Tanggal Butuh
+              </label>
+              <input
+                id="restock-date"
+                type="date"
+                className="input mt-1 h-9"
+                value={restockDate}
+                onChange={(e) => setRestockDate(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="restock-session" className="label">
+                Sesi
+              </label>
+              <select
+                id="restock-session"
+                className="input mt-1 h-9"
+                value={restockSession}
+                onChange={(e) =>
+                  setRestockSession(
+                    e.target.value === "afternoon" ? "afternoon" : "morning",
+                  )
+                }
+              >
+                <option value="morning">Sesi Pagi</option>
+                <option value="afternoon">Sesi Sore</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="restock-notes" className="label">
+              Catatan (opsional)
+            </label>
+            <textarea
+              id="restock-notes"
+              rows={2}
+              maxLength={300}
+              className="input mt-1"
+              placeholder="Mis. ramai pesanan corporate siang ini..."
+              value={restockNotes}
+              onChange={(e) => setRestockNotes(e.target.value)}
+            />
+          </div>
+          <div
+            className="flex flex-col-reverse gap-2 border-t pt-3.5 sm:flex-row sm:justify-end"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={restockBusy}
+              onClick={() => setRestockOpen(false)}
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={restockBusy || !restockOutletId || !restockProductId}
+            >
+              {restockBusy ? "Mengirim..." : "Kirim Permintaan"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(cancelReqTarget)}
+        onClose={() => !reqActionBusyId && setCancelReqTarget(null)}
+        onConfirm={() => {
+          if (cancelReqTarget) {
+            void handleUpdateRestockStatus(cancelReqTarget.id, "cancelled");
+          }
+        }}
+        title="Batalkan Permintaan Stok"
+        message={
+          cancelReqTarget ? (
+            <span>
+              Batalkan permintaan{" "}
+              <strong>
+                {cancelReqTarget.sku} (+{cancelReqTarget.requestedQty}{" "}
+                {cancelReqTarget.unit})
+              </strong>{" "}
+              untuk {cancelReqTarget.outletLabel}?
+            </span>
+          ) : null
+        }
+        confirmText="Ya, Batalkan"
+        busy={Boolean(reqActionBusyId)}
+        danger
+      />
     </div>
   );
 }

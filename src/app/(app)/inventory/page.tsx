@@ -1,24 +1,41 @@
 import { isCentralKitchenProfile, requireProfile } from "@/lib/auth";
+import { todayWIBKey } from "@/lib/date";
 import {
   getCachedActiveInventoryLocations,
   getCachedInvCategories,
   getCachedInvProducts,
 } from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
-import { InventoryDashboardClient } from "./InventoryDashboardClient";
+import {
+  InventoryDashboardClient,
+  type DelayedTransferAlertItem,
+  type OpenRestockRequestCardItem,
+  type TransferLossAlertItem,
+} from "./InventoryDashboardClient";
 import {
   computeExpiringBatchAlerts,
   computeLowStockAlerts,
+  computeRebalancingSuggestions,
   type InvStockSummaryRow,
 } from "./inventoryData";
 
 export const dynamic = "force-dynamic";
+
+function getRequestNowMs() {
+  return Date.now();
+}
 
 export default async function InventoryDashboardPage() {
   const profile = await requireProfile();
   const isAdmin = profile.role === "super_admin";
   const isCentralKitchen = isCentralKitchenProfile(profile);
   const myOutletId = profile.outlet_id;
+  const nowMs = getRequestNowMs();
+  const todayDate = todayWIBKey();
+  const threeHoursAgoIso = new Date(nowMs - 3 * 60 * 60 * 1000).toISOString();
+  const sevenDaysAgoIso = new Date(
+    nowMs - 7 * 24 * 60 * 60 * 1000,
+  ).toISOString();
   const supabase = await createClient();
 
   let batchesQuery = supabase
@@ -40,6 +57,21 @@ export default async function InventoryDashboardPage() {
     pendingTransfersQuery = pendingTransfersQuery.eq("to_location_id", myOutletId);
   }
 
+  let delayedTransfersQuery = supabase
+    .from("inv_transfers")
+    .select(
+      "id, code, from_location_id, to_location_id, courier_name, delivery_session, shipped_at",
+    )
+    .eq("status", "in_transit")
+    .lt("shipped_at", threeHoursAgoIso)
+    .order("shipped_at", { ascending: true })
+    .limit(10);
+  if (!isAdmin && myOutletId) {
+    delayedTransfersQuery = delayedTransfersQuery.or(
+      `from_location_id.eq.${myOutletId},to_location_id.eq.${myOutletId}`,
+    );
+  }
+
   const [
     locationsRes,
     categoriesRes,
@@ -47,6 +79,10 @@ export default async function InventoryDashboardPage() {
     stockRes,
     batchesRes,
     pendingTransfersRes,
+    delayedTransfersRes,
+    recentLossRes,
+    variantsHppRes,
+    openRestockRes,
   ] = await Promise.all([
     getCachedActiveInventoryLocations(),
     getCachedInvCategories(),
@@ -60,6 +96,32 @@ export default async function InventoryDashboardPage() {
     !isAdmin && !myOutletId
       ? Promise.resolve({ count: 0, error: null })
       : pendingTransfersQuery,
+    !isAdmin && !myOutletId
+      ? Promise.resolve({ data: [], error: null })
+      : delayedTransfersQuery,
+    isAdmin
+      ? supabase
+          .from("inv_transfers")
+          .select(
+            "id, code, from_location_id, to_location_id, received_at, inv_transfer_items(product_id, quantity, received_qty)",
+          )
+          .eq("status", "received")
+          .gte("received_at", sevenDaysAgoIso)
+          .order("received_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
+    isAdmin
+      ? supabase.from("product_variants").select("id, hpp")
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("inv_restock_requests")
+      .select(
+        "id, outlet_id, product_id, requested_qty, needed_date, needed_session, notes, status, created_at",
+      )
+      .eq("status", "open")
+      .order("needed_date", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
 
   const stockRows = ((stockRes.data ?? []) as Array<Record<string, unknown>>).map(
@@ -90,18 +152,30 @@ export default async function InventoryDashboardPage() {
 
   const activeProducts = productsRes.data.filter((p) => p.is_active);
   const productsById = new Map(activeProducts.map((p) => [p.id, p]));
+  const allProductsById = new Map(productsRes.data.map((p) => [p.id, p]));
   const locationsById = new Map(locationsRes.data.map((l) => [l.id, l]));
 
+  const locLabel = (id: string) => {
+    const loc = locationsById.get(id);
+    if (!loc) return "-";
+    return loc.code ? `${loc.code} · ${loc.name}` : loc.name;
+  };
+
+  const normalizedBatches = (
+    (batchesRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((b) => ({
+    id: String(b.id),
+    product_id: String(b.product_id),
+    location_id: String(b.location_id),
+    remaining_qty: Number(b.remaining_qty ?? 0),
+    expires_at: b.expires_at ? String(b.expires_at) : null,
+  }));
+
   const expiringAlerts = computeExpiringBatchAlerts(
-    ((batchesRes.data ?? []) as Array<Record<string, unknown>>).map((b) => ({
-      id: String(b.id),
-      product_id: String(b.product_id),
-      location_id: String(b.location_id),
-      remaining_qty: Number(b.remaining_qty ?? 0),
-      expires_at: b.expires_at ? String(b.expires_at) : null,
-    })),
+    normalizedBatches,
     productsById,
     locationsById,
+    nowMs,
   );
 
   const targetLocations = isAdmin
@@ -116,17 +190,116 @@ export default async function InventoryDashboardPage() {
     targetLocations,
   );
 
+  const delayedTransfers: DelayedTransferAlertItem[] = (
+    (delayedTransfersRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((t) => ({
+    id: String(t.id),
+    code: String(t.code),
+    fromLabel: locLabel(String(t.from_location_id)),
+    toLabel: locLabel(String(t.to_location_id)),
+    courierName: t.courier_name ? String(t.courier_name) : null,
+    deliverySession:
+      t.delivery_session === "morning" || t.delivery_session === "afternoon"
+        ? t.delivery_session
+        : null,
+    shippedAt: String(t.shipped_at),
+  }));
+
+  const hppByVariantId = new Map<string, number>();
+  for (const v of (variantsHppRes.data ?? []) as Array<Record<string, unknown>>) {
+    hppByVariantId.set(String(v.id), Number(v.hpp ?? 0));
+  }
+
+  const recentLossAlerts: TransferLossAlertItem[] = [];
+  if (isAdmin) {
+    for (const tr of (recentLossRes.data ?? []) as Array<Record<string, unknown>>) {
+      const items = Array.isArray(tr.inv_transfer_items)
+        ? (tr.inv_transfer_items as Array<Record<string, unknown>>)
+        : [];
+      let totalLossQty = 0;
+      let estLossValue = 0;
+      for (const it of items) {
+        if (it.received_qty === null || it.received_qty === undefined) continue;
+        const sent = Number(it.quantity ?? 0);
+        const rec = Number(it.received_qty);
+        const diff = Math.max(0, sent - rec);
+        if (diff <= 0) continue;
+        totalLossQty += diff;
+        const prod = allProductsById.get(String(it.product_id));
+        const unitHpp = prod?.variant_id
+          ? (hppByVariantId.get(prod.variant_id) ?? 0)
+          : 0;
+        estLossValue += diff * unitHpp;
+      }
+      if (totalLossQty > 0) {
+        recentLossAlerts.push({
+          transferId: String(tr.id),
+          code: String(tr.code),
+          fromLabel: locLabel(String(tr.from_location_id)),
+          toLabel: locLabel(String(tr.to_location_id)),
+          receivedAt: tr.received_at ? String(tr.received_at) : null,
+          totalLossQty,
+          estLossValue: Math.round(estLossValue),
+        });
+      }
+    }
+  }
+
+  const openRestockRequests: OpenRestockRequestCardItem[] = (
+    (openRestockRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((r) => {
+    const prod = allProductsById.get(String(r.product_id));
+    const outletId = String(r.outlet_id);
+    return {
+      id: String(r.id),
+      outletId,
+      outletLabel: locLabel(outletId),
+      productId: String(r.product_id),
+      sku: prod?.sku ?? "-",
+      productName: prod?.name ?? "Produk",
+      unit: prod?.unit ?? "pcs",
+      requestedQty: Number(r.requested_qty ?? 0),
+      neededDate: String(r.needed_date),
+      neededSession:
+        r.needed_session === "afternoon" ? "afternoon" : "morning",
+      notes: r.notes ? String(r.notes) : null,
+      createdAt: String(r.created_at),
+    };
+  });
+
+  const rebalancingSuggestions = isAdmin
+    ? computeRebalancingSuggestions(
+        stockRows,
+        normalizedBatches,
+        productsById,
+        locationsRes.data,
+        nowMs,
+      )
+    : [];
+
   return (
     <InventoryDashboardClient
       isAdmin={isAdmin}
       isCentralKitchen={isCentralKitchen}
       myOutletId={myOutletId}
+      todayDate={todayDate}
+      initialNowMs={nowMs}
       locations={locationsRes.data}
       categories={categoriesRes.data.filter((c) => c.is_active)}
+      activeProducts={activeProducts.map((p) => ({
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        unit: p.unit,
+      }))}
       activeProductsCount={activeProducts.length}
       stockRows={stockRows}
       expiringAlerts={expiringAlerts}
       lowStockAlerts={lowStockAlerts}
+      delayedTransfers={delayedTransfers}
+      recentLossAlerts={recentLossAlerts}
+      openRestockRequests={openRestockRequests}
+      rebalancingSuggestions={rebalancingSuggestions}
       pendingTransfersCount={pendingTransfersRes.count ?? 0}
       loadError={stockRes.error?.message ?? null}
     />

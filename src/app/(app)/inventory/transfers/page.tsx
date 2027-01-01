@@ -1,6 +1,9 @@
 import { requireProfile } from "@/lib/auth";
 import { firstParam } from "@/lib/date";
-import { getCachedAllLocations } from "@/lib/mastersCache";
+import {
+  getCachedAllLocations,
+  getCachedInvProducts,
+} from "@/lib/mastersCache";
 import { createClient } from "@/lib/supabase/server";
 import { uuidParam } from "@/lib/utils";
 import { TransfersClient, type TransferListItem } from "./TransfersClient";
@@ -12,6 +15,10 @@ import {
 } from "./transferUtils";
 
 export const dynamic = "force-dynamic";
+
+function getRequestNowMs(): number {
+  return Date.now();
+}
 
 type SP = {
   box?: string | string[];
@@ -38,7 +45,7 @@ export default async function InventoryTransfersPage({
   let listQuery = supabase
     .from("inv_transfers")
     .select(
-      "id, code, from_location_id, to_location_id, mode, status, notes, created_at, shipped_at, received_at, inv_transfer_items(quantity, received_qty)",
+      "id, code, from_location_id, to_location_id, mode, status, notes, courier_name, delivery_session, created_at, shipped_at, received_at, inv_transfer_items(product_id, quantity, received_qty)",
     )
     .order("created_at", { ascending: false })
     .limit(100);
@@ -74,10 +81,11 @@ export default async function InventoryTransfersPage({
     }
   }
 
-  const [listRes, locationsRes, incomingCountRes, outgoingCountRes] =
+  const [listRes, locationsRes, productsRes, incomingCountRes, outgoingCountRes] =
     await Promise.all([
       listQuery,
       getCachedAllLocations(),
+      getCachedInvProducts(),
       myOutletId
         ? supabase
             .from("inv_transfers")
@@ -95,12 +103,15 @@ export default async function InventoryTransfersPage({
     ]);
 
   const locationMap = new Map(locationsRes.data.map((l) => [l.id, l]));
+  const productMap = new Map(productsRes.data.map((p) => [p.id, p]));
 
   const rows: TransferListItem[] = (
     (listRes.data ?? []) as Array<Record<string, unknown>>
   ).map((r) => {
-    const fromLoc = locationMap.get(String(r.from_location_id));
-    const toLoc = locationMap.get(String(r.to_location_id));
+    const fromLocId = String(r.from_location_id);
+    const toLocId = String(r.to_location_id);
+    const fromLoc = locationMap.get(fromLocId);
+    const toLoc = locationMap.get(toLocId);
     const itemsRaw = Array.isArray(r.inv_transfer_items)
       ? (r.inv_transfer_items as Array<Record<string, unknown>>)
       : [];
@@ -114,6 +125,8 @@ export default async function InventoryTransfersPage({
       code: String(r.code),
       mode: r.mode === "one_way" ? "one_way" : ("two_way" as InvTransferMode),
       status: String(r.status) as InvTransferStatus,
+      fromLocationId: fromLocId,
+      toLocationId: toLocId,
       fromLabel: fromLoc
         ? fromLoc.code
           ? `${fromLoc.code} · ${fromLoc.name}`
@@ -124,15 +137,35 @@ export default async function InventoryTransfersPage({
           ? `${toLoc.code} · ${toLoc.name}`
           : toLoc.name
         : "-",
+      courierName: r.courier_name ? String(r.courier_name) : null,
+      deliverySession:
+        r.delivery_session === "morning" || r.delivery_session === "afternoon"
+          ? r.delivery_session
+          : null,
+      shippedAt: r.shipped_at ? String(r.shipped_at) : null,
       itemCount: itemsRaw.length,
       totalQty,
       totalLoss,
       createdAt: String(r.created_at),
+      items: itemsRaw.map((it) => {
+        const pid = String(it.product_id);
+        const p = productMap.get(pid);
+        return {
+          productId: pid,
+          sku: p?.sku ?? "-",
+          productName: p?.name ?? "Produk",
+          unit: p?.unit ?? "pcs",
+          quantity: Number(it.quantity ?? 0),
+        };
+      }),
     };
   });
 
   return (
     <TransfersClient
+      isAdmin={isAdmin}
+      myOutletId={myOutletId}
+      initialNowMs={getRequestNowMs()}
       box={box}
       canHaveOutletBoxes={canHaveOutletBoxes}
       statusFilter={statusFilter}

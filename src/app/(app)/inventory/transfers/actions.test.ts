@@ -21,9 +21,17 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: rpcMock,
     from: () => ({
       select: () => ({
-        eq: () => ({
-          in: inMock,
-        }),
+        eq: (col: string) =>
+          col === "id"
+            ? {
+                maybeSingle: async () => ({
+                  data: { to_location_id: TO_ID },
+                  error: null,
+                }),
+              }
+            : {
+                in: inMock,
+              },
       }),
     }),
   })),
@@ -69,6 +77,7 @@ describe("inventory/transfers/actions", () => {
 
   it("creates, ships, confirms (partial), cancels, and rejects via RPC", async () => {
     const {
+      bulkShipTransfersAction,
       cancelTransferAction,
       confirmTransferAction,
       createTransferAction,
@@ -92,9 +101,22 @@ describe("inventory/transfers/actions", () => {
       p_items: [{ source_batch_id: BATCH_ID, quantity: 5 }],
     });
 
-    await shipTransferAction(TRANSFER_ID);
+    await shipTransferAction(TRANSFER_ID, "Budi", "morning");
     expect(rpcMock).toHaveBeenCalledWith("fn_inv_ship_transfer", {
       p_transfer_id: TRANSFER_ID,
+      p_courier_name: "Budi",
+      p_delivery_session: "morning",
+    });
+
+    await bulkShipTransfersAction({
+      transfer_ids: [TRANSFER_ID],
+      courier_name: "Andi",
+      delivery_session: "afternoon",
+    });
+    expect(rpcMock).toHaveBeenCalledWith("fn_inv_ship_transfers_bulk", {
+      p_transfer_ids: [TRANSFER_ID],
+      p_courier_name: "Andi",
+      p_delivery_session: "afternoon",
     });
 
     await confirmTransferAction(TRANSFER_ID, [
@@ -104,6 +126,10 @@ describe("inventory/transfers/actions", () => {
       p_transfer_id: TRANSFER_ID,
       p_items: [{ item_id: ITEM_ID, received_qty: 4, loss_reason: "Rusak 1" }],
     });
+    expect(rpcMock).toHaveBeenCalledWith(
+      "fn_inv_sync_pending_online_orders_for_outlet",
+      { p_outlet_id: TO_ID },
+    );
 
     await cancelTransferAction(TRANSFER_ID);
     expect(rpcMock).toHaveBeenCalledWith("fn_inv_cancel_transfer", {

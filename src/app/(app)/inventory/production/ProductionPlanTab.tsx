@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   CalendarDays,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   Factory,
   MessageCircle,
+  MessageSquarePlus,
   Plus,
   RotateCcw,
   RotateCw,
@@ -25,18 +27,22 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { MobileFilterToggle } from "@/components/ui/MobileFilterToggle";
 import { Modal } from "@/components/ui/Modal";
+import { formatDateKeyID } from "@/lib/date";
 import type {
   CachedInvCategoryRow,
   CachedInvProductRow,
   CachedLocationRow,
 } from "@/lib/mastersCache";
 import { cn } from "@/lib/utils";
+import { updateRestockRequestStatusAction } from "../restockActions";
+import { DELIVERY_SESSION_LABELS } from "../transfers/transferUtils";
 import {
   createBulkTransfersFromPlanAction,
   deleteNationalHolidayAction,
   loadCentralKitchenStockSummaryAction,
   saveKitchenOrderConfigAction,
   saveNationalHolidayAction,
+  type OpenRestockRequestItem,
 } from "./actions";
 import {
   computeKitchenOrderSummary,
@@ -522,6 +528,20 @@ export function ProductionPlanTab({
   targetDate,
   shift,
   lookbackDays,
+  bufferPct,
+  onChangeBufferPct,
+  holidayBoosterPct,
+  onChangeHolidayBoosterPct,
+  subtractCpStock,
+  onChangeSubtractCpStock,
+  roundToLoyang,
+  onChangeRoundToLoyang,
+  manualOverrides,
+  onChangeManualOverrides,
+  productionOverrides,
+  onChangeProductionOverrides,
+  openRestockRequests,
+  onRestockRequestsChanged,
   inputs,
   kitchenConfig,
   loading,
@@ -539,6 +559,24 @@ export function ProductionPlanTab({
   targetDate: string;
   shift: ProductionShift;
   lookbackDays: number;
+  bufferPct: number;
+  onChangeBufferPct: (v: number) => void;
+  holidayBoosterPct: number;
+  onChangeHolidayBoosterPct: (v: number) => void;
+  subtractCpStock: boolean;
+  onChangeSubtractCpStock: (v: boolean) => void;
+  roundToLoyang: boolean;
+  onChangeRoundToLoyang: (v: boolean) => void;
+  manualOverrides: Record<string, number>;
+  onChangeManualOverrides: React.Dispatch<
+    React.SetStateAction<Record<string, number>>
+  >;
+  productionOverrides: Record<string, number>;
+  onChangeProductionOverrides: React.Dispatch<
+    React.SetStateAction<Record<string, number>>
+  >;
+  openRestockRequests: OpenRestockRequestItem[];
+  onRestockRequestsChanged: () => void;
   inputs: ForecastInputs;
   kitchenConfig: KitchenOrderConfig;
   loading: boolean;
@@ -557,17 +595,18 @@ export function ProductionPlanTab({
   const [orderTitle, setOrderTitle] = useState(() =>
     defaultOrderTitleForShift(shift),
   );
-  const [bufferPct, setBufferPct] = useState(15);
-  const [holidayBoosterPct, setHolidayBoosterPct] = useState(10);
-  const [subtractCpStock, setSubtractCpStock] = useState(true);
-  const [roundToLoyang, setRoundToLoyang] = useState(true);
   const [onlyNeedProduction, setOnlyNeedProduction] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [reqBusyId, setReqBusyId] = useState<string | null>(null);
 
-  const [manualOverrides, setManualOverrides] = useState<Record<string, number>>({});
-  const [productionOverrides, setProductionOverrides] = useState<Record<string, number>>({});
+  const setBufferPct = onChangeBufferPct;
+  const setHolidayBoosterPct = onChangeHolidayBoosterPct;
+  const setSubtractCpStock = onChangeSubtractCpStock;
+  const setRoundToLoyang = onChangeRoundToLoyang;
+  const setManualOverrides = onChangeManualOverrides;
+  const setProductionOverrides = onChangeProductionOverrides;
 
   const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
@@ -1381,6 +1420,97 @@ export function ProductionPlanTab({
           </div>
         </div>
       </div>
+
+      {openRestockRequests.length > 0 && (
+        <section className="card space-y-2.5 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                <MessageSquarePlus size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">
+                  Request Tambahan Outlet ({openRestockRequests.length})
+                </h2>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Tambahkan langsung ke alokasi override atau tandai selesai jika
+                  sudah dipenuhi.
+                </p>
+              </div>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {openRestockRequests.map((req) => {
+              const cellKey = `${req.product_id}:${req.outlet_id}`;
+              const currentFinal =
+                basePlan.rows.find((r) => r.product.id === req.product_id)
+                  ?.allocations[req.outlet_id]?.finalQty ?? 0;
+              return (
+                <li
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-xs dark:bg-slate-800/45"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm">
+                      {req.sku} — {req.product_name}{" "}
+                      <span className="tabular-nums text-red-600 dark:text-red-400">
+                        +{req.requested_qty} {req.unit}
+                      </span>
+                    </div>
+                    <div style={{ color: "var(--muted)" }}>
+                      {req.outlet_label} · Butuh {formatDateKeyID(req.needed_date)}{" "}
+                      ({DELIVERY_SESSION_LABELS[req.needed_session]})
+                      {req.notes ? ` · ${req.notes}` : ""}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="btn-outline h-8 px-2.5 text-xs"
+                      onClick={() => {
+                        setManualOverrides((prev) => ({
+                          ...prev,
+                          [cellKey]:
+                            (prev[cellKey] ?? currentFinal) + req.requested_qty,
+                        }));
+                        toast(
+                          `+${req.requested_qty} ${req.unit} ${req.sku} ditambahkan ke override ${req.outlet_label}.`,
+                          "success",
+                        );
+                      }}
+                    >
+                      <Plus size={13} aria-hidden="true" />
+                      Terapkan ke Override
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline h-8 px-2.5 text-xs"
+                      disabled={reqBusyId === req.id}
+                      onClick={async () => {
+                        setReqBusyId(req.id);
+                        const res = await updateRestockRequestStatusAction(
+                          req.id,
+                          "fulfilled",
+                        );
+                        setReqBusyId(null);
+                        if ("error" in res && res.error) {
+                          toast(res.error, "error");
+                          return;
+                        }
+                        toast("Request tambahan ditandai selesai.", "success");
+                        onRestockRequestsChanged();
+                      }}
+                    >
+                      <CheckCircle2 size={13} aria-hidden="true" />
+                      Selesai
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {filteredRows.length === 0 ? (
         <EmptyState

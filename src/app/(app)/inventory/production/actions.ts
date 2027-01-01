@@ -744,3 +744,227 @@ export async function createBulkTransfersFromPlanAction(
     created: Array.isArray(payload.created) ? payload.created : [],
   };
 }
+
+export type PlanVsActualActuals = {
+  date: string;
+  producedByProduct: Record<string, number>;
+  shippedOutByProduct: Record<string, number>;
+  proStockByProduct: Record<string, number>;
+};
+
+export type WasteValuationReport = {
+  total_qty: number;
+  total_value: number;
+  revenue_total: number;
+  waste_pct_of_revenue: number;
+  by_category: Array<{
+    movement_type: string;
+    qty: number;
+    value: number;
+  }>;
+  by_outlet: Array<{
+    location_id: string;
+    location_code: string | null;
+    location_name: string;
+    qty: number;
+    value: number;
+  }>;
+  top_products: Array<{
+    product_id: string;
+    sku: string;
+    product_name: string;
+    unit: string;
+    qty: number;
+    unit_hpp: number;
+    value: number;
+  }>;
+};
+
+export type OpenRestockRequestItem = {
+  id: string;
+  outlet_id: string;
+  outlet_label: string;
+  product_id: string;
+  sku: string;
+  product_name: string;
+  unit: string;
+  requested_qty: number;
+  needed_date: string;
+  needed_session: "morning" | "afternoon";
+  notes: string | null;
+  created_at: string;
+};
+
+export async function loadProductionPlanVsActualAction(
+  date: string,
+): Promise<{ actuals: PlanVsActualActuals; error?: string }> {
+  await requireProductionAccess();
+  if (!isValidDateKey(date)) {
+    return {
+      actuals: {
+        date,
+        producedByProduct: {},
+        shippedOutByProduct: {},
+        proStockByProduct: {},
+      },
+      error: "Tanggal tidak valid.",
+    };
+  }
+
+  const locRes = await getCachedAllLocations();
+  const ckIds = locRes.data
+    .filter((l) => l.location_type === "central_kitchen")
+    .map((l) => l.id);
+  if (ckIds.length === 0) {
+    return {
+      actuals: {
+        date,
+        producedByProduct: {},
+        shippedOutByProduct: {},
+        proStockByProduct: {},
+      },
+    };
+  }
+
+  const supabase = await createClient();
+  const [movRes, stockRes] = await Promise.all([
+    supabase
+      .from("inv_stock_movements")
+      .select("product_id, movement_type, quantity, reference_type")
+      .in("location_id", ckIds)
+      .in("movement_type", ["production_in", "transfer_out"])
+      .gte("occurred_at", wibStartOfDay(date))
+      .lte("occurred_at", wibEndOfDay(date))
+      .limit(2000),
+    supabase
+      .from("inv_stock_batches")
+      .select("product_id, remaining_qty, expires_at")
+      .in("location_id", ckIds)
+      .gt("remaining_qty", 0),
+  ]);
+
+  const errorMsg = movRes.error?.message ?? stockRes.error?.message;
+  const producedByProduct: Record<string, number> = {};
+  const shippedOutByProduct: Record<string, number> = {};
+  for (const row of (movRes.data ?? []) as Array<Record<string, unknown>>) {
+    const pid = String(row.product_id);
+    const qty = Math.abs(Number(row.quantity ?? 0));
+    const refType = row.reference_type ? String(row.reference_type) : "";
+    if (refType === "production_void") continue;
+    if (row.movement_type === "production_in") {
+      producedByProduct[pid] = (producedByProduct[pid] ?? 0) + qty;
+    } else if (row.movement_type === "transfer_out") {
+      shippedOutByProduct[pid] = (shippedOutByProduct[pid] ?? 0) + qty;
+    }
+  }
+
+  const nowMs = Date.now();
+  const proStockByProduct: Record<string, number> = {};
+  for (const b of (stockRes.data ?? []) as Array<Record<string, unknown>>) {
+    const exp = b.expires_at ? Date.parse(String(b.expires_at)) : null;
+    if (exp !== null && Number.isFinite(exp) && exp <= nowMs) continue;
+    const pid = String(b.product_id);
+    proStockByProduct[pid] =
+      (proStockByProduct[pid] ?? 0) + Number(b.remaining_qty ?? 0);
+  }
+
+  return {
+    actuals: {
+      date,
+      producedByProduct,
+      shippedOutByProduct,
+      proStockByProduct,
+    },
+    ...(errorMsg ? { error: errorMsg } : {}),
+  };
+}
+
+export async function loadWasteValuationAction(
+  fromDate: string,
+  toDate: string,
+  locationId?: string,
+): Promise<{ report: WasteValuationReport | null; error?: string }> {
+  await requireAdmin();
+  if (!isValidDateKey(fromDate) || !isValidDateKey(toDate) || toDate < fromDate) {
+    return { report: null, error: "Rentang tanggal tidak valid." };
+  }
+  const cleanLoc = locationId?.trim() || null;
+  if (cleanLoc && !z.string().uuid().safeParse(cleanLoc).success) {
+    return { report: null, error: "Filter lokasi tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fn_inv_waste_valuation_report", {
+    p_from: fromDate,
+    p_to: toDate,
+    p_location_id: cleanLoc,
+  });
+  if (error) return { report: null, error: error.message };
+
+  const raw = (data ?? {}) as Partial<WasteValuationReport>;
+  return {
+    report: {
+      total_qty: Number(raw.total_qty ?? 0),
+      total_value: Number(raw.total_value ?? 0),
+      revenue_total: Number(raw.revenue_total ?? 0),
+      waste_pct_of_revenue: Number(raw.waste_pct_of_revenue ?? 0),
+      by_category: Array.isArray(raw.by_category) ? raw.by_category : [],
+      by_outlet: Array.isArray(raw.by_outlet) ? raw.by_outlet : [],
+      top_products: Array.isArray(raw.top_products) ? raw.top_products : [],
+    },
+  };
+}
+
+export async function loadOpenRestockRequestsAction(): Promise<{
+  requests: OpenRestockRequestItem[];
+  error?: string;
+}> {
+  await requireProductionAccess();
+  const supabase = await createClient();
+  const [reqRes, locRes, prodRes] = await Promise.all([
+    supabase
+      .from("inv_restock_requests")
+      .select(
+        "id, outlet_id, product_id, requested_qty, needed_date, needed_session, notes, created_at",
+      )
+      .eq("status", "open")
+      .order("needed_date", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(50),
+    getCachedAllLocations(),
+    getCachedInvProducts(),
+  ]);
+
+  if (reqRes.error) return { requests: [], error: reqRes.error.message };
+
+  const locMap = new Map(locRes.data.map((l) => [l.id, l]));
+  const prodMap = new Map(prodRes.data.map((p) => [p.id, p]));
+
+  const requests: OpenRestockRequestItem[] = (
+    (reqRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((r) => {
+    const loc = locMap.get(String(r.outlet_id));
+    const prod = prodMap.get(String(r.product_id));
+    return {
+      id: String(r.id),
+      outlet_id: String(r.outlet_id),
+      outlet_label: loc
+        ? loc.code
+          ? `${loc.code} · ${loc.name}`
+          : loc.name
+        : "-",
+      product_id: String(r.product_id),
+      sku: prod?.sku ?? "-",
+      product_name: prod?.name ?? "Produk",
+      unit: prod?.unit ?? "pcs",
+      requested_qty: Number(r.requested_qty ?? 0),
+      needed_date: String(r.needed_date),
+      needed_session:
+        r.needed_session === "afternoon" ? "afternoon" : "morning",
+      notes: r.notes ? String(r.notes) : null,
+      created_at: String(r.created_at),
+    };
+  });
+
+  return { requests };
+}

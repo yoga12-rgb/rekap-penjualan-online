@@ -22,6 +22,8 @@ type DraftItem = {
 export function NewTransferClient({
   isAdmin,
   myOutletId,
+  initialFromId = "",
+  initialToId = "",
   locations,
   allowedFromLocations,
   products,
@@ -30,6 +32,8 @@ export function NewTransferClient({
 }: {
   isAdmin: boolean;
   myOutletId: string | null;
+  initialFromId?: string;
+  initialToId?: string;
   locations: CachedLocationRow[];
   allowedFromLocations: CachedLocationRow[];
   products: CachedInvProductRow[];
@@ -38,12 +42,17 @@ export function NewTransferClient({
 }) {
   const router = useRouter();
   const defaultFrom =
+    allowedFromLocations.find((l) => l.id === initialFromId)?.id ??
     allowedFromLocations.find((l) => l.id === myOutletId)?.id ??
     allowedFromLocations[0]?.id ??
     "";
 
   const [fromLocationId, setFromLocationId] = useState(defaultFrom);
   const [toLocationId, setToLocationId] = useState(() => {
+    const presetTo = locations.find(
+      (l) => l.id === initialToId && l.id !== defaultFrom,
+    );
+    if (presetTo) return presetTo.id;
     const candidate = locations.find((l) => l.id !== defaultFrom);
     return candidate?.id ?? "";
   });

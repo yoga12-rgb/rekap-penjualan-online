@@ -348,3 +348,133 @@ export function formatShelfLifeLabel(hours: number | null): string {
   }
   return `${hours} jam`;
 }
+
+export type InvRebalancingSuggestion = {
+  key: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unit: string;
+  fromLocationId: string;
+  fromLabel: string;
+  fromQty: number;
+  fromExpiringSoon: boolean;
+  toLocationId: string;
+  toLabel: string;
+  toQty: number;
+  suggestedQty: number;
+};
+
+export function computeRebalancingSuggestions(
+  stockRows: ReadonlyArray<
+    Pick<InvStockSummaryRow, "product_id" | "location_id" | "total_qty">
+  >,
+  batches: ReadonlyArray<
+    Pick<InvActiveBatchRow, "product_id" | "location_id" | "remaining_qty" | "expires_at">
+  >,
+  productsById: Map<
+    string,
+    Pick<InvProduct, "id" | "sku" | "name" | "unit" | "min_stock" | "is_active" | "is_perishable">
+  >,
+  outlets: ReadonlyArray<{
+    id: string;
+    code: string | null;
+    name: string;
+    location_type: "central_kitchen" | "outlet";
+    is_active: boolean;
+  }>,
+  nowMs: number = Date.now(),
+  expiringWindowHours = 36,
+): InvRebalancingSuggestion[] {
+  const retailOutlets = outlets.filter(
+    (o) => o.is_active && o.location_type === "outlet",
+  );
+  if (retailOutlets.length < 2) return [];
+
+  const qtyMap = new Map<string, number>();
+  for (const r of stockRows) {
+    qtyMap.set(`${r.product_id}:${r.location_id}`, r.total_qty);
+  }
+
+  const expiringQtyMap = new Map<string, number>();
+  for (const b of batches) {
+    if (b.remaining_qty <= 0 || !b.expires_at) continue;
+    const hLeft = hoursUntilIso(b.expires_at, nowMs);
+    if (hLeft > 0 && hLeft <= expiringWindowHours) {
+      const k = `${b.product_id}:${b.location_id}`;
+      expiringQtyMap.set(k, (expiringQtyMap.get(k) ?? 0) + b.remaining_qty);
+    }
+  }
+
+  const suggestions: InvRebalancingSuggestion[] = [];
+  const labelOf = (o: { code: string | null; name: string }) =>
+    o.code ? `${o.code} · ${o.name}` : o.name;
+
+  for (const prod of productsById.values()) {
+    if (!prod.is_active) continue;
+    const minStock = Math.max(0, Number(prod.min_stock ?? 0));
+    const surplusThreshold = Math.max(4, minStock * 2);
+
+    const deficits = retailOutlets
+      .map((o) => ({ outlet: o, qty: qtyMap.get(`${prod.id}:${o.id}`) ?? 0 }))
+      .filter((x) => x.qty === 0 || (minStock > 0 && x.qty <= minStock))
+      .sort((a, b) => a.qty - b.qty);
+
+    if (deficits.length === 0) continue;
+
+    const donors = retailOutlets
+      .map((o) => {
+        const qty = qtyMap.get(`${prod.id}:${o.id}`) ?? 0;
+        const expiringSoonQty = expiringQtyMap.get(`${prod.id}:${o.id}`) ?? 0;
+        return { outlet: o, qty, expiringSoonQty };
+      })
+      .filter(
+        (d) => d.qty >= surplusThreshold || (d.expiringSoonQty >= 2 && d.qty >= 2),
+      )
+      .sort((a, b) => {
+        if (b.expiringSoonQty > 0 !== a.expiringSoonQty > 0) {
+          return b.expiringSoonQty > 0 ? 1 : -1;
+        }
+        return b.qty - a.qty;
+      });
+
+    if (donors.length === 0) continue;
+
+    for (const def of deficits) {
+      const donor = donors.find((d) => d.outlet.id !== def.outlet.id);
+      if (!donor) continue;
+      const maxGive = Math.max(1, Math.floor(donor.qty / 2));
+      const desired = Math.max(2, (minStock > 0 ? minStock : 2) - def.qty + 1);
+      const suggestedQty = Math.min(maxGive, desired);
+      if (suggestedQty < 1) continue;
+
+      suggestions.push({
+        key: `${prod.id}:${donor.outlet.id}:${def.outlet.id}`,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        unit: prod.unit,
+        fromLocationId: donor.outlet.id,
+        fromLabel: labelOf(donor.outlet),
+        fromQty: donor.qty,
+        fromExpiringSoon: donor.expiringSoonQty > 0,
+        toLocationId: def.outlet.id,
+        toLabel: labelOf(def.outlet),
+        toQty: def.qty,
+        suggestedQty,
+      });
+    }
+  }
+
+  suggestions.sort((a, b) => {
+    if (a.fromExpiringSoon !== b.fromExpiringSoon) {
+      return a.fromExpiringSoon ? -1 : 1;
+    }
+    if ((a.toQty === 0) !== (b.toQty === 0)) {
+      return a.toQty === 0 ? -1 : 1;
+    }
+    return b.suggestedQty - a.suggestedQty;
+  });
+
+  return suggestions.slice(0, 12);
+}

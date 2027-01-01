@@ -106,7 +106,11 @@ export async function createTransferAction(
   return { ok: true, transferId: newId };
 }
 
-export async function shipTransferAction(transferId: string) {
+export async function shipTransferAction(
+  transferId: string,
+  courierName?: string | null,
+  deliverySession?: "morning" | "afternoon" | null,
+) {
   await requireProfile();
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
@@ -115,11 +119,46 @@ export async function shipTransferAction(transferId: string) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("fn_inv_ship_transfer", {
     p_transfer_id: transferId,
+    p_courier_name: courierName?.trim() || null,
+    p_delivery_session: deliverySession ?? null,
   });
   if (error) return { error: error.message };
 
   revalidateTransferPaths(transferId);
   return { ok: true };
+}
+
+const BulkShipSchema = z.object({
+  transfer_ids: z
+    .array(z.string().uuid("ID transfer tidak valid"))
+    .min(1, "Pilih minimal satu surat transfer")
+    .max(50, "Maksimal 50 surat sekaligus"),
+  courier_name: z.string().trim().max(100).nullable().optional(),
+  delivery_session: z.enum(["morning", "afternoon"]).nullable().optional(),
+});
+
+export async function bulkShipTransfersAction(
+  input: z.input<typeof BulkShipSchema>,
+): Promise<{ ok?: true; count?: number; error?: string }> {
+  await requireProfile();
+  const parsed = BulkShipSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Data kirim massal tidak valid.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fn_inv_ship_transfers_bulk", {
+    p_transfer_ids: parsed.data.transfer_ids,
+    p_courier_name: parsed.data.courier_name?.trim() || null,
+    p_delivery_session: parsed.data.delivery_session ?? null,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidateTransferPaths();
+  return { ok: true, count: Number(data ?? parsed.data.transfer_ids.length) };
 }
 
 export async function confirmTransferAction(
@@ -129,7 +168,16 @@ export async function confirmTransferAction(
     received_qty: number;
     loss_reason?: string | null;
   }>,
-) {
+): Promise<{
+  ok?: true;
+  error?: string;
+  onlineSyncSummary?: {
+    total_checked: number;
+    synced_count: number;
+    partial_count: number;
+    still_pending_count: number;
+  } | null;
+}> {
   await requireProfile();
   if (!z.string().uuid().safeParse(transferId).success) {
     return { error: "ID transfer tidak valid." };
@@ -162,8 +210,39 @@ export async function confirmTransferAction(
   });
   if (error) return { error: error.message };
 
+  // Auto-sinkron order online tertunda di outlet tujuan (non-blocking)
+  let onlineSyncSummary: {
+    total_checked: number;
+    synced_count: number;
+    partial_count: number;
+    still_pending_count: number;
+  } | null = null;
+  try {
+    const { data: trRow } = await supabase
+      .from("inv_transfers")
+      .select("to_location_id")
+      .eq("id", transferId)
+      .maybeSingle();
+    const toLoc = (trRow as { to_location_id?: string } | null)?.to_location_id;
+    if (toLoc) {
+      const { data: syncData, error: syncErr } = await supabase.rpc(
+        "fn_inv_sync_pending_online_orders_for_outlet",
+        { p_outlet_id: toLoc },
+      );
+      if (!syncErr && syncData && typeof syncData === "object") {
+        onlineSyncSummary = syncData as typeof onlineSyncSummary;
+        revalidatePath("/transactions");
+        revalidatePath("/inventory/eod");
+        revalidatePath("/inventory/matrix");
+        revalidatePath("/inventory/activity");
+      }
+    }
+  } catch {
+    // Non-blocking: kegagalan auto-sync tidak membatalkan konfirmasi terima
+  }
+
   revalidateTransferPaths(transferId);
-  return { ok: true };
+  return { ok: true, onlineSyncSummary };
 }
 
 export async function cancelTransferAction(transferId: string) {

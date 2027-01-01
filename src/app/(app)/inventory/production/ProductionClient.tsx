@@ -2,7 +2,13 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { Factory, History, PackagePlus, TrendingUp } from "lucide-react";
+import {
+  BarChart3,
+  Factory,
+  History,
+  PackagePlus,
+  TrendingUp,
+} from "lucide-react";
 import { toast } from "@/components/Toast";
 import { BackToTop } from "@/components/ui/BackToTop";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -15,12 +21,28 @@ import type {
 } from "@/lib/mastersCache";
 import { cn } from "@/lib/utils";
 import {
+  loadOpenRestockRequestsAction,
   loadProductionForecastAction,
   loadProductionHistoryAction,
+  loadProductionPlanVsActualAction,
+  loadWasteValuationAction,
+  type OpenRestockRequestItem,
+  type PlanVsActualActuals,
   type ProductionHistoryRow,
+  type WasteValuationReport,
 } from "./actions";
-import type { KitchenOrderConfig } from "./kitchenOrder";
-import type { ForecastInputs, ProductionShift } from "./productionForecast";
+import {
+  roundPlanQuantitiesForKitchen,
+  type KitchenOrderConfig,
+} from "./kitchenOrder";
+import { ProductionAnalyticsTab } from "./ProductionAnalyticsTab";
+import {
+  computeProductionPlan,
+  filterProductionPlanProducts,
+  type ForecastInputs,
+  type ForecastProduct,
+  type ProductionShift,
+} from "./productionForecast";
 import { ProductionFormTab } from "./ProductionFormTab";
 import { ProductionHistoryTab } from "./ProductionHistoryTab";
 import { ProductionPlanTab } from "./ProductionPlanTab";
@@ -30,7 +52,8 @@ export type ProductionTabKey =
   | "rencana"
   | "produksi"
   | "stok-masuk"
-  | "riwayat";
+  | "riwayat"
+  | "analitik";
 
 const TABS: Array<{
   key: ProductionTabKey;
@@ -41,6 +64,7 @@ const TABS: Array<{
   { key: "produksi", label: "Catat Produksi", icon: Factory },
   { key: "stok-masuk", label: "Stok Masuk", icon: PackagePlus },
   { key: "riwayat", label: "Riwayat Produksi", icon: History },
+  { key: "analitik", label: "Analitik & Waste", icon: BarChart3 },
 ];
 
 export function ProductionClient({
@@ -58,6 +82,10 @@ export function ProductionClient({
   initialForecastError,
   initialHistoryRows,
   initialHistoryError,
+  initialOpenRestockRequests,
+  initialActuals,
+  initialWasteReport,
+  initialWasteError,
   masterError,
 }: {
   isAdmin: boolean;
@@ -74,6 +102,10 @@ export function ProductionClient({
   initialForecastError: string | null;
   initialHistoryRows: ProductionHistoryRow[];
   initialHistoryError: string | null;
+  initialOpenRestockRequests: OpenRestockRequestItem[];
+  initialActuals: PlanVsActualActuals;
+  initialWasteReport: WasteValuationReport | null;
+  initialWasteError: string | null;
   masterError: string | null;
 }) {
   const [tab, setTab] = useState<ProductionTabKey>(initialTab);
@@ -82,10 +114,21 @@ export function ProductionClient({
     items: Array<{ product_id: string; quantity: number }>;
   } | null>(null);
 
-  // Forecast state
+  // Forecast & plan state (lifted so Analitik tab reflects live edits)
   const [targetDate, setTargetDate] = useState(initialSession.date);
   const [shift, setShift] = useState<ProductionShift>(initialSession.shift);
   const [lookbackDays, setLookbackDays] = useState(56);
+  const [bufferPct, setBufferPct] = useState(15);
+  const [holidayBoosterPct, setHolidayBoosterPct] = useState(10);
+  const [subtractCpStock, setSubtractCpStock] = useState(true);
+  const [roundToLoyang, setRoundToLoyang] = useState(true);
+  const [manualOverrides, setManualOverrides] = useState<Record<string, number>>(
+    {},
+  );
+  const [productionOverrides, setProductionOverrides] = useState<
+    Record<string, number>
+  >({});
+
   const [forecastInputs, setForecastInputs] = useState<ForecastInputs>(
     initialForecastInputs,
   );
@@ -95,6 +138,20 @@ export function ProductionClient({
   const [forecastError, setForecastError] = useState<string | null>(
     initialForecastError,
   );
+
+  // Restock requests state
+  const [openRestockRequests, setOpenRestockRequests] = useState<
+    OpenRestockRequestItem[]
+  >(initialOpenRestockRequests);
+
+  // Analytics state
+  const [actuals, setActuals] = useState<PlanVsActualActuals>(initialActuals);
+  const [actualsLoading, setActualsLoading] = useState(false);
+  const [wasteReport, setWasteReport] = useState<WasteValuationReport | null>(
+    initialWasteReport,
+  );
+  const [wasteLoading, setWasteLoading] = useState(false);
+  const [wasteError, setWasteError] = useState<string | null>(initialWasteError);
 
   // History state
   const [historyDate, setHistoryDate] = useState(initialTodayDate);
@@ -117,17 +174,104 @@ export function ProductionClient({
       ),
     [locations, isAdmin, myOutletId],
   );
+  const outlets = useMemo(
+    () => locations.filter((l) => l.location_type === "outlet"),
+    [locations],
+  );
+  const centralKitchenIds = useMemo(
+    () =>
+      locations
+        .filter((l) => l.location_type === "central_kitchen")
+        .map((l) => l.id),
+    [locations],
+  );
   const entryLocations = useMemo(
     () =>
-      isAdmin
-        ? locations
-        : locations.filter((l) => l.id === myOutletId),
+      isAdmin ? locations : locations.filter((l) => l.id === myOutletId),
     [locations, isAdmin, myOutletId],
   );
   const nonPerishableProducts = useMemo(
     () => products.filter((p) => !p.is_perishable),
     [products],
   );
+
+  const analyticsSnapshot = useMemo(() => {
+    const categoryById = new Map(categories.map((c) => [c.id, c]));
+    const normalizedProducts: ForecastProduct[] = products.map((p) => {
+      const cat = p.category_id ? categoryById.get(p.category_id) : undefined;
+      return {
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        unit: p.unit,
+        category_id: p.category_id,
+        is_perishable: p.is_perishable,
+        category: cat
+          ? {
+              id: cat.id,
+              code: cat.code,
+              name: cat.name,
+              icon: cat.icon,
+              color: cat.color,
+            }
+          : null,
+      };
+    });
+    const planProducts = filterProductionPlanProducts(
+      normalizedProducts,
+      categories,
+    );
+    const basePlan = computeProductionPlan({
+      targetDate,
+      shift,
+      outlets,
+      centralKitchenIds,
+      products: planProducts,
+      inputs: forecastInputs,
+      bufferPct,
+      holidayBoosterPct,
+      morningSharePct: kitchenConfig.morningSharePct,
+      subtractCpStock,
+      manualOverrides,
+    });
+    const roundedMap = roundToLoyang
+      ? roundPlanQuantitiesForKitchen(
+          basePlan.rows.map((r) => ({
+            id: r.product.id,
+            sku: r.product.sku,
+            rawQty: r.recommendedProductionQty,
+          })),
+          kitchenConfig,
+        )
+      : null;
+    const finalQtyByProductId: Record<string, number> = {};
+    for (const row of basePlan.rows) {
+      const autoQty = roundedMap
+        ? (roundedMap.get(row.product.id) ?? 0)
+        : row.recommendedProductionQty;
+      const ov = productionOverrides[row.product.id];
+      finalQtyByProductId[row.product.id] =
+        typeof ov === "number" && Number.isFinite(ov) && ov >= 0
+          ? Math.floor(ov)
+          : autoQty;
+    }
+    return { planRows: basePlan.rows, finalQtyByProductId };
+  }, [
+    categories,
+    products,
+    targetDate,
+    shift,
+    outlets,
+    centralKitchenIds,
+    forecastInputs,
+    bufferPct,
+    holidayBoosterPct,
+    kitchenConfig,
+    subtractCpStock,
+    manualOverrides,
+    roundToLoyang,
+    productionOverrides,
+  ]);
 
   const fetchForecast = useCallback(
     async (next: {
@@ -144,6 +288,35 @@ export function ProductionClient({
       if (res.error) setForecastError(res.error);
     },
     [],
+  );
+
+  const fetchRestockRequests = useCallback(async () => {
+    const res = await loadOpenRestockRequestsAction();
+    if (!res.error) setOpenRestockRequests(res.requests);
+  }, []);
+
+  const fetchActuals = useCallback(async (date: string) => {
+    setActualsLoading(true);
+    const res = await loadProductionPlanVsActualAction(date);
+    setActualsLoading(false);
+    setActuals(res.actuals);
+    if (res.error) toast(res.error, "error");
+  }, []);
+
+  const fetchWaste = useCallback(
+    async (fromDate: string, toDate: string, locationId: string) => {
+      if (!isAdmin) return;
+      setWasteLoading(true);
+      setWasteError(null);
+      const res = await loadWasteValuationAction(fromDate, toDate, locationId);
+      setWasteLoading(false);
+      if (res.error) {
+        setWasteError(res.error);
+        return;
+      }
+      setWasteReport(res.report);
+    },
+    [isAdmin],
   );
 
   const fetchHistory = useCallback(async (date: string, locationId: string) => {
@@ -164,6 +337,9 @@ export function ProductionClient({
     setShift(next.shift);
     setLookbackDays(next.lookbackDays);
     void fetchForecast(next);
+    if (next.targetDate !== actuals.date) {
+      void fetchActuals(next.targetDate);
+    }
   }
 
   function handleChangeHistoryDate(nextDate: string) {
@@ -179,6 +355,8 @@ export function ProductionClient({
   function handleRefreshAll() {
     void fetchForecast({ targetDate, shift, lookbackDays });
     void fetchHistory(historyDate, historyLocation);
+    void fetchRestockRequests();
+    void fetchActuals(targetDate);
   }
 
   if (masterError) {
@@ -275,12 +453,29 @@ export function ProductionClient({
           targetDate={targetDate}
           shift={shift}
           lookbackDays={lookbackDays}
+          bufferPct={bufferPct}
+          onChangeBufferPct={setBufferPct}
+          holidayBoosterPct={holidayBoosterPct}
+          onChangeHolidayBoosterPct={setHolidayBoosterPct}
+          subtractCpStock={subtractCpStock}
+          onChangeSubtractCpStock={setSubtractCpStock}
+          roundToLoyang={roundToLoyang}
+          onChangeRoundToLoyang={setRoundToLoyang}
+          manualOverrides={manualOverrides}
+          onChangeManualOverrides={setManualOverrides}
+          productionOverrides={productionOverrides}
+          onChangeProductionOverrides={setProductionOverrides}
+          openRestockRequests={openRestockRequests}
+          onRestockRequestsChanged={() => void fetchRestockRequests()}
           inputs={forecastInputs}
           kitchenConfig={kitchenConfig}
           loading={forecastLoading}
           error={forecastError}
           onChangeSession={handleChangeSession}
-          onReload={() => void fetchForecast({ targetDate, shift, lookbackDays })}
+          onReload={() => {
+            void fetchForecast({ targetDate, shift, lookbackDays });
+            void fetchRestockRequests();
+          }}
           onConfigSaved={(cfg) => setKitchenConfig(cfg)}
           onApplyToProduction={(items) => {
             setPrefillDraft((prev) => ({
@@ -308,6 +503,7 @@ export function ProductionClient({
             setPrefillDraft(null);
             void fetchForecast({ targetDate, shift, lookbackDays });
             void fetchHistory(historyDate, historyLocation);
+            void fetchActuals(targetDate);
           }}
         />
       )}
@@ -321,6 +517,7 @@ export function ProductionClient({
           onSuccess={() => {
             void fetchForecast({ targetDate, shift, lookbackDays });
             void fetchHistory(historyDate, historyLocation);
+            void fetchActuals(targetDate);
           }}
         />
       )}
@@ -338,6 +535,24 @@ export function ProductionClient({
           onChangeDate={handleChangeHistoryDate}
           onChangeLocation={handleChangeHistoryLocation}
           onReload={() => void fetchHistory(historyDate, historyLocation)}
+        />
+      )}
+
+      {tab === "analitik" && (
+        <ProductionAnalyticsTab
+          isAdmin={isAdmin}
+          locations={locations}
+          planRows={analyticsSnapshot.planRows}
+          finalQtyByProductId={analyticsSnapshot.finalQtyByProductId}
+          actuals={actuals}
+          actualsLoading={actualsLoading}
+          onReloadActuals={() => void fetchActuals(targetDate)}
+          wasteReport={wasteReport}
+          wasteLoading={wasteLoading}
+          wasteError={wasteError}
+          onLoadWaste={(fromDate, toDate, locationId) =>
+            void fetchWaste(fromDate, toDate, locationId)
+          }
         />
       )}
 
